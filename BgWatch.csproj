@@ -12,7 +12,7 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <NoWarn>$(NoWarn);SYSLIB1054;CA1416</NoWarn>
     <ApplicationIcon>assets\BgWatch.ico</ApplicationIcon>
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
     <Product>BgWatch</Product>
     <AssemblyTitle>BgWatch</AssemblyTitle>
     <Description>Shows what is running in your terminals and in Claude, with progress.</Description>
