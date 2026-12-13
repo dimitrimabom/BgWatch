@@ -15,20 +15,36 @@ internal sealed class Settings
     /// <summary>Dernière alerte « Claude a changé » déjà affichée (version:problème), pour ne pas répéter.</summary>
     public string? CompatWarnedFor { get; set; }
     public bool Notify { get; set; } = true;
-    public int NotifyMinSeconds { get; set; } = 10;
+    public int NotifyMinSeconds { get; set; } = 30;
+    /// <summary>Notifier aussi la fin des commandes lancées par Claude (désactivé : Claude affiche déjà le résultat).</summary>
+    public bool NotifyClaude { get; set; }
+    /// <summary>Format des réglages, pour adapter ceux des versions précédentes.</summary>
+    public int SettingsVersion { get; set; }
+
+    const int CurrentSettingsVersion = 2;
 
     public static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".bgwatch");
     static string FilePath => Path.Combine(Dir, "settings.json");
 
     public static Settings Load()
     {
+        Settings s;
         try
         {
-            if (File.Exists(FilePath))
-                return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new Settings();
+            s = File.Exists(FilePath)
+                ? JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new Settings()
+                : new Settings { SettingsVersion = CurrentSettingsVersion };
         }
-        catch (Exception ex) { Log.Error(ex); }
-        return new Settings();
+        catch (Exception ex) { Log.Error(ex); s = new Settings { SettingsVersion = CurrentSettingsVersion }; }
+
+        if (s.SettingsVersion < 2)
+        {
+            // 1.0.1 (issue #1) : l'ancien seuil de 10 s enregistré par la 1.0.0 passe à 30 s.
+            s.NotifyMinSeconds = Math.Max(s.NotifyMinSeconds, 30);
+            s.SettingsVersion = CurrentSettingsVersion;
+            s.Save();
+        }
+        return s;
     }
 
     public void Save()

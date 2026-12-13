@@ -48,6 +48,11 @@ internal sealed class TrayApp : ApplicationContext
         miNotify.CheckedChanged += (_, _) => { _settings.Notify = miNotify.Checked; _settings.Save(); };
         menu.Items.Add(miNotify);
 
+        var miNotifyClaude = new ToolStripMenuItem(L.T("Notifier aussi les commandes de Claude", "Also notify for Claude's commands"))
+        { Checked = _settings.NotifyClaude, CheckOnClick = true };
+        miNotifyClaude.CheckedChanged += (_, _) => { _settings.NotifyClaude = miNotifyClaude.Checked; _settings.Save(); };
+        menu.Items.Add(miNotifyClaude);
+
         var miStartup = new ToolStripMenuItem(L.T("Lancer au démarrage de Windows", "Start with Windows")) { Checked = Startup.IsEnabled(), CheckOnClick = true };
         miStartup.CheckedChanged += (_, _) =>
         {
@@ -132,6 +137,47 @@ internal sealed class TrayApp : ApplicationContext
                 L.T("Cliquez sur l'icône près de l'horloge (ou dans la flèche ^) pour voir ce qui tourne en arrière-plan.",
                     "Click the icon next to the clock (or under the ^ arrow) to see what is running in the background."),
                 ToolTipIcon.Info);
+    }
+
+    // ── Notifications de fin de tâche (issue #1 : trop de notifications d'erreur) ──────────────────────
+    static readonly TimeSpan NotifyGap = TimeSpan.FromSeconds(30);
+    readonly List<JobSnapshot> _pendingNotify = new();
+    DateTime _lastNotify = DateTime.MinValue;
+
+    /// <summary>Arrêt voulu par l'utilisateur (Ctrl+C, fenêtre fermée, kill) : pas une erreur à signaler.</summary>
+    static bool IsInterrupted(JobSnapshot f) => f.ExitCode is 0xC000013A or 1073807364 or 130 or 137 or 143 or 0xFFFFFFFF;
+
+    bool ShouldNotify(JobSnapshot f) =>
+        _settings.Notify
+        && f.Duration.TotalSeconds >= _settings.NotifyMinSeconds
+        && (!f.FromClaude || _settings.NotifyClaude)   // Claude affiche déjà lui-même le résultat de ses commandes
+        && !f.IsBuiltin                                // résultat inconnu
+        && f.State != JobState.Unknown
+        && !IsInterrupted(f);
+
+    /// <summary>Au plus une notification toutes les 30 s ; plusieurs fins rapprochées sont résumées en une seule.</summary>
+    void FlushNotifications()
+    {
+        if (_pendingNotify.Count == 0 || DateTime.Now - _lastNotify < NotifyGap) return;
+        _lastNotify = DateTime.Now;
+        var list = _pendingNotify.ToList();
+        _pendingNotify.Clear();
+
+        if (list.Count == 1)
+        {
+            var f = list[0];
+            string title = (f.State == JobState.Failed ? L.T("Échec : ", "Failed: ") : L.T("Terminé : ", "Finished: ")) + f.Title;
+            Balloon(title, $"{Fmt.Exit(f)} · {L.T("durée", "duration")} {Fmt.Duration(f.Duration)}",
+                f.State == JobState.Failed ? ToolTipIcon.Warning : ToolTipIcon.Info);
+            return;
+        }
+
+        int failed = list.Count(f => f.State == JobState.Failed);
+        string summary = L.T($"{list.Count} tâches terminées", $"{list.Count} tasks finished")
+            + (failed > 0 ? L.T($", dont {failed} en échec", $", {failed} failed") : "");
+        string names = string.Join(", ", list.Take(3).Select(f => f.Title.Length > 30 ? f.Title[..29] + "…" : f.Title))
+            + (list.Count > 3 ? "…" : "");
+        Balloon(summary, names, failed > 0 ? ToolTipIcon.Warning : ToolTipIcon.Info);
     }
 
     void Balloon(string title, string text, ToolTipIcon icon, Action? onClick = null)
@@ -254,18 +300,9 @@ internal sealed class TrayApp : ApplicationContext
         foreach (var f in r.Finished)
         {
             _finished.Insert(0, f);
-            if (_settings.Notify && f.Duration.TotalSeconds >= _settings.NotifyMinSeconds)
-            {
-                string title = f.State switch
-                {
-                    JobState.Failed => (f.ExitCode is 0xC000013A or 1073807364 ? L.T("Interrompu : ", "Interrupted: ") : L.T("Échec : ", "Failed: ")) + f.Title,
-                    _ => L.T("Terminé : ", "Finished: ") + f.Title,
-                };
-                if (title.Length > 63) title = title[..62] + "…";
-                _icon.ShowBalloonTip(6000, title, $"{Fmt.Exit(f)} · {L.T("durée", "duration")} {Fmt.Duration(f.Duration)}",
-                    f.State == JobState.Failed ? ToolTipIcon.Warning : ToolTipIcon.Info);
-            }
+            if (ShouldNotify(f)) _pendingNotify.Add(f);
         }
+        FlushNotifications();
         // Une commande terminée reste affichée quelques secondes (le temps de voir son résultat), puis disparaît.
         _finished.RemoveAll(f => f.EndedAt is DateTime t && (DateTime.Now - t).TotalSeconds > FinishedLingerSeconds);
         if (_finished.Count > 5) _finished.RemoveRange(5, _finished.Count - 5);
@@ -280,6 +317,7 @@ internal sealed class TrayApp : ApplicationContext
     {
         _phase++;
         _popup.List.Phase = _phase;
+        if (_phase % 11 == 0) FlushNotifications(); // ~1 s : notifications mises en attente par l'anti-rafale
         bool indeterminate = _running.Any(j => j.Progress?.Percent == null);
         if (_popup.Visible && indeterminate) _popup.List.Invalidate();
         if (_running.Count > 0 && OverallPercent() == null && _phase % 3 == 0) UpdateIcon();
