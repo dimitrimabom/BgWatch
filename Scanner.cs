@@ -1,0 +1,436 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+
+namespace BgWatch;
+
+/// <summary>Handle ouvert sur un processus + échantillonnage CPU / mémoire / E/S.</summary>
+internal sealed class ProcHandle : IDisposable
+{
+    public readonly uint Pid;
+    public readonly string Name;
+    public IntPtr H;
+    public readonly long Creation;
+    public double CpuPct, IoRate;
+    public long Mem;
+
+    string? _cmd;
+    bool _cmdLoaded;
+    long _lastCpu = -1, _lastTs, _sampledTick = -1;
+    ulong _lastIo;
+
+    public ProcHandle(uint pid, string name)
+    {
+        Pid = pid;
+        Name = name;
+        H = Native.OpenProcess(Native.PROCESS_QUERY_LIMITED_INFORMATION | Native.PROCESS_VM_READ | Native.SYNCHRONIZE, false, pid);
+        if (H == IntPtr.Zero)
+            H = Native.OpenProcess(Native.PROCESS_QUERY_LIMITED_INFORMATION | Native.SYNCHRONIZE, false, pid);
+        if (H != IntPtr.Zero && Native.GetProcessTimes(H, out var c, out _, out _, out _)) Creation = c;
+    }
+
+    public bool Valid => H != IntPtr.Zero;
+
+    public string CommandLine
+    {
+        get
+        {
+            if (!_cmdLoaded) { _cmd = Valid ? Native.GetCommandLine(H) : null; _cmdLoaded = true; }
+            return string.IsNullOrWhiteSpace(_cmd) ? Name : _cmd!;
+        }
+    }
+
+    public void Sample(long tick, long ts)
+    {
+        if (!Valid || _sampledTick == tick) return;
+        _sampledTick = tick;
+        long cpu = Native.GetProcessTimes(H, out _, out _, out var k, out var u) ? k + u : 0;
+        ulong io = Native.GetProcessIoCounters(H, out var c) ? c.ReadTransferCount + c.WriteTransferCount + c.OtherTransferCount : 0;
+        if (Native.K32GetProcessMemoryInfo(H, out var m, (uint)Marshal.SizeOf<Native.PROCESS_MEMORY_COUNTERS>()))
+            Mem = (long)m.WorkingSetSize;
+        if (_lastCpu >= 0)
+        {
+            double dt = (ts - _lastTs) / (double)Stopwatch.Frequency;
+            if (dt > 0.05)
+            {
+                CpuPct = Math.Max(0, (cpu - _lastCpu) / 1e7 / dt / Environment.ProcessorCount * 100);
+                IoRate = (io >= _lastIo ? io - _lastIo : 0) / dt;
+            }
+        }
+        _lastCpu = cpu; _lastIo = io; _lastTs = ts;
+    }
+
+    public void Dispose()
+    {
+        if (H != IntPtr.Zero) { Native.CloseHandle(H); H = IntPtr.Zero; }
+    }
+}
+
+/// <summary>
+/// Toutes les secondes : repère les shells (PowerShell, cmd, bash…), ce qu'ils exécutent,
+/// mesure l'activité et lit l'écran de leur console pour en extraire la progression.
+/// </summary>
+internal sealed class Scanner
+{
+    sealed class JobTrack
+    {
+        public required string Key;
+        public IntPtr ExitHandle;
+        public JobSnapshot? Last;
+        public double SmoothIo;
+        public string? OutputFile;
+        public int SearchTicks;
+    }
+
+    sealed class HostState
+    {
+        public long Creation;
+        public long SeenTick;
+        public int ActiveStreak, QuietTicks;
+        public bool Busy;
+        public string? Key, LastText, Title;
+        public DateTime Since;
+    }
+
+    readonly Dictionary<uint, ProcHandle> _cache = new();
+    readonly Dictionary<string, JobTrack> _jobs = new();
+    readonly Dictionary<uint, HostState> _hosts = new();
+    readonly ClaudeCompat _compat = new();
+    readonly uint _selfPid = (uint)Environment.ProcessId;
+    long _tick;
+
+    enum HostKind { Interactive, NonInteractive, Claude }
+
+    public TickResult Tick(bool includeNonInteractive, bool showClaude = true)
+    {
+        _tick++;
+        long ts = Stopwatch.GetTimestamp();
+        var entries = Native.SnapshotProcesses();
+        var byPid = new Dictionary<uint, Native.ProcEntry>(entries.Count);
+        var kids = new Dictionary<uint, List<Native.ProcEntry>>();
+        foreach (var e in entries)
+        {
+            byPid[e.Pid] = e;
+            if (!kids.TryGetValue(e.Ppid, out var l)) kids[e.Ppid] = l = new();
+            l.Add(e);
+        }
+
+        var seen = new HashSet<uint>();
+        ProcHandle Get(Native.ProcEntry e)
+        {
+            seen.Add(e.Pid);
+            if (_cache.TryGetValue(e.Pid, out var p) && p.Name == e.Name) return p;
+            p?.Dispose();
+            p = new ProcHandle(e.Pid, e.Name);
+            _cache[e.Pid] = p;
+            return p;
+        }
+
+        bool UnderSelf(Native.ProcEntry e)
+        {
+            var cur = e;
+            for (int i = 0; i < 32; i++)
+            {
+                if (cur.Pid == _selfPid || cur.Ppid == _selfPid) return true;
+                if (cur.Ppid == 0 || cur.Ppid == cur.Pid || !byPid.TryGetValue(cur.Ppid, out cur)) return false;
+            }
+            return false;
+        }
+
+        bool UnderClaude(Native.ProcEntry e)
+        {
+            var cur = e;
+            for (int i = 0; i < 32; i++)
+            {
+                if (cur.Ppid == 0 || cur.Ppid == cur.Pid || !byPid.TryGetValue(cur.Ppid, out cur)) return false;
+                if (cur.Name.Equals("claude.exe", StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
+        }
+
+        // 1. Les shells « hôtes » : ceux dans lesquels quelqu'un (ou Claude) tape des commandes.
+        var hosts = new List<(Native.ProcEntry e, ProcHandle p, HostKind kind)>();
+        foreach (var e in entries)
+        {
+            if (!Shells.IsShell(e.Name) || e.Pid == _selfPid || UnderSelf(e)) continue;
+            var p = Get(e);
+            if (!p.Valid) continue;
+            // Shell lanceur de Claude Code : son enfant est la commande demandée par Claude.
+            if (Shells.IsClaudeLauncher(p.CommandLine))
+            {
+                _compat.NoteLauncher(p.Creation);
+                if (showClaude) hosts.Add((e, p, HostKind.Claude));
+                continue;
+            }
+            bool interactive = Shells.IsInteractive(e.Name, p.CommandLine);
+            if (interactive) hosts.Add((e, p, HostKind.Interactive));
+            else if (includeNonInteractive && !UnderClaude(e))
+            {
+                bool parentIsShell = byPid.TryGetValue(e.Ppid, out var pe) && Shells.IsShell(pe.Name);
+                if (!parentIsShell) hosts.Add((e, p, HostKind.NonInteractive));
+            }
+        }
+
+        // 2. Ce qu'ils exécutent.
+        var current = new Dictionary<string, JobSnapshot>();
+        foreach (var (he, hp, kind) in hosts)
+        {
+            bool interactive = kind == HostKind.Interactive;
+            bool claude = kind == HostKind.Claude;
+            int jobCount = 0, launcherChildren = 0;
+            if (kids.TryGetValue(he.Pid, out var children))
+            {
+                foreach (var c in children)
+                {
+                    if (Shells.IsIgnoredChild(c.Name)) continue;
+                    var cp = Get(c);
+                    if (!cp.Valid || cp.Creation < hp.Creation) continue;
+                    // Lanceur Claude imbriqué (cmd → powershell, bash → bash) : c'est lui l'hôte, pas une tâche.
+                    if (Shells.IsShell(c.Name) && Shells.IsClaudeLauncher(cp.CommandLine)) { launcherChildren++; continue; }
+                    if (Shells.IsShell(c.Name) && Shells.IsInteractive(c.Name, cp.CommandLine)) continue;
+                    jobCount++;
+                    var snap = BuildJob(c, cp, he, hp, kids, Get, ts, claude);
+                    current[snap.Key] = snap;
+                }
+            }
+
+            if (claude && jobCount == 0)
+            {
+                if (launcherChildren > 0) continue; // simple enveloppe
+                // Commande interne PowerShell/bash lancée par Claude (pas de processus enfant).
+                var b = ClaudeBuiltin(he, hp, ts);
+                if (b != null) current[b.Key] = b;
+                continue;
+            }
+
+            if (interactive && jobCount == 0)
+            {
+                var b = CheckBuiltin(he, hp, ts);
+                if (b != null) current[b.Key] = b;
+            }
+            else if (_hosts.TryGetValue(he.Pid, out var hs))
+            {
+                hs.Busy = false;
+                hs.SeenTick = _tick;
+            }
+        }
+
+        // 3. Ce qui vient de se terminer.
+        var finished = new List<JobSnapshot>();
+        foreach (var key in _jobs.Keys.ToList())
+        {
+            if (current.ContainsKey(key)) continue;
+            var jt = _jobs[key];
+            uint? code = null;
+            if (jt.ExitHandle != IntPtr.Zero)
+            {
+                if (Native.GetExitCodeProcess(jt.ExitHandle, out var c) && c != Native.STILL_ACTIVE) code = c;
+                Native.CloseHandle(jt.ExitHandle);
+            }
+            if (jt.Last != null)
+            {
+                finished.Add(jt.Last with
+                {
+                    EndedAt = DateTime.Now,
+                    ExitCode = code,
+                    State = Fmt.StateFromExit(code),
+                    CpuPercent = 0,
+                    IoBytesPerSec = 0,
+                });
+            }
+            _jobs.Remove(key);
+        }
+
+        // 4. Ménage.
+        foreach (var pid in _cache.Keys.ToList())
+            if (!seen.Contains(pid)) { _cache[pid].Dispose(); _cache.Remove(pid); }
+        foreach (var pid in _hosts.Keys.ToList())
+            if (_hosts[pid].SeenTick != _tick) _hosts.Remove(pid);
+
+        // 5. Claude a-t-il changé sa façon de lancer les commandes ?
+        if (showClaude)
+        {
+            var claudeLines = entries.Where(e => e.Name.Equals("claude.exe", StringComparison.OrdinalIgnoreCase))
+                                     .Select(e => Get(e)).Where(p => p.Valid).Select(p => p.CommandLine).ToList();
+            if (claudeLines.Count > 0) _compat.Evaluate(claudeLines);
+        }
+
+        return new TickResult(current.Values.OrderBy(j => j.StartedAt).ToList(), finished,
+            showClaude ? _compat.State : ClaudeCompatState.Ok, _compat.ClaudeCodeVersion);
+    }
+
+    JobSnapshot BuildJob(Native.ProcEntry c, ProcHandle cp, Native.ProcEntry host, ProcHandle hp,
+        Dictionary<uint, List<Native.ProcEntry>> kids, Func<Native.ProcEntry, ProcHandle> get, long ts, bool claude = false)
+    {
+        string key = $"{c.Pid}:{cp.Creation}";
+        if (!_jobs.TryGetValue(key, out var jt))
+        {
+            jt = new JobTrack
+            {
+                Key = key,
+                ExitHandle = Native.OpenProcess(Native.PROCESS_QUERY_LIMITED_INFORMATION | Native.SYNCHRONIZE, false, c.Pid),
+            };
+            _jobs[key] = jt;
+        }
+
+        // Le job + tous ses sous-processus.
+        double cpu = 0, io = 0;
+        long mem = 0;
+        int count = 0;
+        var stack = new Stack<(Native.ProcEntry e, ProcHandle p, int depth)>();
+        stack.Push((c, cp, 0));
+        while (stack.Count > 0)
+        {
+            var (e, p, d) = stack.Pop();
+            p.Sample(_tick, ts);
+            cpu += p.CpuPct; io += p.IoRate; mem += p.Mem; count++;
+            if (d < 12 && kids.TryGetValue(e.Pid, out var ks))
+                foreach (var k in ks)
+                {
+                    if (Shells.IsIgnoredChild(k.Name)) continue;
+                    var kp = get(k);
+                    if (kp.Valid && kp.Creation >= p.Creation) stack.Push((k, kp, d + 1));
+                }
+        }
+        jt.SmoothIo = jt.Last == null ? io : jt.SmoothIo * 0.5 + io * 0.5;
+
+        ProgressInfo? progress;
+        string shellName;
+        if (claude)
+        {
+            // La sortie part dans un tube vers Claude, sauf pour les tâches de fond : un fichier .output.
+            progress = ClaudeProgress(jt, hp);
+            shellName = "Claude";
+        }
+        else
+        {
+            var tail = ConsoleReader.Read(c.Pid) ?? ConsoleReader.Read(host.Pid);
+            progress = tail != null ? ProgressParser.Parse(tail) : null;
+            shellName = Shells.Pretty(host.Name);
+        }
+
+        var snap = new JobSnapshot
+        {
+            Key = key,
+            Pid = c.Pid,
+            Title = Shells.Title(c.Name, cp.CommandLine),
+            CommandLine = cp.CommandLine,
+            ExeName = c.Name,
+            ShellName = shellName,
+            FromClaude = claude,
+            OutputFile = jt.OutputFile,
+            StartedAt = DateTime.FromFileTimeUtc(cp.Creation).ToLocalTime(),
+            CpuPercent = cpu,
+            MemoryBytes = mem,
+            IoBytesPerSec = jt.SmoothIo,
+            ProcessCount = count,
+            Progress = progress,
+        };
+        jt.Last = snap;
+        return snap;
+    }
+
+    ProgressInfo? ClaudeProgress(JobTrack jt, ProcHandle hp)
+    {
+        // On cherche le fichier pendant les 10 premières secondes de la tâche.
+        if (jt.OutputFile == null && jt.SearchTicks < 10)
+        {
+            jt.SearchTicks++;
+            jt.OutputFile = ClaudeTasks.FindOutput(hp.Creation);
+        }
+        return jt.OutputFile != null ? ClaudeTasks.ReadProgress(jt.OutputFile) : null;
+    }
+
+    /// <summary>Le shell lanceur de Claude exécute lui-même la commande (ex. une cmdlet PowerShell).</summary>
+    JobSnapshot? ClaudeBuiltin(Native.ProcEntry he, ProcHandle hp, long ts)
+    {
+        var started = DateTime.FromFileTimeUtc(hp.Creation).ToLocalTime();
+        if ((DateTime.Now - started).TotalSeconds < 3) return null; // les commandes éclair ne nous intéressent pas
+        hp.Sample(_tick, ts);
+        string key = $"claude:{he.Pid}:{hp.Creation}";
+        if (!_jobs.TryGetValue(key, out var jt))
+            _jobs[key] = jt = new JobTrack
+            {
+                Key = key,
+                ExitHandle = Native.OpenProcess(Native.PROCESS_QUERY_LIMITED_INFORMATION | Native.SYNCHRONIZE, false, he.Pid),
+            };
+        jt.SmoothIo = jt.Last == null ? hp.IoRate : jt.SmoothIo * 0.5 + hp.IoRate * 0.5;
+        var progress = ClaudeProgress(jt, hp);
+        string shell = Shells.Pretty(he.Name);
+        var snap = new JobSnapshot
+        {
+            Key = key,
+            Pid = he.Pid,
+            Title = L.T($"Commande {shell} de Claude", $"Claude {shell} command"),
+            CommandLine = L.T("(commande lancée par Claude, texte non visible de l'extérieur)", "(command run by Claude, text not visible from outside)"),
+            ExeName = he.Name,
+            ShellName = "Claude",
+            FromClaude = true,
+            OutputFile = jt.OutputFile,
+            StartedAt = started,
+            CpuPercent = hp.CpuPct,
+            MemoryBytes = hp.Mem,
+            IoBytesPerSec = jt.SmoothIo,
+            ProcessCount = 1,
+            Progress = progress,
+            IsBuiltin = true,
+        };
+        jt.Last = snap;
+        return snap;
+    }
+
+    /// <summary>Commande interne au shell (Invoke-WebRequest, Copy-Item…) : pas de processus enfant à voir.</summary>
+    JobSnapshot? CheckBuiltin(Native.ProcEntry he, ProcHandle hp, long ts)
+    {
+        hp.Sample(_tick, ts);
+        if (!_hosts.TryGetValue(he.Pid, out var hs) || hs.Creation != hp.Creation)
+            _hosts[he.Pid] = hs = new HostState { Creation = hp.Creation };
+        hs.SeenTick = _tick;
+
+        bool active = hp.CpuPct > 3 || hp.IoRate > 64 * 1024;
+        hs.ActiveStreak = active ? hs.ActiveStreak + 1 : 0;
+        if (!hs.Busy && hs.ActiveStreak < 2) return null;
+
+        var tail = ConsoleReader.Read(he.Pid);
+        if (tail == null || ProgressParser.IsPrompt(tail.CursorLine)) { hs.Busy = false; return null; }
+
+        string text = string.Join('\n', tail.Lines);
+        if (!hs.Busy)
+        {
+            hs.Busy = true;
+            hs.Since = DateTime.Now.AddSeconds(-2);
+            hs.QuietTicks = 0;
+            hs.Key = $"sh:{he.Pid}:{hp.Creation}:{_tick}";
+            hs.Title = ProgressParser.LastTypedCommand(tail);
+        }
+        else
+        {
+            hs.QuietTicks = !active && text == hs.LastText ? hs.QuietTicks + 1 : 0;
+            if (hs.QuietTicks >= 5) { hs.Busy = false; return null; }
+        }
+        hs.LastText = text;
+
+        if (!_jobs.TryGetValue(hs.Key!, out var jt))
+            _jobs[hs.Key!] = jt = new JobTrack { Key = hs.Key! };
+        jt.SmoothIo = jt.Last == null ? hp.IoRate : jt.SmoothIo * 0.5 + hp.IoRate * 0.5;
+
+        string title = hs.Title ?? L.T($"Commande {Shells.Pretty(he.Name)}", $"{Shells.Pretty(he.Name)} command");
+        var snap = new JobSnapshot
+        {
+            Key = hs.Key!,
+            Pid = he.Pid,
+            Title = title.Length > 90 ? title[..89] + "…" : title,
+            CommandLine = hs.Title ?? L.T("(commande interne du shell)", "(built-in shell command)"),
+            ExeName = he.Name,
+            ShellName = Shells.Pretty(he.Name),
+            StartedAt = hs.Since,
+            CpuPercent = hp.CpuPct,
+            MemoryBytes = hp.Mem,
+            IoBytesPerSec = jt.SmoothIo,
+            ProcessCount = 1,
+            Progress = ProgressParser.Parse(tail),
+            IsBuiltin = true,
+        };
+        jt.Last = snap;
+        return snap;
+    }
+}

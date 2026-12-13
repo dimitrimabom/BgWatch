@@ -1,0 +1,340 @@
+namespace BgWatch;
+
+internal sealed class TrayApp : ApplicationContext
+{
+    readonly NotifyIcon _icon;
+    readonly PopupForm _popup;
+    readonly Scanner _scanner = new();
+    readonly Settings _settings = Settings.Load();
+    readonly Thread _worker;
+    readonly System.Windows.Forms.Timer _anim;
+    volatile bool _stop;
+    int _phase;
+    IntPtr _hicon;
+    Icon? _iconObj;
+    bool _light = Theme.LightTaskbar();
+
+    const int FinishedLingerSeconds = 6;
+    readonly System.Windows.Forms.Timer _updateTimer;
+    Action? _balloonAction;
+    Updater.Release? _available;
+    bool _updating;
+    ClaudeCompatState _compat = ClaudeCompatState.Ok;
+    string? _claudeVersion;
+    List<JobSnapshot> _running = new();
+    readonly List<JobSnapshot> _finished = new();
+
+    public TrayApp(EventWaitHandle showSignal, bool showOnStart = false, bool autostart = false)
+    {
+        _popup = new PopupForm();
+        _ = _popup.Handle; // crée la fenêtre pour pouvoir y poster depuis le thread du scanner
+
+        var menu = new ContextMenuStrip { Renderer = new DarkMenuRenderer(), ShowCheckMargin = true, ShowImageMargin = false };
+        menu.Items.Add(L.T("Ouvrir", "Open"), null, (_, _) => ShowPopup()).Font = new Font(menu.Font, FontStyle.Bold);
+        menu.Items.Add(new ToolStripSeparator());
+
+        var miClaude = new ToolStripMenuItem(L.T("Afficher les commandes lancées par Claude", "Show commands run by Claude"))
+        { Checked = _settings.ShowClaude, CheckOnClick = true };
+        miClaude.CheckedChanged += (_, _) => { _settings.ShowClaude = miClaude.Checked; _settings.Save(); };
+        menu.Items.Add(miClaude);
+
+        var miAll = new ToolStripMenuItem(L.T("Inclure les autres commandes non interactives (scripts)", "Include other non-interactive commands (scripts)"))
+        { Checked = _settings.IncludeNonInteractive, CheckOnClick = true };
+        miAll.CheckedChanged += (_, _) => { _settings.IncludeNonInteractive = miAll.Checked; _settings.Save(); };
+        menu.Items.Add(miAll);
+
+        var miNotify = new ToolStripMenuItem(L.T("Me notifier quand une tâche se termine", "Notify me when a task finishes"))
+        { Checked = _settings.Notify, CheckOnClick = true };
+        miNotify.CheckedChanged += (_, _) => { _settings.Notify = miNotify.Checked; _settings.Save(); };
+        menu.Items.Add(miNotify);
+
+        var miStartup = new ToolStripMenuItem(L.T("Lancer au démarrage de Windows", "Start with Windows")) { Checked = Startup.IsEnabled(), CheckOnClick = true };
+        miStartup.CheckedChanged += (_, _) =>
+        {
+            try { Startup.Set(miStartup.Checked); }
+            catch (Exception ex) { Log.Error(ex); MessageBox.Show(L.T("Impossible de modifier le démarrage automatique : ", "Could not change the startup setting: ") + ex.Message, "BgWatch"); }
+        };
+        menu.Items.Add(miStartup);
+
+        menu.Items.Add(new ToolStripSeparator());
+        var miAuto = new ToolStripMenuItem(L.T("Mettre à jour automatiquement", "Update automatically"))
+        { Checked = _settings.AutoUpdate, CheckOnClick = true };
+        miAuto.CheckedChanged += (_, _) => { _settings.AutoUpdate = miAuto.Checked; _settings.Save(); };
+        menu.Items.Add(miAuto);
+        menu.Items.Add(L.T("Rechercher les mises à jour", "Check for updates"), null, (_, _) => CheckForUpdates(manual: true));
+        menu.Items.Add(new ToolStripMenuItem($"BgWatch {AppInfo.VersionText}") { Enabled = false });
+
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(L.T("Quitter", "Quit"), null, (_, _) => ExitThread());
+        foreach (ToolStripItem i in menu.Items) i.ForeColor = Theme.Text;
+
+        _icon = new NotifyIcon { ContextMenuStrip = menu, Text = "BgWatch", Visible = true };
+        _icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) TogglePopup(); };
+        _icon.BalloonTipClicked += (_, _) => { var a = _balloonAction ?? ShowPopup; _balloonAction = null; a(); };
+        _icon.BalloonTipClosed += (_, _) => _balloonAction = null;
+        _popup.List.ReportClicked += () => Updater.OpenUrl(ClaudeCompat.IssueUrl(_compat, _claudeVersion));
+        UpdateIcon();
+
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnPrefsChanged;
+
+        _anim = new System.Windows.Forms.Timer { Interval = 90 };
+        _anim.Tick += OnAnim;
+        _anim.Start();
+
+        // Mises à jour : 1re vérification 30 s après le démarrage, puis une fois par jour.
+        _updateTimer = new System.Windows.Forms.Timer { Interval = 30_000 };
+        _updateTimer.Tick += (_, _) =>
+        {
+            _updateTimer.Interval = 3_600_000;
+            if (_settings.LastUpdateCheck is not DateTime last || DateTime.UtcNow - last > TimeSpan.FromHours(20))
+                CheckForUpdates(manual: false);
+        };
+        _updateTimer.Start();
+
+        _worker = new Thread(WorkerLoop) { IsBackground = true, Name = "BgWatch scanner" };
+        _worker.Start();
+
+        if (showOnStart)
+        {
+            var t = new System.Windows.Forms.Timer { Interval = 2500 };
+            t.Tick += (_, _) => { t.Dispose(); ShowPopup(); };
+            t.Start();
+        }
+
+        // Relancer l'exe alors qu'il tourne déjà → ouvre le panneau.
+        var listener = new Thread(() =>
+        {
+            while (!_stop)
+            {
+                if (showSignal.WaitOne(500) && !_stop && _popup.IsHandleCreated)
+                    _popup.BeginInvoke(ShowPopup);
+            }
+        }) { IsBackground = true, Name = "BgWatch show signal" };
+        listener.Start();
+
+        if (!_settings.WelcomeShown)
+        {
+            // Premier lancement : écran d'accueil, puis le panneau s'ouvre près de l'horloge pour montrer où il vit.
+            var t = new System.Windows.Forms.Timer { Interval = 300 };
+            t.Tick += (_, _) => { t.Dispose(); ShowWelcome(miClaude, miStartup); };
+            t.Start();
+        }
+        else if (_settings.UpdatedFrom != null)
+        {
+            if (_settings.UpdatedFrom != AppInfo.VersionText)
+                Balloon(L.T($"BgWatch a été mis à jour en {AppInfo.VersionText}", $"BgWatch was updated to {AppInfo.VersionText}"),
+                    L.T($"Version précédente : {_settings.UpdatedFrom}", $"Previous version: {_settings.UpdatedFrom}"), ToolTipIcon.Info);
+            _settings.UpdatedFrom = null;
+            _settings.Save();
+        }
+        else if (!autostart)
+            _icon.ShowBalloonTip(5000, L.T("BgWatch est actif", "BgWatch is running"),
+                L.T("Cliquez sur l'icône près de l'horloge (ou dans la flèche ^) pour voir ce qui tourne en arrière-plan.",
+                    "Click the icon next to the clock (or under the ^ arrow) to see what is running in the background."),
+                ToolTipIcon.Info);
+    }
+
+    void Balloon(string title, string text, ToolTipIcon icon, Action? onClick = null)
+    {
+        _balloonAction = onClick;
+        _icon.ShowBalloonTip(6000, title.Length > 63 ? title[..62] + "…" : title, text, icon);
+    }
+
+    /// <summary>Vérifie la dernière Release GitHub ; installe ou propose selon le réglage.</summary>
+    async void CheckForUpdates(bool manual)
+    {
+        if (_updating) return;
+        if (!AppInfo.RepoConfigured)
+        {
+            if (manual) Balloon("BgWatch", L.T("Aucun dépôt de mise à jour n'est configuré.", "No update repository is configured."), ToolTipIcon.Info);
+            return;
+        }
+        try
+        {
+            var r = await Updater.GetLatestAsync();
+            _settings.LastUpdateCheck = DateTime.UtcNow;
+            _settings.Save();
+            if (r == null || !Updater.IsNewer(r))
+            {
+                if (manual) Balloon(L.T("BgWatch est à jour", "BgWatch is up to date"), $"Version {AppInfo.VersionText}", ToolTipIcon.Info);
+                return;
+            }
+            _available = r;
+            if (_settings.AutoUpdate || manual) await InstallUpdate(r);
+            else Balloon(L.T($"Mise à jour {r.Version.ToString(3)} disponible", $"Update {r.Version.ToString(3)} available"),
+                    L.T("Cliquez ici pour l'installer.", "Click here to install it."), ToolTipIcon.Info, () => _ = InstallUpdate(r));
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex);
+            if (manual) Balloon(L.T("Mise à jour impossible", "Update failed"), ex.Message, ToolTipIcon.Warning);
+        }
+    }
+
+    async Task InstallUpdate(Updater.Release r)
+    {
+        if (_updating) return;
+        _updating = true;
+        try
+        {
+            Balloon(L.T($"Mise à jour vers {r.Version.ToString(3)}…", $"Updating to {r.Version.ToString(3)}…"),
+                L.T("BgWatch va redémarrer tout seul dans un instant.", "BgWatch will restart by itself in a moment."), ToolTipIcon.Info);
+            var path = await Updater.DownloadAndVerifyAsync(r);
+            _settings.UpdatedFrom = AppInfo.VersionText;
+            _settings.Save();
+            Updater.RunInstaller(path); // l'installateur ferme BgWatch puis relance la nouvelle version
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex);
+            _updating = false;
+            Balloon(L.T("Mise à jour impossible", "Update failed"), ex.Message, ToolTipIcon.Warning,
+                () => Updater.OpenUrl(r.PageUrl));
+        }
+    }
+
+    void OnCompatChanged()
+    {
+        _popup.List.Warning = _compat == ClaudeCompatState.Ok ? null : ClaudeCompat.Describe(_compat, _claudeVersion)
+            + "\n" + L.T("BgWatch a besoin d'une mise à jour. Si aucune n'est disponible, signalez-le au développeur.",
+                          "BgWatch needs an update. If none is available, let the developer know.");
+        if (_popup.Visible) _popup.Relayout();
+        if (_compat == ClaudeCompatState.Ok) return;
+
+        // Une nouvelle version corrige peut-être déjà le problème.
+        CheckForUpdates(manual: false);
+        string key = $"{_claudeVersion}:{_compat}";
+        if (_settings.CompatWarnedFor == key) return;
+        _settings.CompatWarnedFor = key;
+        _settings.Save();
+        Balloon(L.T("Le suivi de Claude ne fonctionne plus", "Claude tracking stopped working"),
+            ClaudeCompat.Describe(_compat, _claudeVersion), ToolTipIcon.Warning, ShowPopup);
+    }
+
+    void ShowWelcome(ToolStripMenuItem miClaude, ToolStripMenuItem miStartup)
+    {
+        using (var f = new WelcomeForm()) f.ShowDialog();
+        // Les choix de l'écran (même fermé par la croix : on garde les valeurs affichées).
+        var last = WelcomeForm.LastChoices;
+        _settings.ShowClaude = last.TrackClaude;
+        _settings.WelcomeShown = true;
+        _settings.Save();
+        miClaude.Checked = last.TrackClaude;
+        miStartup.Checked = last.StartWithWindows; // déclenche Startup.Set
+        if (last.StartWithWindows && !Startup.IsEnabled())
+            try { Startup.Set(true); } catch (Exception ex) { Log.Error(ex); }
+        ShowPopup();
+    }
+
+    void OnPrefsChanged(object? s, Microsoft.Win32.UserPreferenceChangedEventArgs e)
+    {
+        _light = Theme.LightTaskbar();
+        UpdateIcon();
+    }
+
+    void WorkerLoop()
+    {
+        while (!_stop)
+        {
+            try
+            {
+                var r = _scanner.Tick(_settings.IncludeNonInteractive, _settings.ShowClaude);
+                if (!_stop && _popup.IsHandleCreated) _popup.BeginInvoke(() => Apply(r));
+            }
+            catch (Exception ex) { Log.Error(ex); }
+            Thread.Sleep(1000);
+        }
+    }
+
+    void Apply(TickResult r)
+    {
+        _running = r.Running;
+        _claudeVersion = r.ClaudeCodeVersion ?? _claudeVersion;
+        if (r.ClaudeCompat != _compat) { _compat = r.ClaudeCompat; OnCompatChanged(); }
+        foreach (var f in r.Finished)
+        {
+            _finished.Insert(0, f);
+            if (_settings.Notify && f.Duration.TotalSeconds >= _settings.NotifyMinSeconds)
+            {
+                string title = f.State switch
+                {
+                    JobState.Failed => (f.ExitCode is 0xC000013A or 1073807364 ? L.T("Interrompu : ", "Interrupted: ") : L.T("Échec : ", "Failed: ")) + f.Title,
+                    _ => L.T("Terminé : ", "Finished: ") + f.Title,
+                };
+                if (title.Length > 63) title = title[..62] + "…";
+                _icon.ShowBalloonTip(6000, title, $"{Fmt.Exit(f)} · {L.T("durée", "duration")} {Fmt.Duration(f.Duration)}",
+                    f.State == JobState.Failed ? ToolTipIcon.Warning : ToolTipIcon.Info);
+            }
+        }
+        // Une commande terminée reste affichée quelques secondes (le temps de voir son résultat), puis disparaît.
+        _finished.RemoveAll(f => f.EndedAt is DateTime t && (DateTime.Now - t).TotalSeconds > FinishedLingerSeconds);
+        if (_finished.Count > 5) _finished.RemoveRange(5, _finished.Count - 5);
+
+        _popup.List.Running = _running;
+        _popup.List.Finished = _finished.ToList();
+        if (_popup.Visible) _popup.Relayout();
+        UpdateIcon();
+    }
+
+    void OnAnim(object? s, EventArgs e)
+    {
+        _phase++;
+        _popup.List.Phase = _phase;
+        bool indeterminate = _running.Any(j => j.Progress?.Percent == null);
+        if (_popup.Visible && indeterminate) _popup.List.Invalidate();
+        if (_running.Count > 0 && OverallPercent() == null && _phase % 3 == 0) UpdateIcon();
+    }
+
+    double? OverallPercent()
+    {
+        if (_running.Count == 0 || _running.Any(j => j.Progress?.Percent == null)) return null;
+        return _running.Average(j => j.Progress!.Percent!.Value);
+    }
+
+    void UpdateIcon()
+    {
+        using var bmp = IconRenderer.Render(_running.Count, OverallPercent(), _phase / 3, _light);
+        IntPtr h = bmp.GetHicon();
+        var icon = Icon.FromHandle(h);
+        _icon.Icon = icon;
+        _iconObj?.Dispose();
+        if (_hicon != IntPtr.Zero) Native.DestroyIcon(_hicon);
+        _iconObj = icon;
+        _hicon = h;
+
+        string tip = _running.Count == 0
+            ? L.T("BgWatch — rien en cours", "BgWatch — nothing running")
+            : "BgWatch\n" + string.Join("\n", _running.Select(j =>
+                j.Progress?.Percent is double p ? $"{j.Title} — {Fmt.Percent(p)}" : $"{j.Title} — {Fmt.Clock(j.Duration)}"));
+        _icon.Text = tip.Length > 127 ? tip[..126] + "…" : tip;
+    }
+
+    void TogglePopup()
+    {
+        if (_popup.Visible) { _popup.Hide(); return; }
+        // Le clic sur l'icône a déjà fermé le panneau (perte de focus) : ne pas le rouvrir aussitôt.
+        if ((DateTime.Now - _popup.LastHidden).TotalMilliseconds < 250) return;
+        ShowPopup();
+    }
+
+    void ShowPopup()
+    {
+        _popup.List.Running = _running;
+        _popup.List.Finished = _finished.ToList();
+        _popup.ShowNearTray();
+    }
+
+    protected override void ExitThreadCore()
+    {
+        _stop = true;
+        _anim.Stop();
+        _updateTimer.Stop();
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnPrefsChanged;
+        _icon.Visible = false;
+        _icon.Dispose();
+        _iconObj?.Dispose();
+        if (_hicon != IntPtr.Zero) Native.DestroyIcon(_hicon);
+        _popup.Dispose();
+        base.ExitThreadCore();
+    }
+}

@@ -1,0 +1,88 @@
+using System.Globalization;
+
+namespace BgWatch;
+
+public enum JobState { Running, Succeeded, Failed, Unknown }
+
+public sealed record ProgressInfo(double? Percent, string? Speed, string? Eta, string? Line);
+
+public sealed record JobSnapshot
+{
+    public required string Key { get; init; }
+    public uint Pid { get; init; }
+    public required string Title { get; init; }
+    public required string CommandLine { get; init; }
+    public required string ExeName { get; init; }
+    public required string ShellName { get; init; }
+    public DateTime StartedAt { get; init; }
+    public DateTime? EndedAt { get; init; }
+    public uint? ExitCode { get; init; }
+    public JobState State { get; init; } = JobState.Running;
+    public double CpuPercent { get; init; }
+    public long MemoryBytes { get; init; }
+    public double IoBytesPerSec { get; init; }
+    public int ProcessCount { get; init; }
+    public ProgressInfo? Progress { get; init; }
+    /// <summary>Commande interne du shell (ex. Invoke-WebRequest) : pas de processus enfant.</summary>
+    public bool IsBuiltin { get; init; }
+    /// <summary>Commande lancée par Claude Code.</summary>
+    public bool FromClaude { get; init; }
+    /// <summary>Fichier de sortie d'une tâche de fond de Claude, s'il a été retrouvé.</summary>
+    public string? OutputFile { get; init; }
+
+    public TimeSpan Duration => (EndedAt ?? DateTime.Now) - StartedAt;
+}
+
+public sealed record TickResult(List<JobSnapshot> Running, List<JobSnapshot> Finished,
+    ClaudeCompatState ClaudeCompat = ClaudeCompatState.Ok, string? ClaudeCodeVersion = null);
+
+internal static class Fmt
+{
+    static CultureInfo C => L.Culture;
+
+    public static string Clock(TimeSpan d) =>
+        d.TotalHours >= 1 ? $"{(int)d.TotalHours}:{d.Minutes:00}:{d.Seconds:00}" : $"{d.Minutes}:{d.Seconds:00}";
+
+    public static string Duration(TimeSpan d)
+    {
+        if (d.TotalSeconds < 60) return $"{Math.Max(0, (int)d.TotalSeconds)} s";
+        if (d.TotalHours < 1) return $"{d.Minutes} min {d.Seconds:00} s";
+        return $"{(int)d.TotalHours} h {d.Minutes:00} min";
+    }
+
+    public static string Ago(DateTime t)
+    {
+        var d = DateTime.Now - t;
+        if (d.TotalSeconds < 45) return L.T("à l'instant", "just now");
+        if (d.TotalMinutes < 60) return L.T($"il y a {(int)Math.Round(d.TotalMinutes)} min", $"{(int)Math.Round(d.TotalMinutes)} min ago");
+        return L.T($"il y a {(int)d.TotalHours} h", $"{(int)d.TotalHours} h ago");
+    }
+
+    public static string Bytes(double b)
+    {
+        string[] u = L.Fr ? ["o", "Ko", "Mo", "Go", "To"] : ["B", "KB", "MB", "GB", "TB"];
+        int i = 0;
+        while (b >= 1024 && i < u.Length - 1) { b /= 1024; i++; }
+        return (b >= 100 || i == 0 ? b.ToString("0", C) : b.ToString("0.#", C)) + " " + u[i];
+    }
+
+    public static string Percent(double p) =>
+        p.ToString(p < 10 && p % 1 != 0 ? "0.#" : "0", C) + (L.Fr ? " %" : "%");
+
+    public static string Exit(JobSnapshot j) => j.ExitCode switch
+    {
+        null => L.T("terminé", "finished"),
+        0 => L.T("réussi", "succeeded"),
+        0xC000013A => L.T("interrompu (Ctrl+C)", "interrupted (Ctrl+C)"),
+        1073807364 => L.T("interrompu", "interrupted"),
+        uint c when c > 0x7FFFFFFF => L.T($"échec (0x{c:X8})", $"failed (0x{c:X8})"),
+        uint c => L.T($"échec (code {c})", $"failed (code {c})"),
+    };
+
+    public static JobState StateFromExit(uint? code) => code switch
+    {
+        null => JobState.Unknown,
+        0 => JobState.Succeeded,
+        _ => JobState.Failed,
+    };
+}
