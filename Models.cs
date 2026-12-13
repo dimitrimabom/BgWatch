@@ -41,6 +41,11 @@ public sealed record JobSnapshot
     public TimeSpan Duration => (EndedAt ?? DateTime.Now) - StartedAt;
 }
 
+public enum UpdateKind { Busy, Done, Error }
+
+/// <summary>Où en est la mise à jour, affiché en haut du panneau (Percent null = barre animée).</summary>
+public sealed record UpdateStatus(string Text, double? Percent, UpdateKind Kind, string? Detail = null);
+
 public sealed record TickResult(List<JobSnapshot> Running, List<JobSnapshot> Finished,
     ClaudeCompatState ClaudeCompat = ClaudeCompatState.Ok, string? ClaudeCodeVersion = null);
 

@@ -204,7 +204,11 @@ internal sealed class Scanner
             if (claude && jobCount == 0)
             {
                 if (launcherChildren > 0) continue; // simple enveloppe
-                // Commande interne PowerShell/bash lancée par Claude (pas de processus enfant).
+                // Les shells bash de Claude sont préparés à l'avance et attendent leur commande :
+                // sans processus enfant, un bash lanceur est simplement en attente, pas une tâche.
+                if (!he.Name.StartsWith("powershell", StringComparison.OrdinalIgnoreCase)
+                    && !he.Name.StartsWith("pwsh", StringComparison.OrdinalIgnoreCase)) continue;
+                // Commande interne PowerShell lancée par Claude (pas de processus enfant).
                 var b = ClaudeBuiltin(he, hp, ts);
                 if (b != null) current[b.Key] = b;
                 continue;
@@ -310,10 +314,11 @@ internal sealed class Scanner
         if (claude)
         {
             // Claude écrit la sortie de chaque commande dans un fichier .output.
-            tail = ClaudeTail(jt, hp);
+            // Référence : le démarrage de la commande elle-même (le shell bash a pu être préparé bien avant).
+            tail = ClaudeTail(jt, cp.Creation);
             shellName = "Claude";
             // Avec le hook installé : la description que Claude donne à sa commande.
-            if (_hookInbox.Match($"{host.Pid}:{hp.Creation}", hp.Creation) is { } ev)
+            if (_hookInbox.Match($"{host.Pid}:{hp.Creation}", cp.Creation) is { } ev)
                 title = Clip(ev.Description ?? FirstLine(ev.Command));
         }
         else
@@ -345,13 +350,17 @@ internal sealed class Scanner
     static string FirstLine(string s) => s.Split('\n', 2)[0].Trim();
     static string Clip(string s) => s.Length > 90 ? s[..89] + "…" : s;
 
-    ConsoleTail? ClaudeTail(JobTrack jt, ProcHandle hp)
+    /// <param name="startFileTime">Démarrage de la commande : son fichier .output est créé juste avant.</param>
+    ConsoleTail? ClaudeTail(JobTrack jt, long startFileTime)
     {
         // On cherche le fichier pendant les 10 premières secondes de la tâche.
         if (jt.OutputFile == null && jt.SearchTicks < 10)
         {
             jt.SearchTicks++;
-            jt.OutputFile = ClaudeTasks.FindOutput(hp.Creation);
+            var taken = _jobs.Values.Select(j => j.OutputFile).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+            jt.OutputFile = ClaudeTasks.FindOutput(startFileTime, taken);
+            if (jt.OutputFile != null) _compat.NoteJobOutput(found: true);
+            else if (jt.SearchTicks == 10) _compat.NoteJobOutput(found: false);
         }
         return jt.OutputFile != null ? ClaudeTasks.ReadTail(jt.OutputFile) : null;
     }
@@ -402,7 +411,7 @@ internal sealed class Scanner
                 ExitHandle = Native.OpenProcess(Native.PROCESS_QUERY_LIMITED_INFORMATION | Native.SYNCHRONIZE, false, he.Pid),
             };
         jt.SmoothIo = jt.Last == null ? hp.IoRate : jt.SmoothIo * 0.5 + hp.IoRate * 0.5;
-        var tail = ClaudeTail(jt, hp);
+        var tail = ClaudeTail(jt, hp.Creation); // lanceur PowerShell : lancé pour cette commande-là
         string shell = Shells.Pretty(he.Name);
         var ev = _hookInbox.Match($"{he.Pid}:{hp.Creation}", hp.Creation);
         var snap = new JobSnapshot

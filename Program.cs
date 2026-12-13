@@ -43,6 +43,29 @@ internal static class Program
             return;
         }
 
+        // Diagnostic : BgWatch.exe --test-update sortie.txt  → interroge GitHub, télécharge et vérifie la dernière version, SANS l'installer.
+        int tu = Array.IndexOf(args, "--test-update");
+        if (tu >= 0 && tu + 1 < args.Length)
+        {
+            var log = new System.Text.StringBuilder();
+            try
+            {
+                var r = Updater.GetLatestAsync().GetAwaiter().GetResult();
+                log.AppendLine($"dernière : {r?.Tag} (plus récente que {AppInfo.VersionText} : {(r != null && Updater.IsNewer(r))})");
+                if (r != null)
+                {
+                    int reports = 0;
+                    var path = Updater.DownloadAndVerifyAsync(r, new SyncProgress(p => { reports++; }), () => log.AppendLine("vérification…"))
+                        .GetAwaiter().GetResult();
+                    log.AppendLine($"téléchargé et vérifié : {path} ({new FileInfo(path).Length} octets, {reports} étapes de progression)");
+                    File.Delete(path);
+                }
+            }
+            catch (Exception ex) { log.AppendLine("ERREUR : " + ex.Message); }
+            File.WriteAllText(args[tu + 1], log.ToString());
+            return;
+        }
+
         // Diagnostic : BgWatch.exe --render sortie.png  → dessine le panneau dans une image.
         int ren = Array.IndexOf(args, "--render");
         if (ren >= 0 && ren + 1 < args.Length)
@@ -53,6 +76,11 @@ internal static class Program
             TickResult r = scanner.Tick(false);
             for (int i = 0; i < 3; i++) { Thread.Sleep(1000); r = scanner.Tick(false); finished.AddRange(r.Finished); }
             using var list = new JobListControl { Running = r.Running, Finished = finished, Phase = 20 };
+            if (args.Contains("--sample-update"))
+            {
+                list.UpdateState = new UpdateStatus(L.T("Téléchargement de la version 1.2.0", "Downloading version 1.2.0"), 45, UpdateKind.Busy, "19 Mo / 42 Mo");
+                list.Pinned = true;
+            }
             if (args.Contains("--sample-today"))
             {
                 // Rendu de test : un historique du jour d'exemple, déplié.
@@ -103,6 +131,13 @@ internal static class Program
         var scanner = new Scanner();
         TickResult r = scanner.Tick(all);
         for (int i = 1; i < seconds; i++) { Thread.Sleep(1000); r = scanner.Tick(all); }
-        File.WriteAllText(path, JsonSerializer.Serialize(r.Running, new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(path, JsonSerializer.Serialize(new { r.Running, ClaudeCompat = r.ClaudeCompat.ToString(), r.ClaudeCodeVersion },
+            new JsonSerializerOptions { WriteIndented = true }));
     }
+}
+
+/// <summary>IProgress synchrone (Progress&lt;T&gt; a besoin d'une boucle de messages).</summary>
+sealed class SyncProgress(Action<(long Read, long? Total)> report) : IProgress<(long Read, long? Total)>
+{
+    public void Report((long Read, long? Total) value) => report(value);
 }

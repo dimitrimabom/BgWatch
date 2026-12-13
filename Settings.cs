@@ -8,6 +8,8 @@ internal sealed class Settings
     public bool IncludeNonInteractive { get; set; }
     public bool ShowClaude { get; set; } = true;
     public bool WelcomeShown { get; set; }
+    /// <summary>Panneau épinglé (il reste affiché, et se rouvre au démarrage).</summary>
+    public bool PanelPinned { get; set; }
     public bool AutoUpdate { get; set; } = true;
     public DateTime? LastUpdateCheck { get; set; }
     /// <summary>Version d'avant la mise à jour automatique (pour afficher « mis à jour en x »).</summary>

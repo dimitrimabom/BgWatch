@@ -84,6 +84,7 @@ internal sealed class TrayApp : ApplicationContext
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(L.T("Quitter", "Quit"), null, (_, _) => ExitThread());
         foreach (ToolStripItem i in menu.Items) i.ForeColor = Theme.Text;
+        KeepOpenOnToggle(menu);
 
         _icon = new NotifyIcon { ContextMenuStrip = menu, Text = "BgWatch", Visible = true };
         _icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) TogglePopup(); };
@@ -93,6 +94,16 @@ internal sealed class TrayApp : ApplicationContext
         _popup.List.WatchToggled += j => { if (!_watched.Add(j.Key)) _watched.Remove(j.Key); PushToList(); };
         _popup.List.ClearTodayRequested += () => { _today.Clear(); PushToList(); };
         _popup.List.LayoutChanged += () => _popup.Relayout();
+        _popup.List.UpdateDismissed += () => SetUpdateStatus(null);
+        _popup.List.PinToggled += () => SetPinned(!_settings.PanelPinned);
+        _popup.Pinned = _popup.List.Pinned = _settings.PanelPinned;
+        if (_settings.PanelPinned && _settings.WelcomeShown)
+        {
+            // Épinglé à la fermeture : on le rouvre au démarrage.
+            var tp = new System.Windows.Forms.Timer { Interval = 1500 };
+            tp.Tick += (_, _) => { tp.Dispose(); ShowPopup(); };
+            tp.Start();
+        }
         UpdateIcon();
 
         Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnPrefsChanged;
@@ -218,40 +229,91 @@ internal sealed class TrayApp : ApplicationContext
         Balloon(summary, names, failed > 0 ? ToolTipIcon.Warning : ToolTipIcon.Info);
     }
 
+    void SetPinned(bool pinned)
+    {
+        _settings.PanelPinned = pinned;
+        _settings.Save();
+        _popup.Pinned = _popup.List.Pinned = pinned;
+        _popup.List.Invalidate();
+    }
+
+    /// <summary>
+    /// Cocher / décocher une option ne ferme pas le menu : on peut en régler plusieurs d'affilée.
+    /// Un clic ailleurs, Échap ou une commande (Ouvrir, Quitter…) le ferment normalement.
+    /// </summary>
+    internal static void KeepOpenOnToggle(ToolStrip menu)
+    {
+        bool keep = false;
+        menu.ItemClicked += (_, e) => keep = e.ClickedItem is ToolStripMenuItem { CheckOnClick: true };
+        if (menu is ToolStripDropDown dd)
+            dd.Closing += (_, e) =>
+            {
+                if (e.CloseReason == ToolStripDropDownCloseReason.ItemClicked && keep) e.Cancel = true;
+                keep = false;
+            };
+    }
+
     void Balloon(string title, string text, ToolTipIcon icon, Action? onClick = null)
     {
         _balloonAction = onClick;
         _icon.ShowBalloonTip(6000, title.Length > 63 ? title[..62] + "…" : title, text, icon);
     }
 
+    // ── Mises à jour : état affiché en haut du panneau ──────────────────────────────────────────────
+    System.Windows.Forms.Timer? _statusClear;
+
+    void SetUpdateStatus(UpdateStatus? st, int clearAfterMs = 0)
+    {
+        _statusClear?.Stop();
+        _popup.List.UpdateState = st;
+        if (_popup.Visible) _popup.Relayout();
+        if (st != null && clearAfterMs > 0)
+        {
+            _statusClear ??= new System.Windows.Forms.Timer();
+            _statusClear.Interval = clearAfterMs;
+            _statusClear.Tick += ClearStatusOnce;
+            _statusClear.Start();
+        }
+    }
+
+    void ClearStatusOnce(object? s, EventArgs e)
+    {
+        _statusClear!.Stop();
+        _statusClear.Tick -= ClearStatusOnce;
+        if (!_updating) SetUpdateStatus(null);
+    }
+
     /// <summary>Vérifie la dernière Release GitHub ; installe ou propose selon le réglage.</summary>
     async void CheckForUpdates(bool manual)
     {
-        if (_updating) return;
+        if (_updating) { if (manual) ShowPopup(); return; }
+        if (manual) ShowPopup(); // on montre ce qui se passe
         if (!AppInfo.RepoConfigured)
         {
-            if (manual) Balloon("BgWatch", L.T("Aucun dépôt de mise à jour n'est configuré.", "No update repository is configured."), ToolTipIcon.Info);
+            if (manual) SetUpdateStatus(new(L.T("Aucun dépôt de mise à jour n'est configuré.", "No update repository is configured."), null, UpdateKind.Error), 8000);
             return;
         }
         try
         {
+            if (manual) SetUpdateStatus(new(L.T("Recherche de mises à jour…", "Checking for updates…"), null, UpdateKind.Busy));
             var r = await Updater.GetLatestAsync();
             _settings.LastUpdateCheck = DateTime.UtcNow;
             _settings.Save();
             if (r == null || !Updater.IsNewer(r))
             {
-                if (manual) Balloon(L.T("BgWatch est à jour", "BgWatch is up to date"), $"Version {AppInfo.VersionText}", ToolTipIcon.Info);
+                if (manual) SetUpdateStatus(new(L.T($"BgWatch est à jour (version {AppInfo.VersionText})", $"BgWatch is up to date (version {AppInfo.VersionText})"),
+                    100, UpdateKind.Done), 6000);
                 return;
             }
             _available = r;
             if (_settings.AutoUpdate || manual) await InstallUpdate(r);
             else Balloon(L.T($"Mise à jour {r.Version.ToString(3)} disponible", $"Update {r.Version.ToString(3)} available"),
-                    L.T("Cliquez ici pour l'installer.", "Click here to install it."), ToolTipIcon.Info, () => _ = InstallUpdate(r));
+                    L.T("Cliquez ici pour l'installer.", "Click here to install it."), ToolTipIcon.Info, () => { ShowPopup(); _ = InstallUpdate(r); });
         }
         catch (Exception ex)
         {
             Log.Error(ex);
-            if (manual) Balloon(L.T("Mise à jour impossible", "Update failed"), ex.Message, ToolTipIcon.Warning);
+            if (manual) SetUpdateStatus(new(L.T("Impossible de vérifier les mises à jour", "Could not check for updates"), null, UpdateKind.Error, ex.Message), 20000);
         }
     }
 
@@ -259,21 +321,40 @@ internal sealed class TrayApp : ApplicationContext
     {
         if (_updating) return;
         _updating = true;
+        string v = r.Version.ToString(3);
         try
         {
-            Balloon(L.T($"Mise à jour vers {r.Version.ToString(3)}…", $"Updating to {r.Version.ToString(3)}…"),
-                L.T("BgWatch va redémarrer tout seul dans un instant.", "BgWatch will restart by itself in a moment."), ToolTipIcon.Info);
-            var path = await Updater.DownloadAndVerifyAsync(r);
+            if (!_popup.Visible)
+                Balloon(L.T($"Mise à jour vers {v}…", $"Updating to {v}…"),
+                    L.T("Cliquez pour suivre l'installation.", "Click to follow the installation."), ToolTipIcon.Info, ShowPopup);
+            SetUpdateStatus(new(L.T($"Téléchargement de la version {v}…", $"Downloading version {v}…"), 0, UpdateKind.Busy));
+
+            var progress = new Progress<(long Read, long? Total)>(p =>
+            {
+                double? pct = p.Total is long t && t > 0 ? p.Read * 100.0 / t : null;
+                string size = p.Total is long tt ? $"{Fmt.Bytes(p.Read)} / {Fmt.Bytes(tt)}" : Fmt.Bytes(p.Read);
+                SetUpdateStatus(new(L.T($"Téléchargement de la version {v}", $"Downloading version {v}"), pct, UpdateKind.Busy, size));
+            });
+            var path = await Updater.DownloadAndVerifyAsync(r, progress,
+                () => _popup.BeginInvoke(() => SetUpdateStatus(new(L.T("Vérification de l'empreinte SHA-256…", "Verifying SHA-256 checksum…"), null, UpdateKind.Busy))),
+                (n, max) => _popup.BeginInvoke(() => SetUpdateStatus(new(
+                    L.T($"Connexion interrompue, nouvel essai ({n}/{max})…", $"Connection interrupted, retrying ({n}/{max})…"), null, UpdateKind.Busy,
+                    L.T("Le téléchargement reprendra là où il s'est arrêté.", "The download will resume where it stopped.")))));
+
             _settings.UpdatedFrom = AppInfo.VersionText;
             _settings.Save();
+            SetUpdateStatus(new(L.T($"Installation de la version {v}…", $"Installing version {v}…"), null, UpdateKind.Busy,
+                L.T("BgWatch va se fermer puis redémarrer tout seul.", "BgWatch will close and restart by itself.")));
+            await Task.Delay(1800); // le temps de lire le message
             Updater.RunInstaller(path); // l'installateur ferme BgWatch puis relance la nouvelle version
         }
         catch (Exception ex)
         {
             Log.Error(ex);
             _updating = false;
-            Balloon(L.T("Mise à jour impossible", "Update failed"), ex.Message, ToolTipIcon.Warning,
-                () => Updater.OpenUrl(r.PageUrl));
+            SetUpdateStatus(new(L.T("La mise à jour a échoué", "The update failed"), null, UpdateKind.Error, ex.Message), 30000);
+            if (!_popup.Visible)
+                Balloon(L.T("Mise à jour impossible", "Update failed"), ex.Message, ToolTipIcon.Warning, () => Updater.OpenUrl(r.PageUrl));
         }
     }
 
@@ -393,7 +474,8 @@ internal sealed class TrayApp : ApplicationContext
         _phase++;
         _popup.List.Phase = _phase;
         if (_phase % 11 == 0) FlushNotifications(); // ~1 s : notifications mises en attente par l'anti-rafale
-        bool indeterminate = _running.Any(j => j.Progress?.Percent == null);
+        bool indeterminate = _running.Any(j => j.Progress?.Percent == null)
+                             || _popup.List.UpdateState is { Kind: UpdateKind.Busy, Percent: null };
         if (_popup.Visible && indeterminate) _popup.List.Invalidate();
         if (_running.Count > 0 && OverallPercent() == null && _phase % 3 == 0) UpdateIcon();
     }

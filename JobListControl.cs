@@ -34,7 +34,18 @@ internal sealed class JobListControl : Control
     /// <summary>Le contenu a changé de hauteur (historique déplié/replié) : le panneau doit se redimensionner.</summary>
     public event Action? LayoutChanged;
 
-    enum Kind { Header, Warning, Empty, Card, Section, Row, TodayHeader, TodayRow }
+    /// <summary>État de la mise à jour en cours (null = rien à montrer).</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public UpdateStatus? UpdateState { get; set; }
+    public event Action? UpdateDismissed;
+
+    /// <summary>Panneau épinglé : il reste affiché même quand on clique ailleurs.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool Pinned { get; set; }
+    public event Action? PinToggled;
+    Rectangle _pinButton;
+
+    enum Kind { Header, Update, Warning, Empty, Card, Section, Row, TodayHeader, TodayRow }
     readonly record struct Item(Kind Kind, Rectangle Rect, JobSnapshot? Job);
 
     readonly List<Item> _items = new();
@@ -70,6 +81,12 @@ internal sealed class JobListControl : Control
         int pad = S(12), y = S(12), w = width - 2 * pad;
         _items.Add(new Item(Kind.Header, new Rectangle(pad, y, w, S(26)), null));
         y += S(26) + S(10);
+        if (UpdateState != null)
+        {
+            int h = UpdateState.Detail != null ? S(76) : S(58);
+            _items.Add(new Item(Kind.Update, new Rectangle(pad, y, w, h), null));
+            y += h + S(10);
+        }
         if (Warning != null)
         {
             EnsureFonts();
@@ -141,8 +158,15 @@ internal sealed class JobListControl : Control
             {
                 case Kind.Header:
                     TextRenderer.DrawText(g, L.T("En arrière-plan", "In the background"), _fHeader, r, Theme.Text, One | TextFormatFlags.Left);
+                    // Bouton d'épingle à droite, le nombre de tâches juste avant.
+                    _pinButton = new Rectangle(r.Right - S(30), r.Y - S(2), S(30), S(30));
+                    DrawPin(g, _pinButton, i == _hover);
                     string cnt = Running.Count switch { 0 => "", 1 => L.T("1 en cours", "1 running"), var n => L.T($"{n} en cours", $"{n} running") };
-                    TextRenderer.DrawText(g, cnt, _fSmall, r, Theme.Sub, One | TextFormatFlags.Right);
+                    TextRenderer.DrawText(g, cnt, _fSmall, new Rectangle(r.X, r.Y, r.Width - S(38), r.Height), Theme.Sub, One | TextFormatFlags.Right);
+                    break;
+
+                case Kind.Update:
+                    DrawUpdate(g, r);
                     break;
 
                 case Kind.Warning:
@@ -265,6 +289,65 @@ internal sealed class JobListControl : Control
         TextRenderer.DrawText(g, string.Join("  ·  ", parts), _fSmall, new Rectangle(x, y, cw, S(18)), Theme.Dim, One | TextFormatFlags.Left);
     }
 
+    void DrawPin(Graphics g, Rectangle r, bool hover)
+    {
+        if (Pinned || hover)
+        {
+            using var p = Theme.RoundRect(r, S(6));
+            using var b = new SolidBrush(Pinned ? Color.FromArgb(60, Theme.Accent) : Theme.CardHover);
+            g.FillPath(b, p);
+        }
+        // Police d'icônes de Windows : E718 = épingle, E840 = épinglé.
+        using var icons = new Font("Segoe MDL2 Assets", 10f);
+        TextRenderer.DrawText(g, Pinned ? "\uE840" : "\uE718", icons, r, Pinned ? Theme.Accent : Theme.Sub,
+            TextFormatFlags.SingleLine | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+    }
+
+    void DrawUpdate(Graphics g, Rectangle r)
+    {
+        const TextFormatFlags One = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
+        var st = UpdateState!;
+        var color = st.Kind switch { UpdateKind.Error => Theme.Err, UpdateKind.Done => Theme.Ok, _ => Theme.Accent };
+        using (var path = Theme.RoundRect(r, S(8)))
+        using (var b = new SolidBrush(Theme.Card)) g.FillPath(b, path);
+        using (var path = Theme.RoundRect(new Rectangle(r.X, r.Y, S(4), r.Height), S(2)))
+        using (var b = new SolidBrush(color)) g.FillPath(b, path);
+
+        int x = r.X + S(16), cw = r.Width - S(30), y = r.Y + S(10);
+        string right = st.Percent is double p && st.Kind == UpdateKind.Busy ? Fmt.Percent(p) : "";
+        TextRenderer.DrawText(g, st.Text, _fTitle, new Rectangle(x, y, cw - S(60), S(22)), Theme.Text, One | TextFormatFlags.Left);
+        if (right.Length > 0) TextRenderer.DrawText(g, right, _fTitle, new Rectangle(x, y, cw, S(22)), color, One | TextFormatFlags.Right);
+        y += S(28);
+
+        if (st.Kind == UpdateKind.Busy)
+        {
+            var bar = new Rectangle(x, y, cw, S(4));
+            using (var tp = Theme.RoundRect(bar, S(2)))
+            using (var tb = new SolidBrush(Theme.Track)) g.FillPath(tb, tp);
+            using var ab = new SolidBrush(color);
+            if (st.Percent is double v)
+            {
+                using var fp = Theme.RoundRect(new Rectangle(x, y, Math.Max(S(4), (int)(cw * v / 100)), bar.Height), S(2));
+                g.FillPath(ab, fp);
+            }
+            else
+            {
+                int seg = cw / 4, span = cw + seg, off = Phase * S(7) % span - seg;
+                var old = g.Clip;
+                g.SetClip(bar);
+                using var sp = Theme.RoundRect(new Rectangle(x + off, y, seg, bar.Height), S(2));
+                g.FillPath(ab, sp);
+                g.Clip = old;
+            }
+            y += S(12);
+        }
+        else y += S(2);
+
+        if (st.Detail != null)
+            TextRenderer.DrawText(g, st.Detail, _fSmall, new Rectangle(x, y, cw, S(18)),
+                st.Kind == UpdateKind.Error ? Color.FromArgb(200, Theme.Err) : Theme.Dim, One | TextFormatFlags.Left);
+    }
+
     void DrawWarning(Graphics g, Rectangle r)
     {
         using (var path = Theme.RoundRect(r, S(8)))
@@ -292,6 +375,8 @@ internal sealed class JobListControl : Control
         if (e.Button != MouseButtons.Left) return;
         if (Warning != null && _reportButton.Contains(e.Location)) { ReportClicked?.Invoke(); return; }
         int h = HitTest(e.Location);
+        if (h >= 0 && _items[h].Kind == Kind.Header) { PinToggled?.Invoke(); return; }
+        if (h >= 0 && _items[h].Kind == Kind.Update && UpdateState?.Kind != UpdateKind.Busy) { UpdateDismissed?.Invoke(); return; }
         if (h >= 0 && _items[h].Kind == Kind.TodayHeader)
         {
             _todayExpanded = !_todayExpanded;
@@ -350,7 +435,11 @@ internal sealed class JobListControl : Control
     {
         p.Offset(0, _scrollY);
         for (int i = 0; i < _items.Count; i++)
-            if ((_items[i].Job != null || _items[i].Kind == Kind.TodayHeader) && _items[i].Rect.Contains(p)) return i;
+            if ((_items[i].Job != null || _items[i].Kind is Kind.TodayHeader or Kind.Header or Kind.Update) && _items[i].Rect.Contains(p))
+            {
+                if (_items[i].Kind == Kind.Header && !_pinButton.Contains(new Point(p.X, p.Y - _scrollY))) continue;
+                return i;
+            }
         return -1;
     }
 
@@ -361,7 +450,11 @@ internal sealed class JobListControl : Control
         if (h == _hover) return;
         _hover = h;
         _tip.SetToolTip(this, h >= 0 ? _items[h].Job?.CommandLine : null);
-        Cursor = h >= 0 && _items[h].Kind == Kind.TodayHeader ? Cursors.Hand : Cursors.Default;
+        Cursor = h >= 0 && (_items[h].Kind is Kind.TodayHeader or Kind.Header
+                            || (_items[h].Kind == Kind.Update && UpdateState?.Kind != UpdateKind.Busy)) ? Cursors.Hand : Cursors.Default;
+        if (h >= 0 && _items[h].Kind == Kind.Header)
+            _tip.SetToolTip(this, Pinned ? L.T("Désépingler : le panneau se fermera quand vous cliquerez ailleurs", "Unpin: the panel will close when you click elsewhere")
+                                         : L.T("Épingler : le panneau reste affiché", "Pin: keep the panel open"));
         Invalidate();
     }
 
@@ -389,6 +482,7 @@ internal sealed class JobListControl : Control
         int h = HitTest(e.Location);
         if (h < 0) return;
         var menu = new ContextMenuStrip { Renderer = new DarkMenuRenderer(), ShowImageMargin = false, ShowCheckMargin = true };
+        if (_items[h].Kind is Kind.Header or Kind.Update) { menu.Dispose(); return; }
         if (_items[h].Kind == Kind.TodayHeader)
             menu.Items.Add(L.T("Effacer l'historique du jour", "Clear today's history"), null, (_, _) => ClearTodayRequested?.Invoke());
         else
@@ -396,7 +490,7 @@ internal sealed class JobListControl : Control
             var job = _items[h].Job!;
             if (job.State == JobState.Running)
                 menu.Items.Add(new ToolStripMenuItem(L.T("Me prévenir quand elle se termine", "Notify me when it finishes"), null,
-                    (_, _) => WatchToggled?.Invoke(job)) { Checked = Watched.Contains(job.Key) });
+                    (_, _) => WatchToggled?.Invoke(job)) { Checked = Watched.Contains(job.Key), CheckOnClick = true });
             menu.Items.Add(L.T("Copier la ligne de commande", "Copy command line"), null, (_, _) => Clipboard.SetText(job.CommandLine));
             if (job.LastLines is { Length: > 0 } ll)
                 menu.Items.Add(L.T("Copier les dernières lignes", "Copy last lines"), null, (_, _) => Clipboard.SetText(string.Join(Environment.NewLine, ll)));
@@ -404,6 +498,7 @@ internal sealed class JobListControl : Control
                 menu.Items.Add(L.T("Arrêter le processus…", "Stop process…"), null, (_, _) => Kill(job));
         }
         foreach (ToolStripItem i in menu.Items) i.ForeColor = Theme.Text;
+        TrayApp.KeepOpenOnToggle(menu);
         menu.Closed += (_, _) => BeginInvoke(menu.Dispose);
         menu.Show(this, e.Location);
     }

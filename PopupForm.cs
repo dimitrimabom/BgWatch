@@ -5,6 +5,9 @@ internal sealed class PopupForm : Form
 {
     public readonly JobListControl List;
     public DateTime LastHidden { get; private set; }
+    /// <summary>Épinglé : le panneau ne se ferme plus quand il perd le focus (seulement par l'icône ou l'épingle).</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool Pinned { get; set; }
     Screen? _screen;
 
     public PopupForm()
@@ -48,13 +51,13 @@ internal sealed class PopupForm : Form
     protected override void OnDeactivate(EventArgs e)
     {
         base.OnDeactivate(e);
-        HidePopup();
+        if (!Pinned) HidePopup();
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (e.KeyCode == Keys.Escape) HidePopup();
+        if (e.KeyCode == Keys.Escape && !Pinned) HidePopup();
     }
 
     protected override void OnDpiChanged(DpiChangedEventArgs e)

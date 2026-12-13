@@ -7,10 +7,11 @@ public enum ClaudeCompatState { Ok, CommandsNotRecognized, OutputNotFound }
 /// <summary>
 /// Vérifie que BgWatch comprend toujours la façon dont Claude Code lance ses commandes.
 /// Deux signaux, indépendants des marqueurs internes :
-///  - Claude crée des fichiers .output (une commande vient d'être lancée) mais aucun shell lanceur reconnu n'apparaît
-///    → Claude a changé sa façon de lancer les commandes ;
-///  - des shells lanceurs apparaissent mais plus aucun fichier .output ne leur correspond
+///  - Claude crée des fichiers .output (une commande vient d'être lancée) alors qu'aucun shell lanceur reconnu
+///    n'est en vie à ce moment-là → Claude a changé sa façon de lancer les commandes ;
+///  - des commandes lancées par Claude tournent, mais BgWatch ne retrouve pas leur fichier .output
 ///    → Claude a déplacé ou renommé ses fichiers de sortie.
+/// Les shells bash de Claude sont préparés à l'avance : on raisonne sur leur durée de vie, pas sur leur heure de démarrage.
 /// Il faut 5 échecs de suite pour alerter, et un seul succès pour revenir à la normale.
 /// </summary>
 internal sealed partial class ClaudeCompat
@@ -19,12 +20,11 @@ internal sealed partial class ClaudeCompat
     static readonly TimeSpan Settle = TimeSpan.FromSeconds(8);
 
     readonly DateTime _startUtc = DateTime.UtcNow;
-    readonly List<DateTime> _launchers = new();
-    readonly HashSet<long> _seenLaunchers = new();
-    readonly Queue<DateTime> _pendingLaunchers = new();
+    // Shell lanceur → (démarré, vu en vie pour la dernière fois)
+    readonly Dictionary<long, (DateTime Created, DateTime LastSeen)> _launchers = new();
     readonly HashSet<string> _seenFiles = new(StringComparer.OrdinalIgnoreCase);
     readonly Queue<DateTime> _pendingFiles = new();
-    int _filesWithoutLauncher, _launchersWithoutFile;
+    int _filesWithoutLauncher, _jobsWithoutFile;
     long _tick;
 
     public ClaudeCompatState State { get; private set; } = ClaudeCompatState.Ok;
@@ -33,15 +33,20 @@ internal sealed partial class ClaudeCompat
     [GeneratedRegex(@"claude-code[\\/](\d+\.\d+\.\d+)", RegexOptions.IgnoreCase)]
     private static partial Regex VersionRx();
 
-    /// <summary>Un shell lanceur de Claude a été vu (appelé une fois par tick et par shell).</summary>
+    /// <summary>Un shell lanceur de Claude est en vie (appelé à chaque passage du scanner).</summary>
     public void NoteLauncher(long creationFileTime)
     {
-        if (!_seenLaunchers.Add(creationFileTime)) return;
-        var t = DateTime.FromFileTimeUtc(creationFileTime);
-        if (t < _startUtc) return;
-        _launchers.Add(t);
-        _pendingLaunchers.Enqueue(t);
-        if (_launchers.Count > 200) _launchers.RemoveRange(0, 100);
+        var now = DateTime.UtcNow;
+        _launchers[creationFileTime] = _launchers.TryGetValue(creationFileTime, out var l)
+            ? (l.Created, now)
+            : (DateTime.FromFileTimeUtc(creationFileTime), now);
+    }
+
+    /// <summary>Une commande de Claude a (ou n'a pas) retrouvé son fichier de sortie.</summary>
+    public void NoteJobOutput(bool found)
+    {
+        _jobsWithoutFile = found ? 0 : _jobsWithoutFile + 1;
+        Update();
     }
 
     /// <summary>Appelé à chaque passage du scanner avec la ligne de commande des processus claude.exe vus.</summary>
@@ -56,32 +61,27 @@ internal sealed partial class ClaudeCompat
             if (m.Success) { ClaudeCodeVersion = m.Groups[1].Value; break; }
         }
 
-        var files = ClaudeTasks.RecentFiles();
-        foreach (var (path, created) in files)
+        var now = DateTime.UtcNow;
+        foreach (var (path, created) in ClaudeTasks.RecentFiles())
             if (created >= _startUtc && _seenFiles.Add(path)) _pendingFiles.Enqueue(created);
 
-        var now = DateTime.UtcNow;
-
-        // Fichier de sortie créé : un lanceur reconnu est-il apparu juste après ?
+        // Fichier de sortie créé : un shell lanceur reconnu était-il en vie à ce moment-là ?
         while (_pendingFiles.Count > 0 && now - _pendingFiles.Peek() > Settle)
         {
             var c = _pendingFiles.Dequeue();
-            bool matched = _launchers.Any(l => (l - c).TotalSeconds is >= -1 and <= 6);
+            bool matched = _launchers.Values.Any(l => c >= l.Created.AddSeconds(-3) && c <= l.LastSeen.AddSeconds(3));
             _filesWithoutLauncher = matched ? 0 : _filesWithoutLauncher + 1;
         }
 
-        // Lanceur reconnu : un fichier de sortie a-t-il été créé juste avant ?
-        while (_pendingLaunchers.Count > 0 && now - _pendingLaunchers.Peek() > Settle)
-        {
-            var l = _pendingLaunchers.Dequeue();
-            bool matched = files.Any(f => (l - f.Created).TotalSeconds is >= -1 and <= 5);
-            _launchersWithoutFile = matched ? 0 : _launchersWithoutFile + 1;
-        }
-
-        State = _filesWithoutLauncher >= Needed ? ClaudeCompatState.CommandsNotRecognized
-              : _launchersWithoutFile >= Needed ? ClaudeCompatState.OutputNotFound
-              : ClaudeCompatState.Ok;
+        foreach (var k in _launchers.Where(kv => now - kv.Value.LastSeen > TimeSpan.FromMinutes(10)).Select(kv => kv.Key).ToList())
+            _launchers.Remove(k);
+        Update();
     }
+
+    void Update() =>
+        State = _filesWithoutLauncher >= Needed ? ClaudeCompatState.CommandsNotRecognized
+              : _jobsWithoutFile >= Needed ? ClaudeCompatState.OutputNotFound
+              : ClaudeCompatState.Ok;
 
     public static string Describe(ClaudeCompatState s, string? claudeVersion)
     {

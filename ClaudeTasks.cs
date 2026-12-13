@@ -51,19 +51,24 @@ internal static partial class ClaudeTasks
     }
 
     /// <summary>Fichier de sortie créé dans les secondes qui précèdent le lancement du shell.</summary>
-    public static string? FindOutput(long hostCreationFileTime)
+    public static string? FindOutput(long startFileTime, IReadOnlySet<string>? taken = null)
     {
         Refresh();
-        var t = DateTime.FromFileTimeUtc(hostCreationFileTime);
-        string? best = null;
-        double bestD = double.MaxValue;
+        var t = DateTime.FromFileTimeUtc(startFileTime);
+        // Le fichier est créé juste AVANT le lancement : on préfère le plus récent créé avant,
+        // sinon (horloges très proches) un fichier créé dans la seconde qui suit. Jamais un fichier déjà attribué.
+        string? before = null, after = null;
+        double bestBefore = double.MaxValue, bestAfter = double.MaxValue;
         foreach (var (p, c) in _files)
         {
+            if (taken?.Contains(p) == true) continue;
             double d = (t - c).TotalSeconds;
-            if (d >= -1 && d <= 5 && Math.Abs(d) < bestD) { best = p; bestD = Math.Abs(d); }
+            if (d is >= 0 and <= 6 && d < bestBefore) { before = p; bestBefore = d; }
+            else if (d is < 0 and >= -1 && -d < bestAfter) { after = p; bestAfter = -d; }
         }
-        return best;
+        return before ?? after;
     }
+
 
     [GeneratedRegex(@"\x1B\[[0-9;?]*[ -/]*[@-~]|\x1B\][^\x07\x1B]*(?:\x07|\x1B\\)|\x1B[()][A-Za-z0-9]")]
     private static partial Regex AnsiRx();
