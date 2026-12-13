@@ -27,6 +27,18 @@ internal static partial class ProgressParser
     [GeneratedRegex(@"[━─╺╸█▉▊▋▌▍▎▏▓▒░■□#=·•●○\-]{4,}")]
     private static partial Regex BarGlyphsRx();
 
+    /// <summary>Une barre de progression dessinée : ━━━╺, ████, [####   ], [===>  ], &lt;====-&gt; (Gradle)…</summary>
+    [GeneratedRegex(@"[━╺╸█▉▊▋▌▍▎▏▓▒░■]{2,}|\[[#=>\-.\s]{3,}\]|\|[#█=\s]{3,}\||<=+[-=>]*")]
+    private static partial Regex BarRx();
+
+    /// <summary>Mots qui accompagnent un vrai avancement (git, pip, npm, docker, Gradle, curl, PowerShell…).</summary>
+    [GeneratedRegex(@"(?i)download|upload|receiving|resolving|compressing|counting|writing|extract|unpack|progress|t[ée]l[ée]charg|install|copying|copie|building|compil|executing|configuring|initializing|pulling|pushing|fetching|transferr|processing|traitement|encoding|indexing|syncing|\beta\b")]
+    private static partial Regex ProgressWordsRx();
+
+    /// <summary>Lignes qui affichent une mesure en % sans être un avancement.</summary>
+    [GeneratedRegex(@"(?i)coverage|couverture|\bdisk|disque|\bcpu\b|\bmem(ory)?\b|m[ée]moire|\bram\b|batter|\bused\b|utilis|\bfree\b|libre|\bload\b|accuracy|pr[ée]cision|pass(ed)?\s*rate|\btaux\b|similar|confidence|probab|opacity|volume|zoom|humidit|discount|remise|\btva\b|\bvat\b")]
+    private static partial Regex NotProgressRx();
+
     [GeneratedRegex(@"^(?:PS [^>]*>|[A-Za-z]:\\[^>]*>|[$#❯»λ➜](?=\s|$)|\S+@\S+[^\n]*?[$#](?=\s|$))\s?(?<cmd>.*)$")]
     private static partial Regex PromptRx();
 
@@ -65,8 +77,24 @@ internal static partial class ProgressParser
 
         foreach (var line in all)
         {
-            var p = FindPercent(line) ?? FindSize(line) ?? FindCount(line);
-            if (p is double v) return new ProgressInfo(Math.Clamp(v, 0, 100), speed, eta, Clean(line));
+            bool bar = BarRx().IsMatch(line);
+            // « Coverage: 87% », « Disk: 45% used », « Memory 3/16 GB »… : des valeurs, pas un avancement.
+            bool notProgress = NotProgressRx().IsMatch(line) && !bar;
+            bool words = ProgressWordsRx().IsMatch(line);
+
+            if (!notProgress)
+            {
+                // Pourcentage ou « 12/80 MB » : fiable s'il y a une barre, des mots de progression, une vitesse ou un ETA.
+                // Sinon (« 45% » tout seul), le scanner attend de le voir bouger avant d'y croire.
+                var size = FindSize(line);
+                var p = FindPercent(line) ?? size;
+                if (p is double v)
+                    return new ProgressInfo(Math.Clamp(v, 0, 100), speed, eta, Clean(line),
+                        Strong: bar || words || size != null || speed != null || eta != null);
+                // « [3/10] », « 3 of 10 » : souvent un avancement, mais pas toujours (dates, versions…).
+                if (FindCount(line) is double c)
+                    return new ProgressInfo(Math.Clamp(c, 0, 100), speed, eta, Clean(line), Strong: bar || words);
+            }
             if (FindPsBar(line) is double pb)
             {
                 // Write-Progress : afficher « Activité · statut » plutôt que la barre « [oooo   ] ».

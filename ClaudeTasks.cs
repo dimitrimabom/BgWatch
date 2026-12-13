@@ -69,7 +69,7 @@ internal static partial class ClaudeTasks
     private static partial Regex AnsiRx();
 
     /// <summary>Dernières lignes du fichier, telles qu'un terminal les afficherait (\r = retour en début de ligne).</summary>
-    public static ProgressInfo? ReadProgress(string path)
+    public static ConsoleTail? ReadTail(string path)
     {
         try
         {
@@ -88,7 +88,7 @@ internal static partial class ClaudeTasks
             while (lines.Count > 0 && lines[^1].Length == 0) lines.RemoveAt(lines.Count - 1);
             if (lines.Count == 0) return null;
             var tail = lines.Skip(Math.Max(0, lines.Count - 12)).ToArray();
-            return ProgressParser.Parse(new ConsoleTail(tail, tail.Length - 1, []));
+            return new ConsoleTail(tail, tail.Length - 1, []);
         }
         catch { return null; }
     }

@@ -11,7 +11,9 @@ internal static class Program
         int dump = Array.IndexOf(args, "--dump");
         if (dump >= 0 && dump + 1 < args.Length)
         {
-            Dump(args[dump + 1], args.Contains("--all"));
+            int si = Array.IndexOf(args, "--seconds");
+            int seconds = si >= 0 && si + 1 < args.Length && int.TryParse(args[si + 1], out var n) ? n : 4;
+            Dump(args[dump + 1], args.Contains("--all"), seconds);
             return;
         }
 
@@ -51,6 +53,21 @@ internal static class Program
             TickResult r = scanner.Tick(false);
             for (int i = 0; i < 3; i++) { Thread.Sleep(1000); r = scanner.Tick(false); finished.AddRange(r.Finished); }
             using var list = new JobListControl { Running = r.Running, Finished = finished, Phase = 20 };
+            if (args.Contains("--sample-today"))
+            {
+                // Rendu de test : un historique du jour d'exemple, déplié.
+                var now = DateTime.Now;
+                JobSnapshot S(string t, int sec, uint? code, int ago, string[]? lines = null) => new()
+                {
+                    Key = t, Title = t, CommandLine = t, ExeName = "x", ShellName = "PowerShell",
+                    StartedAt = now.AddMinutes(-ago).AddSeconds(-sec), EndedAt = now.AddMinutes(-ago),
+                    ExitCode = code, State = Fmt.StateFromExit(code), LastLines = lines,
+                };
+                list.Today = [S("flutter build apk --debug", 214, 0, 3),
+                              S("npm run test", 48, 1, 12, ["FAIL src/app.test.ts", "  ✕ renders header (23 ms)", "Tests: 1 failed, 41 passed"]),
+                              S("git pull", 6, 0, 40), S("python train.py", 1830, 0xC000013A, 95)];
+                list.TodayExpanded = true;
+            }
             int full = list.LayoutItems(420);
             int h = Math.Min(full, 460); // même hauteur max que le panneau sur un petit écran
             list.Size = new Size(420, h);
@@ -81,11 +98,11 @@ internal static class Program
         Application.Run(new TrayApp(showSignal, showOnStart: args.Contains("--show"), autostart: args.Contains("--autostart")));
     }
 
-    static void Dump(string path, bool all)
+    static void Dump(string path, bool all, int seconds)
     {
         var scanner = new Scanner();
         TickResult r = scanner.Tick(all);
-        for (int i = 0; i < 3; i++) { Thread.Sleep(1000); r = scanner.Tick(all); }
+        for (int i = 1; i < seconds; i++) { Thread.Sleep(1000); r = scanner.Tick(all); }
         File.WriteAllText(path, JsonSerializer.Serialize(r.Running, new JsonSerializerOptions { WriteIndented = true }));
     }
 }

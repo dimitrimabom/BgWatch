@@ -17,11 +17,18 @@ Pas de droits administrateur, rien d'autre à installer (.NET est inclus). Windo
 - **Clic gauche** sur l'icône près de l'horloge : le panneau des tâches en cours.
 - **Clic droit** : options (commandes de Claude, notifications, démarrage avec Windows, mises à jour).
 - **Clic droit sur une tâche** : copier la ligne de commande ou arrêter le processus.
-- Une notification signale la fin de chaque tâche de plus de 10 secondes.
+- **Clic droit sur une tâche en cours → Me prévenir quand elle se termine** : une notification à coup sûr pour celle-là.
+- Une notification signale aussi la fin des tâches de plus de 30 secondes (pas celles de Claude, ni les arrêts volontaires).
+- **Aujourd'hui** (en bas du panneau) : les tâches terminées du jour, avec durée, résultat et dernière ligne en cas d'échec.
+- **Estimation** : une commande qui n'affiche pas d'avancement (un build, par exemple) est estimée d'après la durée de ses exécutions précédentes, affichée « ≈ 60 % ».
 
 ## Ce que BgWatch lit
 
-Pour trouver les pourcentages, BgWatch lit le texte affiché dans vos consoles (PowerShell, cmd, bash) et la sortie des commandes lancées par Claude Code (`%TEMP%\claude\…\*.output`). Tout reste sur votre PC : rien n'est enregistré ni envoyé. La seule connexion réseau sert à vérifier la dernière version sur GitHub.
+Pour trouver les pourcentages, BgWatch lit le texte affiché dans vos consoles (PowerShell, cmd, bash) et la sortie des commandes lancées par Claude Code (`%TEMP%\claude\…\*.output`). Tout reste sur votre PC et rien n'est envoyé. Seule la durée des commandes est enregistrée (`%USERPROFILE%\.bgwatch\durations.json`, avec des noms courts comme « flutter build apk », sans arguments ni chemins), pour les estimations ; « Oublier les durées enregistrées » l'efface. La seule connexion réseau sert à vérifier la dernière version sur GitHub.
+
+### Titres précis pour Claude (optionnel)
+
+Clic droit → **Titres précis pour Claude (hook)…** ajoute un [hook](https://code.claude.com/docs/en/hooks) à vos réglages Claude Code (`~/.claude/settings.json`, avec une copie de sauvegarde). Avant chaque commande, Claude transmet alors à BgWatch la commande et sa description : « Compiler l'installateur » au lieu de « Commande PowerShell de Claude ». Le hook tourne en arrière-plan et ne ralentit pas Claude ; le même menu le retire.
 
 ## Mises à jour
 
@@ -40,6 +47,10 @@ Si Claude Code change sa façon de lancer les commandes, BgWatch le détecte, ch
 Prérequis : .NET 10 SDK, [Inno Setup 6](https://jrsoftware.org/isinfo.php), et [GitHub CLI](https://cli.github.com/) pour publier.
 
 ```powershell
+dotnet test tests\BgWatch.Tests                # tests automatiques (lancés aussi par release.ps1)
+```
+
+```powershell
 .\release.ps1 -Version 1.0.1            # compile l'exe et l'installateur dans dist\
 .\release.ps1 -Version 1.0.1 -Publish   # + commit, tag, push et Release GitHub
 ```
@@ -52,9 +63,11 @@ A small Windows taskbar app that shows **what is running in your terminals and i
 
 **Install:** download `BgWatch-Setup-x.y.z.exe` from [Releases](../../releases/latest) and run it. If SmartScreen warns you (the installer is not signed), choose **More info → Run anyway**. No admin rights needed, .NET is included. Windows 10/11 64-bit.
 
-**Use:** left-click the icon next to the clock to see running tasks; right-click for options. A notification tells you when a task longer than 10 seconds finishes.
+**Use:** left-click the icon next to the clock to see running tasks; right-click for options. Right-click a running task → **Notify me when it finishes**. **Today** lists the tasks finished today (with the last line of failures). Commands that show no progress get an estimate from their previous durations ("≈ 60%").
 
-**Privacy:** BgWatch reads the text shown in your consoles and the output of Claude Code commands to find progress. Nothing is saved or sent anywhere; the only network request checks GitHub for the latest version.
+**Precise titles for Claude (optional):** right-click → **Precise titles for Claude (hook)…** adds an async [hook](https://code.claude.com/docs/en/hooks) to `~/.claude/settings.json` (a backup is kept) so Claude sends BgWatch each command's description.
+
+**Privacy:** BgWatch reads the text shown in your consoles and the output of Claude Code commands to find progress. Nothing is sent anywhere; only command durations are saved locally (short names, no arguments) for estimates. The only network request checks GitHub for the latest version.
 
 **Updates:** once a day BgWatch checks the latest release, verifies the installer's SHA-256 checksum, installs it silently and restarts. If Claude Code changes how it runs commands, BgWatch looks for an update and otherwise offers a **Report the problem** button that opens a prefilled issue.
 

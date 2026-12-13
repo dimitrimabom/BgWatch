@@ -79,6 +79,9 @@ internal sealed class Scanner
         public double SmoothIo;
         public string? OutputFile;
         public int SearchTicks;
+        // Pourcentage « faible » (un 45% isolé) : on n'y croit qu'après l'avoir vu changer une fois.
+        public double? WeakSeen;
+        public bool WeakConfirmed;
     }
 
     sealed class HostState
@@ -95,6 +98,10 @@ internal sealed class Scanner
     readonly Dictionary<string, JobTrack> _jobs = new();
     readonly Dictionary<uint, HostState> _hosts = new();
     readonly ClaudeCompat _compat = new();
+    readonly DurationHistory _history = new();
+    readonly HookInbox _hookInbox = new();
+
+    public void ClearHistory() => _history.Clear();
     readonly uint _selfPid = (uint)Environment.ProcessId;
     long _tick;
 
@@ -104,6 +111,7 @@ internal sealed class Scanner
     {
         _tick++;
         long ts = Stopwatch.GetTimestamp();
+        try { _hookInbox.Poll(); } catch (Exception ex) { Log.Error(ex); }
         var entries = Native.SnapshotProcesses();
         var byPid = new Dictionary<uint, Native.ProcEntry>(entries.Count);
         var kids = new Dictionary<uint, List<Native.ProcEntry>>();
@@ -226,6 +234,8 @@ internal sealed class Scanner
                 if (Native.GetExitCodeProcess(jt.ExitHandle, out var c) && c != Native.STILL_ACTIVE) code = c;
                 Native.CloseHandle(jt.ExitHandle);
             }
+            if (jt.Last != null && code == 0 && jt.Last.HistoryKey is string hk)
+                _history.Record(hk, DateTime.Now - jt.Last.StartedAt);
             if (jt.Last != null)
             {
                 finished.Add(jt.Last with
@@ -293,18 +303,22 @@ internal sealed class Scanner
         }
         jt.SmoothIo = jt.Last == null ? io : jt.SmoothIo * 0.5 + io * 0.5;
 
-        ProgressInfo? progress;
+        ConsoleTail? tail;
         string shellName;
+        string title = Shells.Title(c.Name, cp.CommandLine), commandLine = cp.CommandLine;
+        string? historyKey = DurationHistory.KeyFor(title);
         if (claude)
         {
-            // La sortie part dans un tube vers Claude, sauf pour les tâches de fond : un fichier .output.
-            progress = ClaudeProgress(jt, hp);
+            // Claude écrit la sortie de chaque commande dans un fichier .output.
+            tail = ClaudeTail(jt, hp);
             shellName = "Claude";
+            // Avec le hook installé : la description que Claude donne à sa commande.
+            if (_hookInbox.Match($"{host.Pid}:{hp.Creation}", hp.Creation) is { } ev)
+                title = Clip(ev.Description ?? FirstLine(ev.Command));
         }
         else
         {
-            var tail = ConsoleReader.Read(c.Pid) ?? ConsoleReader.Read(host.Pid);
-            progress = tail != null ? ProgressParser.Parse(tail) : null;
+            tail = ConsoleReader.Read(c.Pid) ?? ConsoleReader.Read(host.Pid);
             shellName = Shells.Pretty(host.Name);
         }
 
@@ -312,8 +326,9 @@ internal sealed class Scanner
         {
             Key = key,
             Pid = c.Pid,
-            Title = Shells.Title(c.Name, cp.CommandLine),
-            CommandLine = cp.CommandLine,
+            Title = title,
+            HistoryKey = historyKey,
+            CommandLine = commandLine,
             ExeName = c.Name,
             ShellName = shellName,
             FromClaude = claude,
@@ -323,13 +338,14 @@ internal sealed class Scanner
             MemoryBytes = mem,
             IoBytesPerSec = jt.SmoothIo,
             ProcessCount = count,
-            Progress = progress,
         };
-        jt.Last = snap;
-        return snap;
+        return Finish(jt, snap, tail);
     }
 
-    ProgressInfo? ClaudeProgress(JobTrack jt, ProcHandle hp)
+    static string FirstLine(string s) => s.Split('\n', 2)[0].Trim();
+    static string Clip(string s) => s.Length > 90 ? s[..89] + "…" : s;
+
+    ConsoleTail? ClaudeTail(JobTrack jt, ProcHandle hp)
     {
         // On cherche le fichier pendant les 10 premières secondes de la tâche.
         if (jt.OutputFile == null && jt.SearchTicks < 10)
@@ -337,7 +353,39 @@ internal sealed class Scanner
             jt.SearchTicks++;
             jt.OutputFile = ClaudeTasks.FindOutput(hp.Creation);
         }
-        return jt.OutputFile != null ? ClaudeTasks.ReadProgress(jt.OutputFile) : null;
+        return jt.OutputFile != null ? ClaudeTasks.ReadTail(jt.OutputFile) : null;
+    }
+
+    /// <summary>
+    /// Dernières retouches communes à toutes les tâches : progression lue à l'écran (en se méfiant des « 45% » isolés),
+    /// sinon estimation d'après la durée habituelle, et dernières lignes affichées (pour l'historique en cas d'échec).
+    /// </summary>
+    JobSnapshot Finish(JobTrack jt, JobSnapshot snap, ConsoleTail? tail)
+    {
+        var p = tail != null ? ProgressParser.Parse(tail) : null;
+
+        if (p?.Percent is double v && !p.Strong && !jt.WeakConfirmed)
+        {
+            if (jt.WeakSeen is double seen && Math.Abs(seen - v) > 0.01) jt.WeakConfirmed = true;
+            else { jt.WeakSeen = v; p = p with { Percent = null }; }
+        }
+
+        if (p?.Percent == null && snap.HistoryKey is string key && _history.Typical(key) is TimeSpan typical)
+        {
+            var elapsed = DateTime.Now - snap.StartedAt;
+            double pct = elapsed / typical * 100;
+            p ??= new ProgressInfo(null, null, null, null);
+            p = pct <= 97
+                ? p with { Percent = pct, Estimated = true, Eta = p.Eta ?? "≈ " + Fmt.Duration(typical - elapsed) }
+                : p with { Eta = L.T("plus long que d'habitude", "longer than usual"), Estimated = true };
+        }
+
+        string[]? last = tail?.Lines.Take(Math.Min(tail.Lines.Length, tail.CursorIndex + 3))
+            .Where(l => !string.IsNullOrWhiteSpace(l) && !ProgressParser.IsPrompt(l)).TakeLast(4).ToArray();
+
+        snap = snap with { Progress = p, LastLines = last is { Length: > 0 } ? last : jt.Last?.LastLines };
+        jt.Last = snap;
+        return snap;
     }
 
     /// <summary>Le shell lanceur de Claude exécute lui-même la commande (ex. une cmdlet PowerShell).</summary>
@@ -354,14 +402,16 @@ internal sealed class Scanner
                 ExitHandle = Native.OpenProcess(Native.PROCESS_QUERY_LIMITED_INFORMATION | Native.SYNCHRONIZE, false, he.Pid),
             };
         jt.SmoothIo = jt.Last == null ? hp.IoRate : jt.SmoothIo * 0.5 + hp.IoRate * 0.5;
-        var progress = ClaudeProgress(jt, hp);
+        var tail = ClaudeTail(jt, hp);
         string shell = Shells.Pretty(he.Name);
+        var ev = _hookInbox.Match($"{he.Pid}:{hp.Creation}", hp.Creation);
         var snap = new JobSnapshot
         {
             Key = key,
             Pid = he.Pid,
-            Title = L.T($"Commande {shell} de Claude", $"Claude {shell} command"),
-            CommandLine = L.T("(commande lancée par Claude, texte non visible de l'extérieur)", "(command run by Claude, text not visible from outside)"),
+            Title = ev != null ? Clip(ev.Description ?? FirstLine(ev.Command)) : L.T($"Commande {shell} de Claude", $"Claude {shell} command"),
+            HistoryKey = ev != null ? DurationHistory.KeyFor(FirstLine(ev.Command)) : null,
+            CommandLine = ev?.Command ?? L.T("(commande lancée par Claude, texte non visible de l'extérieur)", "(command run by Claude, text not visible from outside)"),
             ExeName = he.Name,
             ShellName = "Claude",
             FromClaude = true,
@@ -371,11 +421,9 @@ internal sealed class Scanner
             MemoryBytes = hp.Mem,
             IoBytesPerSec = jt.SmoothIo,
             ProcessCount = 1,
-            Progress = progress,
             IsBuiltin = true,
         };
-        jt.Last = snap;
-        return snap;
+        return Finish(jt, snap, tail);
     }
 
     /// <summary>Commande interne au shell (Invoke-WebRequest, Copy-Item…) : pas de processus enfant à voir.</summary>
@@ -419,6 +467,7 @@ internal sealed class Scanner
             Key = hs.Key!,
             Pid = he.Pid,
             Title = title.Length > 90 ? title[..89] + "…" : title,
+            HistoryKey = DurationHistory.KeyFor(hs.Title),
             CommandLine = hs.Title ?? L.T("(commande interne du shell)", "(built-in shell command)"),
             ExeName = he.Name,
             ShellName = Shells.Pretty(he.Name),
@@ -427,10 +476,8 @@ internal sealed class Scanner
             MemoryBytes = hp.Mem,
             IoBytesPerSec = jt.SmoothIo,
             ProcessCount = 1,
-            Progress = ProgressParser.Parse(tail),
             IsBuiltin = true,
         };
-        jt.Last = snap;
-        return snap;
+        return Finish(jt, snap, tail);
     }
 }

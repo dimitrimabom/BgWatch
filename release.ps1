@@ -38,8 +38,12 @@ $xml = [IO.File]::ReadAllText($csproj)
 $xml = [regex]::Replace($xml, '<Version>[^<]*</Version>', "<Version>$Version</Version>")
 [IO.File]::WriteAllText($csproj, $xml, (New-Object Text.UTF8Encoding $false))
 
+Step "Tests automatiques"
+dotnet test tests\BgWatch.Tests -c Release --nologo -v q
+if ($LASTEXITCODE -ne 0) { throw "Des tests échouent : rien n'est publié." }
+
 Step "Exe autonome (.NET embarqué)"
-dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true `
+dotnet publish BgWatch.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true `
     -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none `
     -o publish-autonome -nologo -v q
 if ($LASTEXITCODE -ne 0) { throw "La compilation a échoué." }

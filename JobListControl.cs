@@ -19,7 +19,22 @@ internal sealed class JobListControl : Control
     public event Action? ReportClicked;
     Rectangle _reportButton;
 
-    enum Kind { Header, Warning, Empty, Card, Section, Row }
+    /// <summary>Tâches terminées aujourd'hui (la plus récente d'abord).</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public IReadOnlyList<JobSnapshot> Today { get; set; } = [];
+    /// <summary>Tâches pour lesquelles l'utilisateur a demandé « préviens-moi quand elle finit ».</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public IReadOnlySet<string> Watched { get; set; } = new HashSet<string>();
+    bool _todayExpanded;
+    /// <summary>Historique du jour déplié (utilisé aussi par le rendu de test).</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal bool TodayExpanded { get => _todayExpanded; set => _todayExpanded = value; }
+    public event Action<JobSnapshot>? WatchToggled;
+    public event Action? ClearTodayRequested;
+    /// <summary>Le contenu a changé de hauteur (historique déplié/replié) : le panneau doit se redimensionner.</summary>
+    public event Action? LayoutChanged;
+
+    enum Kind { Header, Warning, Empty, Card, Section, Row, TodayHeader, TodayRow }
     readonly record struct Item(Kind Kind, Rectangle Rect, JobSnapshot? Job);
 
     readonly List<Item> _items = new();
@@ -74,7 +89,7 @@ internal sealed class JobListControl : Control
             _items.Add(new Item(Kind.Card, new Rectangle(pad, y, w, S(96)), j));
             y += S(96) + S(8);
         }
-        if (Finished.Count > 0)
+        if (Finished.Count > 0 && !_todayExpanded)
         {
             y += S(4);
             _items.Add(new Item(Kind.Section, new Rectangle(pad, y, w, S(22)), null));
@@ -84,6 +99,19 @@ internal sealed class JobListControl : Control
                 _items.Add(new Item(Kind.Row, new Rectangle(pad, y, w, S(40)), j));
                 y += S(40) + S(4);
             }
+        }
+        if (Today.Count > 0)
+        {
+            y += S(6);
+            _items.Add(new Item(Kind.TodayHeader, new Rectangle(pad, y, w, S(32)), null));
+            y += S(32) + S(6);
+            if (_todayExpanded)
+                foreach (var j in Today)
+                {
+                    int h = HasErrorLines(j) ? S(58) : S(40);
+                    _items.Add(new Item(Kind.TodayRow, new Rectangle(pad, y, w, h), j));
+                    y += h + S(4);
+                }
         }
         _contentH = y + S(8);
         ClampScroll();
@@ -139,6 +167,14 @@ internal sealed class JobListControl : Control
                 case Kind.Row:
                     DrawRow(g, r, it.Job!, i == _hover);
                     break;
+
+                case Kind.TodayHeader:
+                    DrawTodayHeader(g, r, i == _hover);
+                    break;
+
+                case Kind.TodayRow:
+                    DrawRow(g, r, it.Job!, i == _hover, withTime: true);
+                    break;
             }
         }
 
@@ -165,21 +201,32 @@ internal sealed class JobListControl : Control
 
         string right = Fmt.Clock(j.Duration);
         var rightSize = TextRenderer.MeasureText(g, right, _fText, Size.Empty, TextFormatFlags.NoPadding);
-        string pctText = pct is double p ? Fmt.Percent(p) : "";
+        bool estimated = j.Progress?.Estimated == true;
+        string pctText = pct is double p ? (estimated ? "≈ " : "") + Fmt.Percent(p) : "";
+        var accent = estimated ? Color.FromArgb(160, Theme.Accent) : Theme.Accent;
         var pctSize = pctText.Length > 0 ? TextRenderer.MeasureText(g, pctText, _fTitle, Size.Empty, TextFormatFlags.NoPadding) : Size.Empty;
 
         int titleW = cw - rightSize.Width - pctSize.Width - S(pctText.Length > 0 ? 24 : 12);
+        bool watched = Watched.Contains(j.Key);
+        if (watched)
+        {
+            // Cloche : « préviens-moi quand elle finit » (police d'icônes de Windows 10/11).
+            using var icons = new Font("Segoe MDL2 Assets", 9f);
+            TextRenderer.DrawText(g, "\uEA8F", icons, new Rectangle(x, y, S(18), S(22)), Theme.Warn, One | TextFormatFlags.Left);
+            x += S(20); titleW -= S(20);
+        }
         TextRenderer.DrawText(g, j.Title, _fTitle, new Rectangle(x, y, titleW, S(22)), Theme.Text, One | TextFormatFlags.Left);
+        if (watched) x -= S(20);
         TextRenderer.DrawText(g, right, _fText, new Rectangle(x, y, cw, S(22)), Theme.Dim, One | TextFormatFlags.Right);
         if (pctText.Length > 0)
-            TextRenderer.DrawText(g, pctText, _fTitle, new Rectangle(x, y, cw - rightSize.Width - S(10), S(22)), Theme.Accent, One | TextFormatFlags.Right);
+            TextRenderer.DrawText(g, pctText, _fTitle, new Rectangle(x, y, cw - rightSize.Width - S(10), S(22)), accent, One | TextFormatFlags.Right);
         y += S(28);
 
         // Barre de progression
         var bar = new Rectangle(x, y, cw, S(4));
         using (var tp = Theme.RoundRect(bar, S(2)))
         using (var tb = new SolidBrush(Theme.Track)) g.FillPath(tb, tp);
-        using (var ab = new SolidBrush(Theme.Accent))
+        using (var ab = new SolidBrush(accent))
         {
             if (pct is double v)
             {
@@ -206,7 +253,10 @@ internal sealed class JobListControl : Control
 
         var parts = new List<string>();
         if (j.Progress?.Speed is string sp1) parts.Add(sp1);
-        if (j.Progress?.Eta is string eta) parts.Add(L.T("reste ", "ETA ") + eta);
+        if (j.Progress?.Eta is string eta)
+            parts.Add(eta.StartsWith('≈') ? L.T("reste ", "ETA ") + eta
+                    : char.IsDigit(eta[0]) ? L.T("reste ", "ETA ") + eta : eta);
+        if (estimated && pct != null) parts.Add(L.T("estimation", "estimate"));
         parts.Add("CPU " + Math.Round(j.CpuPercent).ToString(L.Culture) + (L.Fr ? " %" : "%"));
         parts.Add("RAM " + Fmt.Bytes(j.MemoryBytes));
         if (j.IoBytesPerSec >= 1024) parts.Add(L.T("E/S ", "I/O ") + Fmt.Bytes(j.IoBytesPerSec) + "/s");
@@ -239,11 +289,35 @@ internal sealed class JobListControl : Control
     protected override void OnMouseClick(MouseEventArgs e)
     {
         base.OnMouseClick(e);
-        if (e.Button == MouseButtons.Left && Warning != null && _reportButton.Contains(e.Location))
-            ReportClicked?.Invoke();
+        if (e.Button != MouseButtons.Left) return;
+        if (Warning != null && _reportButton.Contains(e.Location)) { ReportClicked?.Invoke(); return; }
+        int h = HitTest(e.Location);
+        if (h >= 0 && _items[h].Kind == Kind.TodayHeader)
+        {
+            _todayExpanded = !_todayExpanded;
+            LayoutChanged?.Invoke();
+        }
     }
 
-    void DrawRow(Graphics g, Rectangle r, JobSnapshot j, bool hover)
+    static bool HasErrorLines(JobSnapshot j) => Fmt.IsRealFailure(j) && j.LastLines is { Length: > 0 };
+
+    void DrawTodayHeader(Graphics g, Rectangle r, bool hover)
+    {
+        const TextFormatFlags One = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
+        using (var path = Theme.RoundRect(r, S(8)))
+        using (var b = new SolidBrush(hover ? Theme.CardHover : Color.FromArgb(0x26, 0x26, 0x26))) g.FillPath(b, path);
+        int failed = Today.Count(Fmt.IsRealFailure);
+        string text = L.T($"Aujourd'hui  ·  {Today.Count} terminée{(Today.Count > 1 ? "s" : "")}", $"Today  ·  {Today.Count} finished")
+            + (failed > 0 ? L.T($"  ·  {failed} en échec", $"  ·  {failed} failed") : "");
+        TextRenderer.DrawText(g, text, _fText, new Rectangle(r.X + S(14), r.Y, r.Width - S(50), r.Height), failed > 0 ? Theme.Sub : Theme.Dim, One | TextFormatFlags.Left);
+        // Chevron
+        using var pen = new Pen(Theme.Sub, S(2)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        int cx = r.Right - S(22), cy = r.Y + r.Height / 2, k = S(4);
+        if (_todayExpanded) g.DrawLines(pen, new[] { new Point(cx - k, cy + k / 2), new Point(cx, cy - k / 2), new Point(cx + k, cy + k / 2) });
+        else g.DrawLines(pen, new[] { new Point(cx - k, cy - k / 2), new Point(cx, cy + k / 2), new Point(cx + k, cy - k / 2) });
+    }
+
+    void DrawRow(Graphics g, Rectangle r, JobSnapshot j, bool hover, bool withTime = false)
     {
         const TextFormatFlags One = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
         using (var path = Theme.RoundRect(r, S(8)))
@@ -252,24 +326,31 @@ internal sealed class JobListControl : Control
         var color = j.State switch
         {
             JobState.Succeeded => Theme.Ok,
-            JobState.Failed => j.ExitCode is 0xC000013A or 1073807364 ? Theme.Warn : Theme.Err,
+            JobState.Failed => Fmt.IsInterrupted(j) ? Theme.Warn : Theme.Err,
             _ => Theme.Dim,
         };
+        var line = new Rectangle(r.X, r.Y, r.Width, S(40));
         int d = S(8);
-        using (var b = new SolidBrush(color)) g.FillEllipse(b, r.X + S(14), r.Y + (r.Height - d) / 2, d, d);
+        using (var b = new SolidBrush(color)) g.FillEllipse(b, r.X + S(14), line.Y + (line.Height - d) / 2, d, d);
 
-        string right = $"{Fmt.Exit(j)}  ·  {Fmt.Duration(j.Duration)}  ·  {Fmt.Ago(j.EndedAt ?? DateTime.Now)}";
+        string when = withTime ? (j.EndedAt ?? DateTime.Now).ToString("HH:mm") : Fmt.Ago(j.EndedAt ?? DateTime.Now);
+        string right = $"{Fmt.Exit(j)}  ·  {Fmt.Duration(j.Duration)}  ·  {when}";
         var rs = TextRenderer.MeasureText(g, right, _fSmall, Size.Empty, TextFormatFlags.NoPadding);
         int x = r.X + S(32), cw = r.Width - S(46);
-        TextRenderer.DrawText(g, j.Title, _fText, new Rectangle(x, r.Y, cw - rs.Width - S(10), r.Height), Theme.Sub, One | TextFormatFlags.Left);
-        TextRenderer.DrawText(g, right, _fSmall, new Rectangle(x, r.Y, cw, r.Height), color == Theme.Dim ? Theme.Dim : color, One | TextFormatFlags.Right);
+        TextRenderer.DrawText(g, j.Title, _fText, new Rectangle(x, line.Y, cw - rs.Width - S(10), line.Height), Theme.Sub, One | TextFormatFlags.Left);
+        TextRenderer.DrawText(g, right, _fSmall, new Rectangle(x, line.Y, cw, line.Height), color == Theme.Dim ? Theme.Dim : color, One | TextFormatFlags.Right);
+
+        // Échec : la dernière ligne affichée par la commande, pour comprendre sans rouvrir le terminal.
+        if (withTime && HasErrorLines(j))
+            TextRenderer.DrawText(g, j.LastLines![^1], _fSmall, new Rectangle(x, r.Y + S(34), cw, S(18)),
+                Color.FromArgb(200, Theme.Err), One | TextFormatFlags.Left);
     }
 
     int HitTest(Point p)
     {
         p.Offset(0, _scrollY);
         for (int i = 0; i < _items.Count; i++)
-            if (_items[i].Job != null && _items[i].Rect.Contains(p)) return i;
+            if ((_items[i].Job != null || _items[i].Kind == Kind.TodayHeader) && _items[i].Rect.Contains(p)) return i;
         return -1;
     }
 
@@ -279,7 +360,8 @@ internal sealed class JobListControl : Control
         int h = HitTest(e.Location);
         if (h == _hover) return;
         _hover = h;
-        _tip.SetToolTip(this, h >= 0 ? _items[h].Job!.CommandLine : null);
+        _tip.SetToolTip(this, h >= 0 ? _items[h].Job?.CommandLine : null);
+        Cursor = h >= 0 && _items[h].Kind == Kind.TodayHeader ? Cursors.Hand : Cursors.Default;
         Invalidate();
     }
 
@@ -306,11 +388,21 @@ internal sealed class JobListControl : Control
         if (e.Button != MouseButtons.Right) return;
         int h = HitTest(e.Location);
         if (h < 0) return;
-        var job = _items[h].Job!;
-        var menu = new ContextMenuStrip { Renderer = new DarkMenuRenderer(), ShowImageMargin = false };
-        menu.Items.Add(L.T("Copier la ligne de commande", "Copy command line"), null, (_, _) => Clipboard.SetText(job.CommandLine));
-        if (job.State == JobState.Running && !job.IsBuiltin)
-            menu.Items.Add(L.T("Arrêter le processus…", "Stop process…"), null, (_, _) => Kill(job));
+        var menu = new ContextMenuStrip { Renderer = new DarkMenuRenderer(), ShowImageMargin = false, ShowCheckMargin = true };
+        if (_items[h].Kind == Kind.TodayHeader)
+            menu.Items.Add(L.T("Effacer l'historique du jour", "Clear today's history"), null, (_, _) => ClearTodayRequested?.Invoke());
+        else
+        {
+            var job = _items[h].Job!;
+            if (job.State == JobState.Running)
+                menu.Items.Add(new ToolStripMenuItem(L.T("Me prévenir quand elle se termine", "Notify me when it finishes"), null,
+                    (_, _) => WatchToggled?.Invoke(job)) { Checked = Watched.Contains(job.Key) });
+            menu.Items.Add(L.T("Copier la ligne de commande", "Copy command line"), null, (_, _) => Clipboard.SetText(job.CommandLine));
+            if (job.LastLines is { Length: > 0 } ll)
+                menu.Items.Add(L.T("Copier les dernières lignes", "Copy last lines"), null, (_, _) => Clipboard.SetText(string.Join(Environment.NewLine, ll)));
+            if (job.State == JobState.Running && !job.IsBuiltin)
+                menu.Items.Add(L.T("Arrêter le processus…", "Stop process…"), null, (_, _) => Kill(job));
+        }
         foreach (ToolStripItem i in menu.Items) i.ForeColor = Theme.Text;
         menu.Closed += (_, _) => BeginInvoke(menu.Dispose);
         menu.Show(this, e.Location);

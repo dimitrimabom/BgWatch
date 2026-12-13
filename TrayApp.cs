@@ -38,6 +38,11 @@ internal sealed class TrayApp : ApplicationContext
         miClaude.CheckedChanged += (_, _) => { _settings.ShowClaude = miClaude.Checked; _settings.Save(); };
         menu.Items.Add(miClaude);
 
+        var miHook = new ToolStripMenuItem(L.T("Titres précis pour Claude (hook)…", "Precise titles for Claude (hook)…"))
+        { Checked = ClaudeHooks.IsInstalled() };
+        miHook.Click += (_, _) => ToggleClaudeHook(miHook);
+        menu.Items.Add(miHook);
+
         var miAll = new ToolStripMenuItem(L.T("Inclure les autres commandes non interactives (scripts)", "Include other non-interactive commands (scripts)"))
         { Checked = _settings.IncludeNonInteractive, CheckOnClick = true };
         miAll.CheckedChanged += (_, _) => { _settings.IncludeNonInteractive = miAll.Checked; _settings.Save(); };
@@ -60,6 +65,13 @@ internal sealed class TrayApp : ApplicationContext
             catch (Exception ex) { Log.Error(ex); MessageBox.Show(L.T("Impossible de modifier le démarrage automatique : ", "Could not change the startup setting: ") + ex.Message, "BgWatch"); }
         };
         menu.Items.Add(miStartup);
+        menu.Items.Add(L.T("Oublier les durées enregistrées", "Forget recorded durations"), null, (_, _) =>
+        {
+            if (MessageBox.Show(L.T("Effacer les durées enregistrées ? Les estimations repartiront de zéro.",
+                                    "Clear recorded durations? Estimates will start from scratch."),
+                    "BgWatch", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                _scanner.ClearHistory();
+        });
 
         menu.Items.Add(new ToolStripSeparator());
         var miAuto = new ToolStripMenuItem(L.T("Mettre à jour automatiquement", "Update automatically"))
@@ -78,6 +90,9 @@ internal sealed class TrayApp : ApplicationContext
         _icon.BalloonTipClicked += (_, _) => { var a = _balloonAction ?? ShowPopup; _balloonAction = null; a(); };
         _icon.BalloonTipClosed += (_, _) => _balloonAction = null;
         _popup.List.ReportClicked += () => Updater.OpenUrl(ClaudeCompat.IssueUrl(_compat, _claudeVersion));
+        _popup.List.WatchToggled += j => { if (!_watched.Add(j.Key)) _watched.Remove(j.Key); PushToList(); };
+        _popup.List.ClearTodayRequested += () => { _today.Clear(); PushToList(); };
+        _popup.List.LayoutChanged += () => _popup.Relayout();
         UpdateIcon();
 
         Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnPrefsChanged;
@@ -139,13 +154,36 @@ internal sealed class TrayApp : ApplicationContext
                 ToolTipIcon.Info);
     }
 
+    // ── Historique du jour et « préviens-moi » ─────────────────────────────────────────────────────────
+    readonly List<JobSnapshot> _today = new();
+    readonly HashSet<string> _watched = new();
+    DateTime _todayDate = DateTime.Today;
+
+    void PushToList()
+    {
+        _popup.List.Running = _running;
+        _popup.List.Finished = _finished.ToList();
+        _popup.List.Today = _today.ToList();
+        _popup.List.Watched = new HashSet<string>(_watched);
+        if (_popup.Visible) _popup.Relayout();
+    }
+
+    void NotifyWatched(JobSnapshot f)
+    {
+        string title = (Fmt.IsInterrupted(f) ? L.T("Interrompu : ", "Interrupted: ")
+                       : f.State == JobState.Failed ? L.T("Échec : ", "Failed: ")
+                       : L.T("Terminé : ", "Finished: ")) + f.Title;
+        Balloon(title, $"{Fmt.Exit(f)} · {L.T("durée", "duration")} {Fmt.Duration(f.Duration)}",
+            Fmt.IsRealFailure(f) ? ToolTipIcon.Warning : ToolTipIcon.Info, ShowPopup);
+    }
+
     // ── Notifications de fin de tâche (issue #1 : trop de notifications d'erreur) ──────────────────────
     static readonly TimeSpan NotifyGap = TimeSpan.FromSeconds(30);
     readonly List<JobSnapshot> _pendingNotify = new();
     DateTime _lastNotify = DateTime.MinValue;
 
     /// <summary>Arrêt voulu par l'utilisateur (Ctrl+C, fenêtre fermée, kill) : pas une erreur à signaler.</summary>
-    static bool IsInterrupted(JobSnapshot f) => f.ExitCode is 0xC000013A or 1073807364 or 130 or 137 or 143 or 0xFFFFFFFF;
+    static bool IsInterrupted(JobSnapshot f) => Fmt.IsInterrupted(f);
 
     bool ShouldNotify(JobSnapshot f) =>
         _settings.Notify
@@ -257,6 +295,39 @@ internal sealed class TrayApp : ApplicationContext
             ClaudeCompat.Describe(_compat, _claudeVersion), ToolTipIcon.Warning, ShowPopup);
     }
 
+    void ToggleClaudeHook(ToolStripMenuItem item)
+    {
+        try
+        {
+            if (ClaudeHooks.IsInstalled())
+            {
+                if (MessageBox.Show(L.T("Retirer le hook BgWatch des réglages de Claude Code ?", "Remove the BgWatch hook from Claude Code settings?"),
+                        "BgWatch", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+                ClaudeHooks.Uninstall();
+            }
+            else
+            {
+                string msg = L.T(
+                    "BgWatch va ajouter un hook à vos réglages Claude Code :\n\n" + ClaudeHooks.SettingsPath + "\n\n" +
+                    "Avant chaque commande, Claude enverra à BgWatch la commande et sa description (« Compiler l'installateur » au lieu de « Commande PowerShell de Claude »). " +
+                    "Le hook tourne en arrière-plan : il ne ralentit ni ne bloque Claude. Les informations restent sur ce PC et sont effacées dès leur lecture.\n\n" +
+                    "Une copie de vos réglages actuels est gardée à côté (settings.json.bgwatch-backup). Les sessions Claude déjà ouvertes devront peut-être être relancées.\n\nContinuer ?",
+                    "BgWatch will add a hook to your Claude Code settings:\n\n" + ClaudeHooks.SettingsPath + "\n\n" +
+                    "Before each command, Claude will send BgWatch the command and its description (\"Build the installer\" instead of \"Claude PowerShell command\"). " +
+                    "The hook runs in the background: it never slows down or blocks Claude. The data stays on this PC and is deleted as soon as it is read.\n\n" +
+                    "A copy of your current settings is kept next to it (settings.json.bgwatch-backup). Claude sessions already open may need a restart.\n\nContinue?");
+                if (MessageBox.Show(msg, "BgWatch", MessageBoxButtons.YesNo, MessageBoxIcon.Information) != DialogResult.Yes) return;
+                ClaudeHooks.Install();
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex);
+            MessageBox.Show(L.T("Impossible de modifier les réglages de Claude : ", "Could not change Claude settings: ") + ex.Message, "BgWatch");
+        }
+        item.Checked = ClaudeHooks.IsInstalled();
+    }
+
     void ShowWelcome(ToolStripMenuItem miClaude, ToolStripMenuItem miStartup)
     {
         using (var f = new WelcomeForm()) f.ShowDialog();
@@ -300,15 +371,19 @@ internal sealed class TrayApp : ApplicationContext
         foreach (var f in r.Finished)
         {
             _finished.Insert(0, f);
-            if (ShouldNotify(f)) _pendingNotify.Add(f);
+            _today.Insert(0, f);
+            if (_watched.Remove(f.Key)) NotifyWatched(f);   // demandé explicitement : tout de suite, sans filtre
+            else if (ShouldNotify(f)) _pendingNotify.Add(f);
         }
         FlushNotifications();
         // Une commande terminée reste affichée quelques secondes (le temps de voir son résultat), puis disparaît.
         _finished.RemoveAll(f => f.EndedAt is DateTime t && (DateTime.Now - t).TotalSeconds > FinishedLingerSeconds);
         if (_finished.Count > 5) _finished.RemoveRange(5, _finished.Count - 5);
 
-        _popup.List.Running = _running;
-        _popup.List.Finished = _finished.ToList();
+        if (_todayDate != DateTime.Today) { _today.Clear(); _todayDate = DateTime.Today; }
+        if (_today.Count > 100) _today.RemoveRange(100, _today.Count - 100);
+        _watched.IntersectWith(_running.Select(j => j.Key));
+        PushToList();
         if (_popup.Visible) _popup.Relayout();
         UpdateIcon();
     }
@@ -357,8 +432,7 @@ internal sealed class TrayApp : ApplicationContext
 
     void ShowPopup()
     {
-        _popup.List.Running = _running;
-        _popup.List.Finished = _finished.ToList();
+        PushToList();
         _popup.ShowNearTray();
     }
 

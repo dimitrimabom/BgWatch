@@ -4,7 +4,11 @@ namespace BgWatch;
 
 public enum JobState { Running, Succeeded, Failed, Unknown }
 
-public sealed record ProgressInfo(double? Percent, string? Speed, string? Eta, string? Line);
+/// <param name="Strong">Pourcentage clairement présenté comme un avancement (barre, mots, vitesse…).
+/// Sinon le scanner attend de le voir changer avant de l'afficher.</param>
+/// <param name="Estimated">Pourcentage estimé d'après la durée habituelle de la commande, pas lu à l'écran.</param>
+public sealed record ProgressInfo(double? Percent, string? Speed, string? Eta, string? Line,
+    bool Strong = true, bool Estimated = false);
 
 public sealed record JobSnapshot
 {
@@ -29,6 +33,10 @@ public sealed record JobSnapshot
     public bool FromClaude { get; init; }
     /// <summary>Fichier de sortie d'une tâche de fond de Claude, s'il a été retrouvé.</summary>
     public string? OutputFile { get; init; }
+    /// <summary>Clé courte pour l'historique des durées (« flutter build apk »), null si trop vague.</summary>
+    public string? HistoryKey { get; init; }
+    /// <summary>Dernières lignes affichées par la commande (montrées dans l'historique en cas d'échec).</summary>
+    public string[]? LastLines { get; init; }
 
     public TimeSpan Duration => (EndedAt ?? DateTime.Now) - StartedAt;
 }
@@ -78,6 +86,12 @@ internal static class Fmt
         uint c when c > 0x7FFFFFFF => L.T($"échec (0x{c:X8})", $"failed (0x{c:X8})"),
         uint c => L.T($"échec (code {c})", $"failed (code {c})"),
     };
+
+    /// <summary>Arrêt voulu par l'utilisateur (Ctrl+C, fenêtre fermée, kill) : pas un échec.</summary>
+    public static bool IsInterrupted(JobSnapshot j) => j.ExitCode is 0xC000013A or 1073807364 or 130 or 137 or 143 or 0xFFFFFFFF;
+
+    /// <summary>Vrai échec (code d'erreur), hors arrêt volontaire.</summary>
+    public static bool IsRealFailure(JobSnapshot j) => j.State == JobState.Failed && !IsInterrupted(j);
 
     public static JobState StateFromExit(uint? code) => code switch
     {

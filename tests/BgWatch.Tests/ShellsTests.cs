@@ -1,0 +1,40 @@
+using BgWatch;
+using Xunit;
+
+namespace BgWatch.Tests;
+
+public class ShellsTests
+{
+    [Theory]
+    [InlineData("pwsh.exe", "pwsh.exe", true)]
+    [InlineData("pwsh.exe", "pwsh.exe -NoLogo", true)]
+    [InlineData("pwsh.exe", "pwsh.exe -NoExit -Command \". shellIntegration.ps1\"", true)]
+    [InlineData("powershell.exe", "powershell.exe -NoProfile -Command Get-Date", false)]
+    [InlineData("powershell.exe", "powershell.exe -NoProfile -NonInteractive -EncodedCommand ZQBjAGgAbwA=", false)]
+    [InlineData("powershell.exe", "powershell.exe script.ps1", false)]
+    [InlineData("cmd.exe", "C:\\WINDOWS\\system32\\cmd.exe", true)]
+    [InlineData("cmd.exe", "cmd.exe /k vcvars64.bat", true)]
+    [InlineData("cmd.exe", "cmd.exe /d /s /c \"npm run build\"", false)]
+    [InlineData("bash.exe", "bash.exe --login -i", true)]
+    [InlineData("bash.exe", "bash.exe -c \"sleep 5\"", false)]
+    [InlineData("bash.exe", "bash.exe -lc \"make\"", false)]
+    [InlineData("bash.exe", "bash.exe build.sh", false)]
+    public void Interactive_detection(string exe, string cmd, bool interactive) =>
+        Assert.Equal(interactive, Shells.IsInteractive(exe, cmd));
+
+    [Theory]
+    [InlineData("node.exe", "\"C:\\Program Files\\nodejs\\node.exe\" \"C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npm-cli.js\" install", "npm install")]
+    [InlineData("python.exe", "python.exe -m pip install requests", "pip install requests")]
+    [InlineData("python.exe", "python -c \"import time; time.sleep(1)\"", "python -c")]
+    [InlineData("cmd.exe", "C:\\WINDOWS\\system32\\cmd.exe /c \"\"C:\\flutter\\bin\\flutter.bat\" build apk --debug\"", "flutter build apk --debug")]
+    [InlineData("git.exe", "\"C:\\Program Files\\Git\\cmd\\git.exe\" clone https://github.com/a/b", "git clone https://github.com/a/b")]
+    public void Titles(string exe, string cmd, string expectedStart) =>
+        Assert.StartsWith(expectedStart, Shells.Title(exe, cmd));
+
+    [Theory]
+    [InlineData("powershell.exe -NoProfile -Command \"$__claudeCodeScript = $env:X\"", true)]
+    [InlineData("bash.exe -c \"... eval \\\"$__claude_line\\\"\"", true)]
+    [InlineData("pwsh.exe -NoLogo", false)]
+    public void Claude_launcher_detection(string cmd, bool expected) =>
+        Assert.Equal(expected, Shells.IsClaudeLauncher(cmd));
+}

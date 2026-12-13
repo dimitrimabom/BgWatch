@@ -12,11 +12,18 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <NoWarn>$(NoWarn);SYSLIB1054;CA1416</NoWarn>
     <ApplicationIcon>assets\BgWatch.ico</ApplicationIcon>
-    <Version>1.0.1</Version>
+    <Version>1.1.0</Version>
     <Product>BgWatch</Product>
     <AssemblyTitle>BgWatch</AssemblyTitle>
     <Description>Shows what is running in your terminals and in Claude, with progress.</Description>
     <Copyright>© 2026</Copyright>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Les tests vivent dans tests\ et ont leur propre projet. -->
+    <Compile Remove="tests\**" />
+    <None Remove="tests\**" />
+    <InternalsVisibleTo Include="BgWatch.Tests" />
+  </ItemGroup>
 
 </Project>
