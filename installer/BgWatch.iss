@@ -1,5 +1,19 @@
 ﻿; Installateur BgWatch (Inno Setup 6)
-; Compiler :  ISCC.exe installer\BgWatch.iss   (après publication de publish-autonome\BgWatch.exe)
+; Compiler :  ISCC.exe installer\BgWatch.iss              → 64 bits (publish-autonome\BgWatch.exe)
+;             ISCC.exe /DArch=x86 installer\BgWatch.iss    → 32 bits (publish-autonome-x86\BgWatch.exe)
+; Même AppId pour les deux : passer de l'une à l'autre remplace l'installation existante.
+
+#ifndef Arch
+  #define Arch "x64"
+#endif
+#if Arch == "x86"
+  #define PublishDir "..\publish-autonome-x86"
+  ; Préfixe différent : les versions <= 2.0.0 de BgWatch ne cherchent que « BgWatch-Setup-* » et ignorent celui-ci.
+  #define SetupBase "BgWatch-x86-Setup-"
+#else
+  #define PublishDir "..\publish-autonome"
+  #define SetupBase "BgWatch-Setup-"
+#endif
 
 #define AppName "BgWatch"
 #define AppExe "BgWatch.exe"
@@ -7,7 +21,7 @@
 #define VerMinor
 #define VerPatch
 #define VerBuild
-#expr GetVersionComponents("..\publish-autonome\BgWatch.exe", VerMajor, VerMinor, VerPatch, VerBuild)
+#expr GetVersionComponents(PublishDir + "\BgWatch.exe", VerMajor, VerMinor, VerPatch, VerBuild)
 #define AppVersion Str(VerMajor) + "." + Str(VerMinor) + "." + Str(VerPatch)
 
 [Setup]
@@ -30,12 +44,14 @@ UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
 SetupIconFile=..\assets\BgWatch.ico
 OutputDir=..\dist
-OutputBaseFilename=BgWatch-Setup-{#AppVersion}
+OutputBaseFilename={#SetupBase}{#AppVersion}
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
+#if Arch == "x64"
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+#endif
 MinVersion=10.0
 ; Langue : celle de Windows (français ou anglais), sans fenêtre de choix si elle est reconnue.
 LanguageDetectionMethod=uilanguage
@@ -56,7 +72,7 @@ english.RemoveSettings=Also delete your BgWatch settings?
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "..\publish-autonome\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#PublishDir}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; Comment: "{cm:WhatItDoes}"

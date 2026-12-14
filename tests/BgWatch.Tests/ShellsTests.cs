@@ -80,3 +80,15 @@ public class TooltipWrapTests
         Assert.False(lines[0].EndsWith('-'));               // pas de mot coupé en deux
     }
 }
+
+public class UpdaterAssetTests
+{
+    [Fact]
+    public void Each_windows_gets_its_own_installer()
+    {
+        Assert.Equal("BgWatch-Setup-2.1.0.exe", Updater.SetupName("2.1.0", is64BitWindows: true));
+        Assert.Equal("BgWatch-x86-Setup-2.1.0.exe", Updater.SetupName("2.1.0", is64BitWindows: false));
+        // Les versions <= 2.0.0 prennent tout fichier « BgWatch-Setup-*.exe » : le 32 bits ne doit pas commencer ainsi.
+        Assert.False(Updater.SetupName("2.1.0", false).StartsWith("BgWatch-Setup-"));
+    }
+}

@@ -44,21 +44,24 @@ internal static class Updater
         string tag = root.GetProperty("tag_name").GetString() ?? "";
         if (!Version.TryParse(tag.TrimStart('v', 'V'), out var version)) return null;
 
+        // Le nom exact de l'installateur qui correspond à ce Windows (64 bits, ou 32 bits), et son empreinte.
+        string wanted = SetupName(version.ToString(3), Environment.Is64BitOperatingSystem);
         string? setup = null, sha = null;
         foreach (var a in root.GetProperty("assets").EnumerateArray())
         {
             string name = a.GetProperty("name").GetString() ?? "";
             string url = a.GetProperty("browser_download_url").GetString() ?? "";
-            if (name.StartsWith("BgWatch-Setup-", StringComparison.OrdinalIgnoreCase))
-            {
-                if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) setup = url;
-                else if (name.EndsWith(".sha256", StringComparison.OrdinalIgnoreCase)) sha = url;
-            }
+            if (name.Equals(wanted, StringComparison.OrdinalIgnoreCase)) setup = url;
+            else if (name.Equals(wanted + ".sha256", StringComparison.OrdinalIgnoreCase)) sha = url;
         }
         // Sans empreinte, on n'installe rien.
         if (setup == null || sha == null) return null;
         return new Release(version, tag, setup, sha, root.GetProperty("html_url").GetString() ?? AppInfo.ReleasesUrl);
     }
+
+    /// <summary>« BgWatch-Setup-2.1.0.exe » (64 bits) ou « BgWatch-x86-Setup-2.1.0.exe » (32 bits).</summary>
+    internal static string SetupName(string version, bool is64BitWindows) =>
+        (is64BitWindows ? "BgWatch-Setup-" : "BgWatch-x86-Setup-") + version + ".exe";
 
     /// <summary>Durée sans aucun octet reçu au-delà de laquelle la connexion est jugée bloquée (réglable par les tests).</summary>
     internal static TimeSpan StallTimeout { get; set; } = TimeSpan.FromSeconds(30);

@@ -60,5 +60,7 @@ jobs:
           $notes = (git for-each-ref "refs/tags/$tag" --format='%(contents)') -join "`n"
           if (-not $notes.Trim()) { $notes = "BgWatch $v" }
           $notes | Set-Content -Encoding utf8 notes.md
+          # 64 bits « BgWatch-Setup-* » (nom attendu par les versions <= 2.0.0) et 32 bits « BgWatch-x86-Setup-* ».
           gh release create $tag "dist/BgWatch-Setup-$v.exe" "dist/BgWatch-Setup-$v.exe.sha256" `
+            "dist/BgWatch-x86-Setup-$v.exe" "dist/BgWatch-x86-Setup-$v.exe.sha256" `
             --title "BgWatch $v" --notes-file notes.md --verify-tag

@@ -54,22 +54,24 @@ if ($Publish) {
     return
 }
 
-Step "Exe autonome (.NET embarqué)"
-dotnet publish BgWatch.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true `
-    -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none `
-    -o publish-autonome -nologo -v q
-if ($LASTEXITCODE -ne 0) { throw "La compilation a échoué." }
+foreach ($arch in @(@{ Rid = 'win-x64'; Dir = 'publish-autonome'; Arch = 'x64'; Setup = 'BgWatch-Setup' },
+                     @{ Rid = 'win-x86'; Dir = 'publish-autonome-x86'; Arch = 'x86'; Setup = 'BgWatch-x86-Setup' })) {
+    Step "Exe autonome $($arch.Arch) (.NET embarqué)"
+    dotnet publish BgWatch.csproj -c Release -r $arch.Rid --self-contained true -p:PublishSingleFile=true `
+        -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none `
+        -o $arch.Dir -nologo -v q
+    if ($LASTEXITCODE -ne 0) { throw "La compilation $($arch.Arch) a échoué." }
 
-Step "Installateur"
-& $iscc /Q installer\BgWatch.iss
-if ($LASTEXITCODE -ne 0) { throw "Inno Setup a échoué." }
-$setup = Join-Path $PSScriptRoot "dist\BgWatch-Setup-$Version.exe"
-if (-not (Test-Path $setup)) { throw "Installateur introuvable : $setup" }
+    Step "Installateur $($arch.Arch)"
+    & $iscc /Q "/DArch=$($arch.Arch)" installer\BgWatch.iss
+    if ($LASTEXITCODE -ne 0) { throw "Inno Setup a échoué ($($arch.Arch))." }
+    $setup = Join-Path $PSScriptRoot "dist\$($arch.Setup)-$Version.exe"
+    if (-not (Test-Path $setup)) { throw "Installateur introuvable : $setup" }
 
-Step "Empreinte SHA-256"
-$hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
-$shaFile = "$setup.sha256"
-[IO.File]::WriteAllText($shaFile, "$hash  $(Split-Path $setup -Leaf)`n", (New-Object Text.UTF8Encoding $false))
-Write-Host "$hash"
+    Step "Empreinte SHA-256 $($arch.Arch)"
+    $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
+    [IO.File]::WriteAllText("$setup.sha256", "$hash  $(Split-Path $setup -Leaf)`n", (New-Object Text.UTF8Encoding $false))
+    Write-Host "$hash  $(Split-Path $setup -Leaf)"
+}
 
-Write-Host "`nPrêt (non publié) : $setup" -ForegroundColor Green
+Write-Host "`nPrêt (non publié) : dist\BgWatch-Setup-$Version.exe (64 bits) et dist\BgWatch-x86-Setup-$Version.exe (32 bits)" -ForegroundColor Green

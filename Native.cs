@@ -116,7 +116,9 @@ internal static class Native
     /// </summary>
     public static string? GetCurrentDirectory(uint pid)
     {
-        if (!Environment.Is64BitProcess) return null;
+        // Version 32 bits : uniquement sur un Windows 32 bits (lire un processus 64 bits depuis WOW64 demanderait d'autres API).
+        if (!Environment.Is64BitProcess)
+            return Environment.Is64BitOperatingSystem ? null : GetCurrentDirectory32(pid);
         IntPtr h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, false, pid);
         if (h == IntPtr.Zero) return null;
         try
@@ -137,6 +139,37 @@ internal static class Native
             if (!ReadProcessMemory(h, pars + 0x38, us, 16, out _)) return null;
             int len = BitConverter.ToUInt16(us, 0);
             IntPtr buf = (IntPtr)BitConverter.ToInt64(us, 8);
+            if (len == 0 || len > 4096 || buf == IntPtr.Zero) return null;
+            var chars = new byte[len];
+            if (!ReadProcessMemory(h, buf, chars, len, out _)) return null;
+            return System.Text.Encoding.Unicode.GetString(chars).TrimEnd('\\');
+        }
+        catch { return null; }
+        finally { CloseHandle(h); }
+    }
+
+    /// <summary>Windows 32 bits : PEB (+0x10) → RTL_USER_PROCESS_PARAMETERS → CurrentDirectory.DosPath (+0x24).</summary>
+    static string? GetCurrentDirectory32(uint pid)
+    {
+        IntPtr h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, false, pid);
+        if (h == IntPtr.Zero) return null;
+        try
+        {
+            IntPtr pbi = Marshal.AllocHGlobal(24);
+            IntPtr peb;
+            try
+            {
+                if (NtQueryInformationProcess(h, 0, pbi, 24, out _) != 0) return null;
+                peb = (IntPtr)Marshal.ReadInt32(pbi, 4);
+            }
+            finally { Marshal.FreeHGlobal(pbi); }
+            var b4 = new byte[4];
+            if (!ReadProcessMemory(h, peb + 0x10, b4, 4, out _)) return null;
+            IntPtr pars = (IntPtr)BitConverter.ToInt32(b4);
+            var us = new byte[8];
+            if (!ReadProcessMemory(h, pars + 0x24, us, 8, out _)) return null;
+            int len = BitConverter.ToUInt16(us, 0);
+            IntPtr buf = (IntPtr)BitConverter.ToInt32(us, 4);
             if (len == 0 || len > 4096 || buf == IntPtr.Zero) return null;
             var chars = new byte[len];
             if (!ReadProcessMemory(h, buf, chars, len, out _)) return null;

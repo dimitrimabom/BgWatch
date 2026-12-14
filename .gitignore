@@ -5,3 +5,4 @@ publish-autonome/
 dist/
 *.user
 .vs/
+publish-autonome-x86/

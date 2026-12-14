@@ -3,9 +3,11 @@
 *[English below](#english)*
 
 <p>
+  <!-- Mode sombre de GitHub : logo au « plus » blanc. Partout ailleurs (mode clair, VS Code, mobile…) : le badge
+       sur fond blanc, lisible sur tous les fonds et identique au logo sur fond clair. -->
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/altplus-logo-dark.png">
-    <img src="assets/altplus-logo.png" alt="altplus" height="36">
+    <img src="assets/altplus-logo-badge.png" alt="altplus" height="40">
   </picture>
   <br><sub>Développé par <b>altplus</b> · Developed by <b>altplus</b></sub>
 </p>
