@@ -8,9 +8,9 @@ namespace BgWatch.Tests;
 [Collection("culture")]
 public class LabelerTests : IDisposable
 {
-    readonly CultureInfo _old = CultureInfo.CurrentUICulture;
-    public LabelerTests() => CultureInfo.CurrentUICulture = new CultureInfo("fr-FR");
-    public void Dispose() => CultureInfo.CurrentUICulture = _old;
+    readonly bool _old = L.Fr;
+    public LabelerTests() => L.Fr = true;   // étiquettes attendues en français, quelle que soit la langue de la machine
+    public void Dispose() => L.Fr = _old;
 
     const string Proj = @"C:\Users\me\Dev\bgwatch";
 
@@ -88,9 +88,9 @@ public class LabelerTests : IDisposable
 [Collection("culture")]
 public class ToolProgressTests : IDisposable
 {
-    readonly CultureInfo _old = CultureInfo.CurrentUICulture;
-    public ToolProgressTests() => CultureInfo.CurrentUICulture = new CultureInfo("fr-FR");
-    public void Dispose() => CultureInfo.CurrentUICulture = _old;
+    readonly bool _old = L.Fr;
+    public ToolProgressTests() => L.Fr = true;
+    public void Dispose() => L.Fr = _old;
 
     [Fact]
     public void Git_phases_give_one_percentage_that_never_goes_back()
