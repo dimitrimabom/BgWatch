@@ -23,6 +23,21 @@ internal static class Shells
                             || cmdline.Contains("__claude_line", StringComparison.Ordinal));
     public static bool IsIgnoredChild(string exe) => IgnoredChildren.Contains(exe);
 
+    static readonly HashSet<string> Browsers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "chrome.exe", "msedge.exe", "brave.exe", "firefox.exe", "opera.exe", "vivaldi.exe",
+        "helium.exe", "chromium.exe", "arc.exe", "thorium.exe", "librewolf.exe", "waterfox.exe",
+    };
+
+    /// <summary>
+    /// Passerelle d'une extension de navigateur (« native messaging host », ex. IDMMsgHost pour Internet Download Manager) :
+    /// le navigateur la lance via cmd et elle attend tant qu'il est ouvert. Ce n'est pas une tâche à suivre.
+    /// </summary>
+    public static bool IsBrowserHelper(string? cmdline, string? parentExe = null) =>
+        (parentExe != null && Browsers.Contains(parentExe))
+        || (cmdline != null && (cmdline.Contains("chrome-extension://", StringComparison.OrdinalIgnoreCase)
+                                || cmdline.Contains("moz-extension://", StringComparison.OrdinalIgnoreCase)));
+
     public static string Pretty(string exe) => Path.GetFileNameWithoutExtension(exe).ToLowerInvariant() switch
     {
         "powershell" => "PowerShell 5",

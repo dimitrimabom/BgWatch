@@ -38,3 +38,15 @@ public class ShellsTests
     public void Claude_launcher_detection(string cmd, bool expected) =>
         Assert.Equal(expected, Shells.IsClaudeLauncher(cmd));
 }
+
+public class BrowserHelperTests
+{
+    [Theory]
+    [InlineData("\"C:\\Program Files (x86)\\Internet Download Manager\\IDMMsgHost.exe\" chrome-extension://llbjbkhnmlidjebalopleeepgdfgcpec/ --parent-window=0", null, true)]
+    [InlineData("C:\\WINDOWS\\system32\\cmd.exe /d /s /c \"\"C:\\x\\host.exe\" chrome-extension://abc/\"", null, true)]
+    [InlineData("C:\\WINDOWS\\system32\\cmd.exe /d /s /c \"\"C:\\x\\host.bat\" C:\\x\\manifest.json {id}\"", "firefox.exe", true)]
+    [InlineData("C:\\WINDOWS\\system32\\cmd.exe /c npm run build", "explorer.exe", false)]
+    [InlineData("python download.py https://example.com/file.zip", null, false)]
+    public void Browser_extension_hosts_are_recognized(string cmd, string? parent, bool expected) =>
+        Assert.Equal(expected, Shells.IsBrowserHelper(cmd, parent));
+}

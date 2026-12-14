@@ -173,7 +173,9 @@ internal sealed class Scanner
             if (interactive) hosts.Add((e, p, HostKind.Interactive));
             else if (includeNonInteractive && !UnderClaude(e))
             {
-                bool parentIsShell = byPid.TryGetValue(e.Ppid, out var pe) && Shells.IsShell(pe.Name);
+                bool hasParent = byPid.TryGetValue(e.Ppid, out var pe);
+                bool parentIsShell = hasParent && Shells.IsShell(pe.Name);
+                if (Shells.IsBrowserHelper(p.CommandLine, hasParent ? pe.Name : null)) continue; // passerelle d'extension
                 if (!parentIsShell) hosts.Add((e, p, HostKind.NonInteractive));
             }
         }
@@ -192,6 +194,7 @@ internal sealed class Scanner
                     if (Shells.IsIgnoredChild(c.Name)) continue;
                     var cp = Get(c);
                     if (!cp.Valid || cp.Creation < hp.Creation) continue;
+                    if (Shells.IsBrowserHelper(cp.CommandLine)) continue; // passerelle d'extension de navigateur
                     // Lanceur Claude imbriqué (cmd → powershell, bash → bash) : c'est lui l'hôte, pas une tâche.
                     if (Shells.IsShell(c.Name) && Shells.IsClaudeLauncher(cp.CommandLine)) { launcherChildren++; continue; }
                     if (Shells.IsShell(c.Name) && Shells.IsInteractive(c.Name, cp.CommandLine)) continue;
