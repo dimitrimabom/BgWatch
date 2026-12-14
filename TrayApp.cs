@@ -60,6 +60,11 @@ internal sealed class TrayApp : ApplicationContext
         miNotifyClaude.CheckedChanged += (_, _) => { _settings.NotifyClaude = miNotifyClaude.Checked; _settings.Save(); };
         menu.Items.Add(miNotifyClaude);
 
+        var miOnTop = new ToolStripMenuItem(L.T("Panneau épinglé au-dessus des autres fenêtres", "Pinned panel stays above other windows"))
+        { Checked = _settings.PinnedOnTop, CheckOnClick = true };
+        miOnTop.CheckedChanged += (_, _) => { _settings.PinnedOnTop = _popup.PinnedOnTop = miOnTop.Checked; _settings.Save(); };
+        menu.Items.Add(miOnTop);
+
         var miStartup = new ToolStripMenuItem(L.T("Lancer au démarrage de Windows", "Start with Windows")) { Checked = Startup.IsEnabled(), CheckOnClick = true };
         miStartup.CheckedChanged += (_, _) =>
         {
@@ -98,6 +103,7 @@ internal sealed class TrayApp : ApplicationContext
         _popup.List.LayoutChanged += () => _popup.Relayout();
         _popup.List.UpdateDismissed += () => SetUpdateStatus(null);
         _popup.List.PinToggled += () => SetPinned(!_settings.PanelPinned);
+        _popup.PinnedOnTop = _settings.PinnedOnTop;
         _popup.Pinned = _popup.List.Pinned = _settings.PanelPinned;
         if (_settings.PanelPinned && _settings.WelcomeShown)
         {

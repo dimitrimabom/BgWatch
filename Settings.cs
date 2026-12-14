@@ -10,6 +10,8 @@ internal sealed class Settings
     public bool WelcomeShown { get; set; }
     /// <summary>Panneau épinglé (il reste affiché, et se rouvre au démarrage).</summary>
     public bool PanelPinned { get; set; }
+    /// <summary>Panneau épinglé : au-dessus de toutes les fenêtres (sinon il peut passer derrière).</summary>
+    public bool PinnedOnTop { get; set; } = true;
     /// <summary>Le hook Claude a déjà été proposé une fois (on ne le repropose pas).</summary>
     public bool HookOffered { get; set; }
     public bool AutoUpdate { get; set; } = true;

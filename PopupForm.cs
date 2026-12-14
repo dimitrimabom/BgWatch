@@ -7,8 +7,24 @@ internal sealed class PopupForm : Form
     public DateTime LastHidden { get; private set; }
     /// <summary>Épinglé : le panneau ne se ferme plus quand il perd le focus (seulement par l'icône ou l'épingle).</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
-    public bool Pinned { get; set; }
+    public bool Pinned
+    {
+        get => _pinned;
+        set { _pinned = value; ApplyZOrder(); }
+    }
+    bool _pinned;
+
+    /// <summary>Épinglé, le panneau reste au-dessus de toutes les fenêtres (réglage, activé par défaut).</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool PinnedOnTop
+    {
+        get => _pinnedOnTop;
+        set { _pinnedOnTop = value; ApplyZOrder(); }
+    }
+    bool _pinnedOnTop = true;
+
     Screen? _screen;
+    readonly System.Windows.Forms.Timer _onTop = new() { Interval = 1500 };
 
     public PopupForm()
     {
@@ -25,7 +41,27 @@ internal sealed class PopupForm : Form
         List = new JobListControl { Dock = DockStyle.Fill };
         Controls.Add(List);
         ClientSize = new Size(S(420), S(200));
+
+        // Une autre appli « toujours au premier plan » peut passer devant : on reprend la première place.
+        _onTop.Tick += (_, _) => { if (Visible && Pinned && PinnedOnTop) ApplyZOrder(); };
+        _onTop.Start();
     }
+
+    /// <summary>
+    /// Au-dessus de toutes les fenêtres quand il s'ouvre, et tant qu'il est épinglé (sauf si l'utilisateur a choisi
+    /// que le panneau épinglé puisse passer derrière). Windows peut perdre l'attribut « premier plan » d'une fenêtre
+    /// cachée puis réaffichée : on le réapplique explicitement.
+    /// </summary>
+    void ApplyZOrder()
+    {
+        if (!IsHandleCreated || !Visible) return;
+        bool top = !Pinned || PinnedOnTop;
+        Native.SetWindowPos(Handle, top ? Native.HWND_TOPMOST : Native.HWND_NOTOPMOST, 0, 0, 0, 0,
+            Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+    }
+
+    /// <summary>Diagnostic : la fenêtre est-elle vraiment marquée « premier plan » pour Windows ?</summary>
+    public bool IsTopMostNow => IsHandleCreated && (Native.GetWindowLong(Handle, Native.GWL_EXSTYLE) & Native.WS_EX_TOPMOST) != 0;
 
     int S(int px) => (int)Math.Round(px * DeviceDpi / 96.0);
 
@@ -36,6 +72,7 @@ internal sealed class PopupForm : Form
             var cp = base.CreateParams;
             cp.ClassStyle |= 0x00020000; // CS_DROPSHADOW
             cp.ExStyle |= 0x00000080;    // WS_EX_TOOLWINDOW : pas dans Alt+Tab
+            cp.ExStyle |= 0x00000008;    // WS_EX_TOPMOST dès la création
             return cp;
         }
     }
@@ -94,7 +131,17 @@ internal sealed class PopupForm : Form
         Relayout();
         Position();
         Show();
+        // Toujours devant, quelle que soit la fenêtre derrière, et avec le focus (le clic sur l'icône nous y autorise).
+        Native.SetWindowPos(Handle, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_SHOWWINDOW);
         Activate();
+        Native.SetForegroundWindow(Handle);
+        if (Pinned && !PinnedOnTop) ApplyZOrder(); // il s'ouvre devant, puis redevient une fenêtre normale
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) _onTop.Dispose();
+        base.Dispose(disposing);
     }
 
     void Position()
