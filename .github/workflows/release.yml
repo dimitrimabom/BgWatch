@@ -1,0 +1,64 @@
+# Publication d'une version : déclenchée par l'envoi d'une étiquette vX.Y.Z (.\release.ps1 -Version X.Y.Z -Publish).
+# GitHub compile, teste, fabrique l'installateur et son empreinte, puis crée la Release.
+# Les noms des fichiers ne doivent pas changer : la mise à jour automatique de BgWatch les attend tels quels.
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # actions/checkout peut ramener l'étiquette sans son message : on la récupère telle quelle (notes de version).
+      - name: Étiquettes complètes
+        run: git fetch --force --tags
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Inno Setup 6
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y }
+          if (-not (Test-Path $iscc)) { throw "Inno Setup 6 introuvable après installation." }
+
+      - name: Version de l'étiquette
+        id: v
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          if ($tag -notmatch '^v(\d+\.\d+\.\d+)$') { throw "Étiquette invalide : $tag" }
+          $version = $Matches[1]
+          # L'étiquette doit avoir été préparée par release.ps1 : même numéro dans BgWatch.csproj.
+          $inProject = ([xml](Get-Content BgWatch.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          if ($inProject -ne $version) { throw "BgWatch.csproj indique $inProject, l'étiquette $tag." }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Tests, exe autonome, installateur et empreinte
+        shell: pwsh
+        run: .\release.ps1 -Version ${{ steps.v.outputs.version }}
+
+      - name: Release GitHub
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = "${{ steps.v.outputs.version }}"
+          $tag = "v$v"
+          # Notes de version : le message de l'étiquette annotée (release.ps1 -Notes).
+          $notes = (git for-each-ref "refs/tags/$tag" --format='%(contents)') -join "`n"
+          if (-not $notes.Trim()) { $notes = "BgWatch $v" }
+          $notes | Set-Content -Encoding utf8 notes.md
+          gh release create $tag "dist/BgWatch-Setup-$v.exe" "dist/BgWatch-Setup-$v.exe.sha256" `
+            --title "BgWatch $v" --notes-file notes.md --verify-tag

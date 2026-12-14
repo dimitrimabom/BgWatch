@@ -125,8 +125,8 @@ internal static class Program
             int sec = rs + 2 < args.Length && int.TryParse(args[rs + 2], out var n) ? n : 0;
             using var f = new SettingsForm(sections, sec);
             _ = f.Handle;
-            using var bmp = new Bitmap(f.ClientSize.Width, f.ClientSize.Height);
-            f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.ClientSize));
+            using var bmp = new Bitmap(f.Width, f.Height); // fenêtre entière, barre de titre comprise
+            f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.Size));
             bmp.Save(args[rs + 1]);
             return;
         }

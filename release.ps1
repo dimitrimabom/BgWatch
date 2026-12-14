@@ -1,13 +1,14 @@
 ﻿<#
 .SYNOPSIS
-  Fabrique une version de BgWatch et, avec -Publish, la publie sur GitHub.
+  Fabrique une version de BgWatch en local, ou (avec -Publish) la fait publier par GitHub.
 
 .EXAMPLE
-  .\release.ps1 -Version 1.0.1            # compile seulement (dist\)
-  .\release.ps1 -Version 1.0.1 -Publish   # compile, commit, tag, push, Release GitHub
+  .\release.ps1 -Version 1.5.0                              # tests + exe + installateur dans dist\ (rien n'est envoyé)
+  .\release.ps1 -Version 1.5.0 -Publish -Notes "Nouveautés"  # tests, commit, étiquette v1.5.0, envoi sur GitHub
 
-  Étapes : numéro de version dans BgWatch.csproj → exe autonome → installateur Inno Setup
-  → empreinte SHA-256 → (Publish) commit + tag vX.Y.Z + push + Release avec l'installateur et son empreinte.
+  Avec -Publish, rien n'est compilé ni envoyé depuis ce PC à part le code : l'envoi de l'étiquette
+  déclenche .github/workflows/release.yml, qui compile, teste et crée la Release sur les serveurs de GitHub.
+  Les notes (-Notes) deviennent le message de l'étiquette, repris comme notes de la Release.
   BgWatch n'installe une mise à jour que si l'empreinte publiée correspond au fichier.
 #>
 param(
@@ -23,13 +24,11 @@ function Step($m) { Write-Host "`n==> $m" -ForegroundColor Cyan }
 # Outils
 $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") |
     Where-Object { Test-Path $_ } | Select-Object -First 1
-if (-not $iscc) { throw "Inno Setup 6 introuvable (winget install JRSoftware.InnoSetup)." }
+if (-not $iscc -and -not $Publish) { throw "Inno Setup 6 introuvable (winget install JRSoftware.InnoSetup)." }
 if ($Publish) {
-    if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { throw "GitHub CLI (gh) introuvable (winget install GitHub.cli)." }
-    gh auth status | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "gh n'est pas connecté : lancez 'gh auth login'." }
     if (git status --porcelain) { throw "Des modifications ne sont pas commitées : commitez-les d'abord." }
     if (git tag --list "v$Version") { throw "Le tag v$Version existe déjà." }
+    if (git ls-remote --tags origin "v$Version") { throw "Le tag v$Version existe déjà sur GitHub." }
 }
 
 Step "Version $Version"
@@ -41,6 +40,19 @@ $xml = [regex]::Replace($xml, '<Version>[^<]*</Version>', "<Version>$Version</Ve
 Step "Tests automatiques"
 dotnet test tests\BgWatch.Tests -c Release --nologo -v q
 if ($LASTEXITCODE -ne 0) { throw "Des tests échouent : rien n'est publié." }
+
+if ($Publish) {
+    Step "Commit, étiquette v$Version et envoi (GitHub fait le reste)"
+    git add BgWatch.csproj
+    if (git status --porcelain) { git commit -m "Version $Version" }
+    git tag -a "v$Version" -m $(if ($Notes) { $Notes } else { "BgWatch $Version" })
+    git push
+    git push origin "v$Version"
+    if ($LASTEXITCODE -ne 0) { throw "L'envoi de l'étiquette a échoué." }
+    Write-Host "`nEnvoyé : GitHub compile et publie BgWatch $Version." -ForegroundColor Green
+    Write-Host "Suivi : https://github.com/dimitrimabom/BgWatch/actions" -ForegroundColor Green
+    return
+}
 
 Step "Exe autonome (.NET embarqué)"
 dotnet publish BgWatch.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true `
@@ -60,21 +72,4 @@ $shaFile = "$setup.sha256"
 [IO.File]::WriteAllText($shaFile, "$hash  $(Split-Path $setup -Leaf)`n", (New-Object Text.UTF8Encoding $false))
 Write-Host "$hash"
 
-if (-not $Publish) {
-    Write-Host "`nPrêt (non publié) : $setup" -ForegroundColor Green
-    return
-}
-
-Step "Commit, tag et push"
-git add BgWatch.csproj
-if (git status --porcelain) { git commit -m "Version $Version" }
-git tag -a "v$Version" -m "BgWatch $Version"
-git push
-git push origin "v$Version"
-
-Step "Release GitHub"
-$ghArgs = @("release", "create", "v$Version", $setup, $shaFile, "--title", "BgWatch $Version")
-if ($Notes) { $ghArgs += @("--notes", $Notes) } else { $ghArgs += "--generate-notes" }
-gh @ghArgs
-if ($LASTEXITCODE -ne 0) { throw "La création de la Release a échoué." }
-Write-Host "`nPublié : BgWatch $Version" -ForegroundColor Green
+Write-Host "`nPrêt (non publié) : $setup" -ForegroundColor Green

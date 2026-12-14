@@ -12,11 +12,13 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <NoWarn>$(NoWarn);SYSLIB1054;CA1416</NoWarn>
     <ApplicationIcon>assets\BgWatch.ico</ApplicationIcon>
-    <Version>1.4.0</Version>
+    <Version>1.4.1</Version>
     <Product>BgWatch</Product>
     <AssemblyTitle>BgWatch</AssemblyTitle>
     <Description>Shows what is running in your terminals and in Claude, with progress.</Description>
-    <Copyright>© 2026</Copyright>
+    <Company>altplus</Company>
+    <Authors>altplus</Authors>
+    <Copyright>© 2026 altplus</Copyright>
   </PropertyGroup>
 
   <ItemGroup>

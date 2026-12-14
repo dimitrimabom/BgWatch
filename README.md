@@ -2,6 +2,14 @@
 
 *[English below](#english)*
 
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/altplus-logo-dark.png">
+    <img src="assets/altplus-logo.png" alt="altplus" height="36">
+  </picture>
+  <br><sub>Développé par <b>altplus</b> · Developed by <b>altplus</b></sub>
+</p>
+
 Petite appli de la barre des tâches Windows qui montre **ce qui tourne dans vos terminaux et dans Claude Code** : la commande, depuis combien de temps, et **l'avancement** (pourcentage, vitesse, temps restant) quand la commande l'affiche.
 
 ## Installer
@@ -61,9 +69,11 @@ dotnet test tests\BgWatch.Tests                # tests automatiques (lancés aus
 ```
 
 ```powershell
-.\release.ps1 -Version 1.0.1            # compile l'exe et l'installateur dans dist\
-.\release.ps1 -Version 1.0.1 -Publish   # + commit, tag, push et Release GitHub
+.\release.ps1 -Version 1.5.0                               # tests + exe + installateur dans dist\ (rien n'est envoyé)
+.\release.ps1 -Version 1.5.0 -Publish -Notes "Nouveautés"   # tests, commit, étiquette v1.5.0 et envoi
 ```
+
+L'envoi de l'étiquette `vX.Y.Z` déclenche [la publication par GitHub](.github/workflows/release.yml) : GitHub teste, compile l'exe et l'installateur, calcule l'empreinte et crée la Release. Les tests tournent aussi à chaque envoi sur `main`.
 
 ---
 
@@ -81,4 +91,6 @@ A small Windows taskbar app that shows **what is running in your terminals and i
 
 **Updates:** once a day BgWatch checks the latest release, verifies the installer's SHA-256 checksum, installs it silently and restarts. If Claude Code changes how it runs commands, BgWatch looks for an update and otherwise offers a **Report the problem** button that opens a prefilled issue.
 
-**Build:** .NET 10 SDK + Inno Setup 6, then `.\release.ps1 -Version x.y.z [-Publish]`.
+**Build:** .NET 10 SDK + Inno Setup 6, then `.\release.ps1 -Version x.y.z` (local build in `dist\`). Releases are built and published by GitHub Actions when a `vX.Y.Z` tag is pushed (`.\release.ps1 -Version x.y.z -Publish` creates and pushes the tag).
+
+BgWatch is developed by **altplus**.

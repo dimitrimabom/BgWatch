@@ -15,7 +15,9 @@ AppId={{6F2E4C1A-8B3D-4E7F-9A21-5C0D7B8E9F14}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
-AppPublisher={#AppName}
+AppPublisher=altplus
+AppCopyright=© 2026 altplus
+VersionInfoCompany=altplus
 VersionInfoVersion={#AppVersion}
 ; Installation par utilisateur : pas de droits administrateur, mises à jour silencieuses possibles.
 PrivilegesRequired=lowest

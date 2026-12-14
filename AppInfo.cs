@@ -18,6 +18,9 @@ internal static class AppInfo
         }
     }
 
+    /// <summary>Entreprise qui développe BgWatch (toujours en minuscules, comme sur son logo).</summary>
+    public const string Company = "altplus";
+
     public static string VersionText => Version.ToString(3);
 
     public static string ReleasesUrl => $"https://github.com/{Repo}/releases";

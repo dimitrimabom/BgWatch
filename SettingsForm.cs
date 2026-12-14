@@ -122,7 +122,9 @@ internal sealed class SettingsForm : Form
             TextRenderer.DrawText(g, _sections[i].Name, _fNav, new Rectangle(r.X + S(40), r.Y, r.Width - S(44), r.Height), Theme.Text, One);
             y += S(42);
         }
-        TextRenderer.DrawText(g, $"BgWatch {AppInfo.VersionText}", _fDesc, new Rectangle(S(22), ClientSize.Height - S(34), navW - S(30), S(20)), Theme.Dim, One);
+        TextRenderer.DrawText(g, $"BgWatch {AppInfo.VersionText}", _fDesc, new Rectangle(S(22), ClientSize.Height - S(52), navW - S(30), S(20)), Theme.Dim, One);
+        TextRenderer.DrawText(g, L.T($"Développé par {AppInfo.Company}", $"Developed by {AppInfo.Company}"), _fDesc,
+            new Rectangle(S(22), ClientSize.Height - S(32), navW - S(30), S(20)), Theme.Dim, One);
 
         // ── Options de la rubrique
         var sec = _sections[_current];
