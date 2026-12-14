@@ -28,6 +28,27 @@ internal static class Program
         }
 
         // Outils de build / test : --export-icon chemin.ico  |  --render-welcome sortie.png
+        // Diagnostic : BgWatch.exe --render-tooltip sortie.png "commande" → l'infobulle telle qu'elle s'affiche.
+        int rt = Array.IndexOf(args, "--render-tooltip");
+        if (rt >= 0 && rt + 2 < args.Length)
+        {
+            string text = JobListControl.TipText(args[rt + 2]);
+            using var font = new Font("Segoe UI", 8.25f);
+            var sz = TextRenderer.MeasureText(text, font, Size.Empty, TextFormatFlags.NoPrefix);
+            using var bmp = new Bitmap(sz.Width + 16 + 40, sz.Height + 10 + 40);
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.Clear(Color.FromArgb(0x1c, 0x1c, 0x1c));
+                var r = new Rectangle(20, 20, sz.Width + 16, sz.Height + 10);
+                using (var bg = new SolidBrush(Theme.Card)) g.FillRectangle(bg, r);
+                using (var pen = new Pen(Color.FromArgb(70, 255, 255, 255))) g.DrawRectangle(pen, r.X, r.Y, r.Width - 1, r.Height - 1);
+                TextRenderer.DrawText(g, text, font, new Rectangle(r.X + 8, r.Y + 5, r.Width - 16, r.Height - 10), Theme.Sub,
+                    TextFormatFlags.NoPrefix | TextFormatFlags.Left | TextFormatFlags.Top);
+            }
+            bmp.Save(args[rt + 1]);
+            return;
+        }
+
         // Désinstallation : retirer le hook de Claude Code (appelé par l'installateur).
         if (args.Contains("--remove-claude-hook"))
         {

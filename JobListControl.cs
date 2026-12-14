@@ -49,7 +49,8 @@ internal sealed class JobListControl : Control
     readonly record struct Item(Kind Kind, Rectangle Rect, JobSnapshot? Job);
 
     readonly List<Item> _items = new();
-    readonly ToolTip _tip = new() { InitialDelay = 600, ReshowDelay = 200, AutoPopDelay = 15000 };
+    readonly ToolTip _tip = new() { InitialDelay = 600, ReshowDelay = 200, AutoPopDelay = 15000, OwnerDraw = true };
+    static readonly Font TipFont = new("Segoe UI", 8.25f);
     int _hover = -1;
     int _scrollY, _contentH;
     Font? _fHeader, _fTitle, _fText, _fSmall;
@@ -59,6 +60,19 @@ internal sealed class JobListControl : Control
     {
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
         BackColor = Theme.Bg;
+        // Infobulle sombre et compacte, assortie au panneau (au lieu du grand rectangle blanc de Windows).
+        _tip.Popup += (_, e) =>
+        {
+            var sz = TextRenderer.MeasureText(_tip.GetToolTip(this), TipFont, Size.Empty, TextFormatFlags.NoPrefix);
+            e.ToolTipSize = new Size(sz.Width + S(16), sz.Height + S(10));
+        };
+        _tip.Draw += (_, e) =>
+        {
+            using (var bg = new SolidBrush(Theme.Card)) e.Graphics.FillRectangle(bg, e.Bounds);
+            using (var pen = new Pen(Color.FromArgb(70, 255, 255, 255))) e.Graphics.DrawRectangle(pen, 0, 0, e.Bounds.Width - 1, e.Bounds.Height - 1);
+            TextRenderer.DrawText(e.Graphics, e.ToolTipText, TipFont, new Rectangle(S(8), S(5), e.Bounds.Width - S(16), e.Bounds.Height - S(10)),
+                Theme.Sub, TextFormatFlags.NoPrefix | TextFormatFlags.Left | TextFormatFlags.Top);
+        };
     }
 
     int S(int px) => (int)Math.Round(px * DeviceDpi / 96.0);
@@ -456,11 +470,25 @@ internal sealed class JobListControl : Control
     /// </summary>
     internal static string TipText(string command)
     {
-        const int MaxLines = 4, MaxWidth = 100;
-        var lines = command.Replace("\r", "").Split('\n').Select(l => l.TrimEnd()).Where(l => l.Trim().Length > 0).ToList();
-        var shown = lines.Take(MaxLines).Select(l => l.Length > MaxWidth ? l[..(MaxWidth - 1)] + "…" : l).ToList();
-        bool cut = lines.Count > MaxLines || lines.Take(MaxLines).Any(l => l.Length > MaxWidth);
-        if (cut) shown.Add(L.T("… (clic droit → Copier la ligne de commande pour tout voir)", "… (right-click → Copy command line to see it all)"));
+        const int MaxLines = 3, Width = 60;
+        // Coupe entre les mots, à environ 60 caractères ; au plus 3 lignes.
+        var wrapped = new List<string>();
+        foreach (var raw in command.Replace("\r", "").Split('\n'))
+        {
+            var line = raw.Trim();
+            while (line.Length > Width)
+            {
+                int cut = line.LastIndexOf(' ', Width);
+                if (cut < Width / 2) cut = Width;
+                wrapped.Add(line[..cut].TrimEnd());
+                line = line[cut..].TrimStart();
+            }
+            if (line.Length > 0) wrapped.Add(line);
+        }
+        if (wrapped.Count <= MaxLines) return string.Join("\n", wrapped);
+        var shown = wrapped.Take(MaxLines).ToList();
+        shown[^1] = (shown[^1].Length > Width - 2 ? shown[^1][..(Width - 2)] : shown[^1]) + " …";
+        shown.Add(L.T("Clic droit → Copier la ligne de commande", "Right-click → Copy command line"));
         return string.Join("\n", shown);
     }
 

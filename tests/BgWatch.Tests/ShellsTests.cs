@@ -59,11 +59,24 @@ public class TooltipTests
         string script = string.Join("\n", Enumerable.Range(1, 80).Select(i => $"ligne {i} " + new string('x', 200)));
         string tip = JobListControl.TipText(script);
         var lines = tip.Split('\n');
-        Assert.Equal(5, lines.Length);                      // 4 lignes + le renvoi au clic droit
-        Assert.All(lines.Take(4), l => Assert.True(l.Length <= 100));
+        Assert.Equal(4, lines.Length);                      // 3 lignes + le renvoi au clic droit
+        Assert.All(lines.Take(3), l => Assert.True(l.Length <= 62));
     }
 
     [Fact]
     public void Short_commands_are_shown_whole() =>
         Assert.Equal("npm run build", JobListControl.TipText("npm run build"));
+}
+
+public class TooltipWrapTests
+{
+    [Fact]
+    public void One_long_line_is_wrapped_between_words()
+    {
+        string tip = JobListControl.TipText("powershell -NoProfile -ExecutionPolicy Bypass -File .\\release.ps1 -Version 1.3.0 -Publish");
+        var lines = tip.Split('\n');
+        Assert.Equal(2, lines.Length);
+        Assert.All(lines, l => Assert.True(l.Length <= 60));
+        Assert.False(lines[0].EndsWith('-'));               // pas de mot coupé en deux
+    }
 }
