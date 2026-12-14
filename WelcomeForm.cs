@@ -94,7 +94,7 @@ internal sealed class WelcomeForm : Form
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
-        int dark = 1;
+        int dark = Theme.IsLight ? 0 : 1;
         Native.DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int)); // barre de titre sombre
     }
 
@@ -132,7 +132,7 @@ internal sealed class WelcomeForm : Form
         using (var bp = Theme.RoundRect(_rButton, S(6)))
         using (var bb = new SolidBrush(_hover == 3 ? ControlPaint.Light(Theme.Accent, 0.25f) : Theme.Accent))
             g.FillPath(bb, bp);
-        TextRenderer.DrawText(g, _button, _fButton, _rButton, Color.FromArgb(0x00, 0x1a, 0x2e),
+        TextRenderer.DrawText(g, _button, _fButton, _rButton, Theme.OnAccent,
             TextFormatFlags.SingleLine | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
     }
 
@@ -146,7 +146,7 @@ internal sealed class WelcomeForm : Form
         int barH = S(40);
         var bar = new Rectangle(r.Right - S(250), r.Y + (r.Height - barH) / 2, S(234), barH);
         using (var p = Theme.RoundRect(bar, S(6)))
-        using (var b = new SolidBrush(Color.FromArgb(0x18, 0x18, 0x18))) g.FillPath(b, p);
+        using (var b = new SolidBrush(Theme.Row)) g.FillPath(b, p);
 
         int cy = bar.Y + bar.Height / 2;
         // Flèche ^
@@ -161,7 +161,7 @@ internal sealed class WelcomeForm : Form
         using (var bmp = IconRenderer.Render(1, 65, 0, false))
             g.DrawImage(bmp, new Rectangle(ix, cy - isz / 2, isz, isz));
         // Autres icônes factices
-        using (var dim = new SolidBrush(Color.FromArgb(0x55, 0x55, 0x55)))
+        using (var dim = new SolidBrush(Theme.Track))
         {
             g.FillEllipse(dim, bar.X + S(100), cy - S(6), S(12), S(12));
             g.FillRectangle(dim, bar.X + S(124), cy - S(6), S(14), S(12));
@@ -192,7 +192,7 @@ internal sealed class WelcomeForm : Form
         }
         int k = th - S(8);
         int kx = on ? track.Right - S(4) - k : track.X + S(4);
-        using var kb = new SolidBrush(on ? Color.FromArgb(0x00, 0x1a, 0x2e) : Theme.Sub);
+        using var kb = new SolidBrush(on ? Theme.OnAccent : Theme.Sub);
         g.FillEllipse(kb, kx, track.Y + S(4), k, k);
     }
 

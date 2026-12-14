@@ -14,7 +14,7 @@ internal sealed class TrayApp : ApplicationContext
     Icon? _iconObj;
     bool _light = Theme.LightTaskbar();
 
-    const int FinishedLingerSeconds = 6;
+
     readonly System.Windows.Forms.Timer _updateTimer;
     Action? _balloonAction;
     Updater.Release? _available;
@@ -33,58 +33,11 @@ internal sealed class TrayApp : ApplicationContext
         menu.Items.Add(L.T("Ouvrir", "Open"), null, (_, _) => ShowPopup()).Font = new Font(menu.Font, FontStyle.Bold);
         menu.Items.Add(new ToolStripSeparator());
 
-        var miClaude = new ToolStripMenuItem(L.T("Afficher les commandes lancées par Claude", "Show commands run by Claude"))
-        { Checked = _settings.ShowClaude, CheckOnClick = true };
-        miClaude.CheckedChanged += (_, _) => { _settings.ShowClaude = miClaude.Checked; _settings.Save(); };
-        menu.Items.Add(miClaude);
-
         // Hook installé par une version précédente : on le met à jour (accents, n'écrit que si BgWatch tourne).
         if (ClaudeHooks.UpgradeIfOutdated()) Log.Info("hook Claude mis à jour");
-        var miHook = _miHook = new ToolStripMenuItem(L.T("Titres précis pour Claude (hook)…", "Precise titles for Claude (hook)…"))
-        { Checked = ClaudeHooks.IsInstalled() };
-        miHook.Click += (_, _) => ToggleClaudeHook(miHook);
-        menu.Items.Add(miHook);
-
-        var miAll = new ToolStripMenuItem(L.T("Inclure les autres commandes non interactives (scripts)", "Include other non-interactive commands (scripts)"))
-        { Checked = _settings.IncludeNonInteractive, CheckOnClick = true };
-        miAll.CheckedChanged += (_, _) => { _settings.IncludeNonInteractive = miAll.Checked; _settings.Save(); };
-        menu.Items.Add(miAll);
-
-        var miNotify = new ToolStripMenuItem(L.T("Me notifier quand une tâche se termine", "Notify me when a task finishes"))
-        { Checked = _settings.Notify, CheckOnClick = true };
-        miNotify.CheckedChanged += (_, _) => { _settings.Notify = miNotify.Checked; _settings.Save(); };
-        menu.Items.Add(miNotify);
-
-        var miNotifyClaude = new ToolStripMenuItem(L.T("Notifier aussi les commandes de Claude", "Also notify for Claude's commands"))
-        { Checked = _settings.NotifyClaude, CheckOnClick = true };
-        miNotifyClaude.CheckedChanged += (_, _) => { _settings.NotifyClaude = miNotifyClaude.Checked; _settings.Save(); };
-        menu.Items.Add(miNotifyClaude);
-
-        var miOnTop = new ToolStripMenuItem(L.T("Panneau épinglé au-dessus des autres fenêtres", "Pinned panel stays above other windows"))
-        { Checked = _settings.PinnedOnTop, CheckOnClick = true };
-        miOnTop.CheckedChanged += (_, _) => { _settings.PinnedOnTop = _popup.PinnedOnTop = miOnTop.Checked; _settings.Save(); };
-        menu.Items.Add(miOnTop);
-
-        var miStartup = new ToolStripMenuItem(L.T("Lancer au démarrage de Windows", "Start with Windows")) { Checked = Startup.IsEnabled(), CheckOnClick = true };
-        miStartup.CheckedChanged += (_, _) =>
-        {
-            try { Startup.Set(miStartup.Checked); }
-            catch (Exception ex) { Log.Error(ex); MessageBox.Show(L.T("Impossible de modifier le démarrage automatique : ", "Could not change the startup setting: ") + ex.Message, "BgWatch"); }
-        };
-        menu.Items.Add(miStartup);
-        menu.Items.Add(L.T("Oublier les durées enregistrées", "Forget recorded durations"), null, (_, _) =>
-        {
-            if (MessageBox.Show(L.T("Effacer les durées enregistrées ? Les estimations repartiront de zéro.",
-                                    "Clear recorded durations? Estimates will start from scratch."),
-                    "BgWatch", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
-                _scanner.ClearHistory();
-        });
-
+        // Le menu ne garde que l'essentiel : tout le reste est dans la fenêtre de réglages.
+        menu.Items.Add(L.T("Réglages…", "Settings…"), null, (_, _) => OpenSettings());
         menu.Items.Add(new ToolStripSeparator());
-        var miAuto = new ToolStripMenuItem(L.T("Mettre à jour automatiquement", "Update automatically"))
-        { Checked = _settings.AutoUpdate, CheckOnClick = true };
-        miAuto.CheckedChanged += (_, _) => { _settings.AutoUpdate = miAuto.Checked; _settings.Save(); };
-        menu.Items.Add(miAuto);
         menu.Items.Add(L.T("Rechercher les mises à jour", "Check for updates"), null, (_, _) => CheckForUpdates(manual: true));
         menu.Items.Add(new ToolStripMenuItem($"BgWatch {AppInfo.VersionText}") { Enabled = false });
 
@@ -99,11 +52,17 @@ internal sealed class TrayApp : ApplicationContext
         _icon.BalloonTipClosed += (_, _) => _balloonAction = null;
         _popup.List.ReportClicked += () => Updater.OpenUrl(ClaudeCompat.IssueUrl(_compat, _claudeVersion));
         _popup.List.WatchToggled += j => { if (!_watched.Add(j.Key)) _watched.Remove(j.Key); PushToList(); };
-        _popup.List.ClearTodayRequested += () => { _today.Clear(); PushToList(); };
+        _popup.List.ClearTodayRequested += () => { _today.Clear(); HistoryStore.Clear(); PushToList(); };
         _popup.List.LayoutChanged += () => _popup.Relayout();
         _popup.List.UpdateDismissed += () => SetUpdateStatus(null);
         _popup.List.PinToggled += () => SetPinned(!_settings.PanelPinned);
+        _popup.List.SettingsClicked += () => OpenSettings();
         _popup.PinnedOnTop = _settings.PinnedOnTop;
+        Theme.Apply(_settings.Theme);
+        _popup.ApplyTheme();
+        _today.AddRange(HistoryStore.Load(_settings.HistoryDays));
+        _popup.HotkeyPressed += TogglePopup;
+        if (_settings.Hotkey && !_popup.SetHotkey(true)) Log.Info("raccourci Ctrl+Alt+B déjà utilisé par une autre application");
         _popup.Pinned = _popup.List.Pinned = _settings.PanelPinned;
         if (_settings.PanelPinned && _settings.WelcomeShown)
         {
@@ -155,7 +114,7 @@ internal sealed class TrayApp : ApplicationContext
         {
             // Premier lancement : écran d'accueil, puis le panneau s'ouvre près de l'horloge pour montrer où il vit.
             var t = new System.Windows.Forms.Timer { Interval = 300 };
-            t.Tick += (_, _) => { t.Dispose(); ShowWelcome(miClaude, miStartup); };
+            t.Tick += (_, _) => { t.Dispose(); ShowWelcome(); };
             t.Start();
         }
         else if (_settings.UpdatedFrom != null)
@@ -183,13 +142,12 @@ internal sealed class TrayApp : ApplicationContext
                 Balloon(L.T("Nouveau : titres précis pour Claude", "New: precise titles for Claude"),
                     L.T("Voyez « Compiler l'installateur » au lieu de « Commande PowerShell de Claude ». Cliquez pour en savoir plus.",
                         "See \"Build the installer\" instead of \"Claude PowerShell command\". Click to learn more."),
-                    ToolTipIcon.Info, () => ToggleClaudeHook(_miHook));
+                    ToolTipIcon.Info, () => ToggleClaudeHook());
             };
             th.Start();
         }
     }
 
-    readonly ToolStripMenuItem _miHook;
 
     bool ShouldOfferHook() => _settings.ShowClaude && !_settings.HookOffered && ClaudeHooks.ClaudePresent && !ClaudeHooks.IsInstalled();
 
@@ -410,7 +368,7 @@ internal sealed class TrayApp : ApplicationContext
             ClaudeCompat.Describe(_compat, _claudeVersion), ToolTipIcon.Warning, ShowPopup);
     }
 
-    void ToggleClaudeHook(ToolStripMenuItem item)
+    void ToggleClaudeHook()
     {
         try
         {
@@ -440,10 +398,9 @@ internal sealed class TrayApp : ApplicationContext
             Log.Error(ex);
             MessageBox.Show(L.T("Impossible de modifier les réglages de Claude : ", "Could not change Claude settings: ") + ex.Message, "BgWatch");
         }
-        item.Checked = ClaudeHooks.IsInstalled();
     }
 
-    void ShowWelcome(ToolStripMenuItem miClaude, ToolStripMenuItem miStartup)
+    void ShowWelcome()
     {
         using (var f = new WelcomeForm()) f.ShowDialog();
         // Les choix de l'écran (même fermé par la croix : on garde les valeurs affichées).
@@ -451,15 +408,13 @@ internal sealed class TrayApp : ApplicationContext
         _settings.ShowClaude = last.TrackClaude;
         _settings.WelcomeShown = true;
         _settings.Save();
-        miClaude.Checked = last.TrackClaude;
-        miStartup.Checked = last.StartWithWindows; // déclenche Startup.Set
         if (last.StartWithWindows && !Startup.IsEnabled())
             try { Startup.Set(true); } catch (Exception ex) { Log.Error(ex); }
         // Nouvel utilisateur de Claude Code : on lui propose tout de suite le hook (explication + Oui/Non).
         if (ShouldOfferHook())
         {
             MarkHookOffered();
-            ToggleClaudeHook(_miHook);
+            ToggleClaudeHook();
         }
         ShowPopup();
     }
@@ -468,6 +423,106 @@ internal sealed class TrayApp : ApplicationContext
     {
         _light = Theme.LightTaskbar();
         UpdateIcon();
+        if (Theme.Apply(_settings.Theme)) RefreshTheme(); // Windows est passé du sombre au clair (mode Auto)
+    }
+
+    void RefreshTheme()
+    {
+        _popup.ApplyTheme();
+        SettingsForm.Open?.ApplyTheme();
+    }
+
+    // ── Réglages ─────────────────────────────────────────────────────────────────────────────────────
+    void OpenSettings(int section = 0)
+    {
+        if (SettingsForm.Open is { } open) { open.Activate(); return; }
+        void Save() => _settings.Save();
+        string[] secs = [L.T("10 s", "10 s"), L.T("30 s", "30 s"), L.T("1 min", "1 min"), L.T("5 min", "5 min")];
+        int[] secVals = [10, 30, 60, 300];
+        int[] lingerVals = [6, 30, 120];
+        int[] dayVals = [1, 7, 30];
+
+        var sections = new SettingsForm.Section[]
+        {
+            new(L.T("Suivi", "Tracking"), "\uE9D9",
+            [
+                new SettingsForm.Toggle(L.T("Commandes lancées par Claude", "Commands run by Claude"),
+                    L.T("Afficher ce que Claude Code exécute en arrière-plan", "Show what Claude Code runs in the background"),
+                    () => _settings.ShowClaude, v => { _settings.ShowClaude = v; Save(); }),
+                new SettingsForm.Toggle(L.T("Titres précis pour Claude (hook)", "Precise titles for Claude (hook)"),
+                    L.T("Description et projet de chaque commande de Claude", "Description and project of each Claude command"),
+                    ClaudeHooks.IsInstalled, _ => ToggleClaudeHook()),
+                new SettingsForm.Toggle(L.T("Autres commandes non interactives", "Other non-interactive commands"),
+                    L.T("Scripts lancés sans fenêtre de console", "Scripts started without a console window"),
+                    () => _settings.IncludeNonInteractive, v => { _settings.IncludeNonInteractive = v; Save(); }),
+                new SettingsForm.Button(L.T("Durées enregistrées", "Recorded durations"),
+                    L.T("Servent à estimer l'avancement (« ≈ 60 % »)", "Used to estimate progress (\"≈ 60%\")"),
+                    L.T("Oublier", "Forget"), () =>
+                    {
+                        if (MessageBox.Show(L.T("Effacer les durées enregistrées ? Les estimations repartiront de zéro.",
+                                "Clear recorded durations? Estimates will start from scratch."),
+                                "BgWatch", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                            _scanner.ClearHistory();
+                    }),
+            ]),
+            new(L.T("Notifications", "Notifications"), "\uEA8F",
+            [
+                new SettingsForm.Toggle(L.T("Me notifier quand une tâche se termine", "Notify me when a task finishes"),
+                    L.T("Au plus une notification toutes les 30 s", "At most one notification every 30 s"),
+                    () => _settings.Notify, v => { _settings.Notify = v; Save(); }),
+                new SettingsForm.Choice(L.T("Seulement les tâches de plus de", "Only tasks longer than"), null, secs,
+                    () => Math.Max(0, Array.IndexOf(secVals, _settings.NotifyMinSeconds)),
+                    i => { _settings.NotifyMinSeconds = secVals[i]; Save(); }),
+                new SettingsForm.Toggle(L.T("Aussi pour les commandes de Claude", "Also for Claude's commands"),
+                    L.T("Claude affiche déjà lui-même le résultat", "Claude already shows the result itself"),
+                    () => _settings.NotifyClaude, v => { _settings.NotifyClaude = v; Save(); }),
+            ]),
+            new(L.T("Panneau", "Panel"), "\uE8A1",
+            [
+                new SettingsForm.Choice(L.T("Thème", "Theme"), null,
+                    [L.T("Comme Windows", "Like Windows"), L.T("Sombre", "Dark"), L.T("Clair", "Light")],
+                    () => (int)_settings.Theme,
+                    i => { _settings.Theme = (ThemeMode)i; Save(); Theme.Apply(_settings.Theme); RefreshTheme(); }),
+                new SettingsForm.Toggle(L.T("Panneau épinglé au-dessus des autres fenêtres", "Pinned panel stays above other windows"),
+                    L.T("Sinon, il reste ouvert mais peut passer derrière", "Otherwise it stays open but can go behind"),
+                    () => _settings.PinnedOnTop, v => { _settings.PinnedOnTop = _popup.PinnedOnTop = v; Save(); }),
+                new SettingsForm.Toggle(L.T("Raccourci clavier Ctrl+Alt+B", "Keyboard shortcut Ctrl+Alt+B"),
+                    _settings.Hotkey && !_popup.HotkeyRegistered
+                        ? L.T("Déjà utilisé par une autre application", "Already used by another application")
+                        : L.T("Ouvre ou ferme le panneau depuis n'importe où", "Opens or closes the panel from anywhere"),
+                    () => _settings.Hotkey, v =>
+                    {
+                        _settings.Hotkey = v; Save();
+                        if (!_popup.SetHotkey(v))
+                            MessageBox.Show(L.T("Ctrl+Alt+B est déjà utilisé par une autre application.", "Ctrl+Alt+B is already used by another application."), "BgWatch");
+                    }),
+                new SettingsForm.Choice(L.T("Tâches terminées affichées pendant", "Show finished tasks for"), null,
+                    ["6 s", "30 s", "2 min"],
+                    () => Math.Max(0, Array.IndexOf(lingerVals, _settings.FinishedLingerSeconds)),
+                    i => { _settings.FinishedLingerSeconds = lingerVals[i]; Save(); }),
+                new SettingsForm.Choice(L.T("Historique conservé", "Keep history for"), null,
+                    [L.T("Aujourd'hui", "Today"), L.T("7 jours", "7 days"), L.T("30 jours", "30 days")],
+                    () => Math.Max(0, Array.IndexOf(dayVals, _settings.HistoryDays)),
+                    i => { _settings.HistoryDays = dayVals[i]; Save(); var k = HistoryStore.Trim(_today, dayVals[i]); _today.Clear(); _today.AddRange(k); HistoryStore.Save(_today); PushToList(); }),
+            ]),
+            new(L.T("Système", "System"), "\uE770",
+            [
+                new SettingsForm.Toggle(L.T("Lancer au démarrage de Windows", "Start with Windows"), null,
+                    Startup.IsEnabled, v =>
+                    {
+                        try { Startup.Set(v); }
+                        catch (Exception ex) { Log.Error(ex); MessageBox.Show(L.T("Impossible de modifier le démarrage automatique : ", "Could not change the startup setting: ") + ex.Message, "BgWatch"); }
+                    }),
+                new SettingsForm.Toggle(L.T("Mettre à jour automatiquement", "Update automatically"),
+                    L.T("Depuis les Releases GitHub, empreinte vérifiée", "From GitHub Releases, checksum verified"),
+                    () => _settings.AutoUpdate, v => { _settings.AutoUpdate = v; Save(); }),
+                new SettingsForm.Button(L.T("Mises à jour", "Updates"), $"BgWatch {AppInfo.VersionText}",
+                    L.T("Rechercher", "Check now"), () => CheckForUpdates(manual: true)),
+            ]),
+        };
+        var f = new SettingsForm(sections, section);
+        f.Show();
+        f.Activate();
     }
 
     void WorkerLoop()
@@ -498,11 +553,17 @@ internal sealed class TrayApp : ApplicationContext
         }
         FlushNotifications();
         // Une commande terminée reste affichée quelques secondes (le temps de voir son résultat), puis disparaît.
-        _finished.RemoveAll(f => f.EndedAt is DateTime t && (DateTime.Now - t).TotalSeconds > FinishedLingerSeconds);
+        _finished.RemoveAll(f => f.EndedAt is DateTime t && (DateTime.Now - t).TotalSeconds > _settings.FinishedLingerSeconds);
         if (_finished.Count > 5) _finished.RemoveRange(5, _finished.Count - 5);
 
-        if (_todayDate != DateTime.Today) { _today.Clear(); _todayDate = DateTime.Today; }
-        if (_today.Count > 100) _today.RemoveRange(100, _today.Count - 100);
+        if (_todayDate != DateTime.Today || r.Finished.Count > 0)
+        {
+            _todayDate = DateTime.Today;
+            var kept = HistoryStore.Trim(_today, _settings.HistoryDays);
+            _today.Clear();
+            _today.AddRange(kept);
+            if (r.Finished.Count > 0) HistoryStore.Save(_today);
+        }
         _watched.IntersectWith(_running.Select(j => j.Key));
         PushToList();
         if (_popup.Visible) _popup.Relayout();
@@ -568,6 +629,8 @@ internal sealed class TrayApp : ApplicationContext
         _icon.Dispose();
         _iconObj?.Dispose();
         if (_hicon != IntPtr.Zero) Native.DestroyIcon(_hicon);
+        _popup.SetHotkey(false);
+        SettingsForm.Open?.Close();
         _popup.Dispose();
         base.ExitThreadCore();
     }

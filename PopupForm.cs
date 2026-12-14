@@ -24,6 +24,35 @@ internal sealed class PopupForm : Form
     bool _pinnedOnTop = true;
 
     Screen? _screen;
+    public event Action? HotkeyPressed;
+    const int HotkeyId = 0xB6;
+    public bool HotkeyRegistered { get; private set; }
+
+    /// <summary>Raccourci global Ctrl+Alt+B ; false s'il est déjà pris par une autre application.</summary>
+    public bool SetHotkey(bool on)
+    {
+        if (HotkeyRegistered) { Native.UnregisterHotKey(Handle, HotkeyId); HotkeyRegistered = false; }
+        if (on) HotkeyRegistered = Native.RegisterHotKey(Handle, HotkeyId, Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, (uint)Keys.B);
+        return !on || HotkeyRegistered;
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == Native.WM_HOTKEY && (int)m.WParam == HotkeyId) { HotkeyPressed?.Invoke(); return; }
+        base.WndProc(ref m);
+    }
+
+    /// <summary>Sombre ou clair : réapplique les couleurs et la bordure de fenêtre.</summary>
+    public void ApplyTheme()
+    {
+        BackColor = List.BackColor = Theme.Bg;
+        if (IsHandleCreated)
+        {
+            int dark = Theme.IsLight ? 0 : 1;
+            Native.DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
+        }
+        List.Invalidate();
+    }
     readonly System.Windows.Forms.Timer _onTop = new() { Interval = 1500 };
 
     public PopupForm()
@@ -80,7 +109,7 @@ internal sealed class PopupForm : Form
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
-        int round = 2, dark = 1;
+        int round = 2, dark = Theme.IsLight ? 0 : 1;
         Native.DwmSetWindowAttribute(Handle, 33, ref round, sizeof(int)); // coins arrondis
         Native.DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));  // mode sombre
     }

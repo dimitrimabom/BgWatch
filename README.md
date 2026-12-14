@@ -15,11 +15,12 @@ Pas de droits administrateur, rien d'autre à installer (.NET est inclus). Windo
 ## Utilisation
 
 - **Clic gauche** sur l'icône près de l'horloge : le panneau des tâches en cours.
-- **Clic droit** : options (commandes de Claude, notifications, démarrage avec Windows, mises à jour).
+- **Ctrl+Alt+B** : ouvre ou ferme le panneau depuis n'importe où.
+- **Roue dentée** dans le panneau (ou clic droit sur l'icône → **Réglages…**) : la fenêtre de réglages, par rubriques (Suivi, Notifications, Panneau, Système). Thème clair, sombre ou comme Windows ; seuil des notifications ; durée d'affichage des tâches terminées ; historique conservé 1, 7 ou 30 jours.
 - **Clic droit sur une tâche** : copier la ligne de commande ou arrêter le processus.
 - **Clic droit sur une tâche en cours → Me prévenir quand elle se termine** : une notification à coup sûr pour celle-là.
 - Une notification signale aussi la fin des tâches de plus de 30 secondes (pas celles de Claude, ni les arrêts volontaires).
-- **Aujourd'hui** (en bas du panneau) : les tâches terminées du jour, avec durée, résultat et dernière ligne en cas d'échec.
+- **Historique** (en bas du panneau) : les tâches terminées, conservées d'un démarrage à l'autre (7 jours par défaut), avec durée, résultat et dernière ligne en cas d'échec.
 - **Étiquettes explicites** : chaque tâche reconnue dit ce qu'elle fait et sur quoi (« Installation de torch », « Téléchargement du dépôt BgWatch », « Compilation de l'APK Android de mon-appli (release) »), avec la commande exacte juste en dessous. Une commande inconnue garde simplement son nom.
 - **git, Docker, Flutter** : un pourcentage global qui ne recule pas pour `git clone`, la moyenne de toutes les couches pour `docker pull`, l'étape en cours puis le fichier produit pour `flutter build`.
 - **Serveurs de développement** (`npm run dev`, `python -m http.server`…) : leur adresse s'affiche au lieu d'une barre qui tourne sans fin.
@@ -72,7 +73,7 @@ A small Windows taskbar app that shows **what is running in your terminals and i
 
 **Install:** download `BgWatch-Setup-x.y.z.exe` from [Releases](../../releases/latest) and run it. If SmartScreen warns you (the installer is not signed), choose **More info → Run anyway**. No admin rights needed, .NET is included. Windows 10/11 64-bit.
 
-**Use:** left-click the icon next to the clock to see running tasks; right-click for options. Right-click a running task → **Notify me when it finishes**. **Today** lists the tasks finished today (with the last line of failures). Commands that show no progress get an estimate from their previous durations ("≈ 60%"). Known commands get an explicit label ("Installing torch", "Cloning repository BgWatch"); git, Docker and Flutter get tool-aware progress, and dev servers show their address.
+**Use:** left-click the icon next to the clock (or press **Ctrl+Alt+B**) to see running tasks; the gear button opens the settings window (theme, notifications, history kept 1/7/30 days…). Right-click a running task → **Notify me when it finishes**. **Today** lists the tasks finished today (with the last line of failures). Commands that show no progress get an estimate from their previous durations ("≈ 60%"). Known commands get an explicit label ("Installing torch", "Cloning repository BgWatch"); git, Docker and Flutter get tool-aware progress, and dev servers show their address.
 
 **Precise titles for Claude (optional):** right-click → **Precise titles for Claude (hook)…** adds an async [hook](https://code.claude.com/docs/en/hooks) to `~/.claude/settings.json` (a backup is kept) so Claude sends BgWatch each command's description and project, and Claude's background bash tasks stay tracked. Uninstalling BgWatch removes the hook.
 

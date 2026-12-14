@@ -12,6 +12,13 @@ internal sealed class Settings
     public bool PanelPinned { get; set; }
     /// <summary>Panneau épinglé : au-dessus de toutes les fenêtres (sinon il peut passer derrière).</summary>
     public bool PinnedOnTop { get; set; } = true;
+    public ThemeMode Theme { get; set; } = ThemeMode.Auto;
+    /// <summary>Temps pendant lequel une tâche terminée reste affichée en haut du panneau.</summary>
+    public int FinishedLingerSeconds { get; set; } = 6;
+    /// <summary>Jours d'historique conservés (1 = aujourd'hui seulement).</summary>
+    public int HistoryDays { get; set; } = 7;
+    /// <summary>Raccourci Ctrl+Alt+B pour ouvrir / fermer le panneau.</summary>
+    public bool Hotkey { get; set; } = true;
     /// <summary>Le hook Claude a déjà été proposé une fois (on ne le repropose pas).</summary>
     public bool HookOffered { get; set; }
     public bool AutoUpdate { get; set; } = true;

@@ -95,6 +95,42 @@ internal static class Program
         }
 
         // Diagnostic : BgWatch.exe --render sortie.png  → dessine le panneau dans une image.
+        // Diagnostic : --light / --dark forcent le thème des rendus ci-dessous.
+        if (args.Contains("--light")) Theme.Apply(ThemeMode.Light);
+
+        // Diagnostic : BgWatch.exe --render-settings sortie.png [section] → la fenêtre de réglages (valeurs d'exemple).
+        int rs = Array.IndexOf(args, "--render-settings");
+        if (rs >= 0 && rs + 1 < args.Length)
+        {
+            Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+            bool a = true, b = false; int c = 1, t = 0;
+            var sections = new SettingsForm.Section[]
+            {
+                new(L.T("Suivi", "Tracking"), "\uE9D9", [
+                    new SettingsForm.Toggle(L.T("Commandes lancées par Claude", "Commands run by Claude"), L.T("Afficher ce que Claude Code exécute en arrière-plan", "Show what Claude Code runs"), () => a, v => a = v),
+                    new SettingsForm.Toggle(L.T("Titres précis pour Claude (hook)", "Precise titles for Claude (hook)"), L.T("Description et projet de chaque commande de Claude", "Description and project"), () => a, v => a = v),
+                    new SettingsForm.Toggle(L.T("Autres commandes non interactives", "Other non-interactive commands"), L.T("Scripts lancés sans fenêtre de console", "Scripts without a console"), () => b, v => b = v),
+                    new SettingsForm.Button(L.T("Durées enregistrées", "Recorded durations"), L.T("Servent à estimer l'avancement (« ≈ 60 % »)", "Used for estimates"), L.T("Oublier", "Forget"), () => { })]),
+                new(L.T("Notifications", "Notifications"), "\uEA8F", [
+                    new SettingsForm.Toggle(L.T("Me notifier quand une tâche se termine", "Notify me"), null, () => a, v => a = v),
+                    new SettingsForm.Choice(L.T("Seulement les tâches de plus de", "Only tasks longer than"), null, ["10 s", "30 s", "1 min", "5 min"], () => c, v => c = v)]),
+                new(L.T("Panneau", "Panel"), "\uE8A1", [
+                    new SettingsForm.Choice(L.T("Thème", "Theme"), null, [L.T("Comme Windows", "Like Windows"), L.T("Sombre", "Dark"), L.T("Clair", "Light")], () => t, v => t = v),
+                    new SettingsForm.Toggle(L.T("Panneau épinglé au-dessus des autres fenêtres", "Pinned panel on top"), L.T("Sinon, il reste ouvert mais peut passer derrière", "Otherwise it can go behind"), () => a, v => a = v),
+                    new SettingsForm.Toggle(L.T("Raccourci clavier Ctrl+Alt+B", "Shortcut Ctrl+Alt+B"), L.T("Ouvre ou ferme le panneau depuis n'importe où", "Opens or closes the panel"), () => a, v => a = v),
+                    new SettingsForm.Choice(L.T("Tâches terminées affichées pendant", "Show finished tasks for"), null, ["6 s", "30 s", "2 min"], () => 0, v => { }),
+                    new SettingsForm.Choice(L.T("Historique conservé", "Keep history for"), null, [L.T("Aujourd'hui", "Today"), L.T("7 jours", "7 days"), L.T("30 jours", "30 days")], () => 1, v => { })]),
+                new(L.T("Système", "System"), "\uE770", []),
+            };
+            int sec = rs + 2 < args.Length && int.TryParse(args[rs + 2], out var n) ? n : 0;
+            using var f = new SettingsForm(sections, sec);
+            _ = f.Handle;
+            using var bmp = new Bitmap(f.ClientSize.Width, f.ClientSize.Height);
+            f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.ClientSize));
+            bmp.Save(args[rs + 1]);
+            return;
+        }
+
         int ren = Array.IndexOf(args, "--render");
         if (ren >= 0 && ren + 1 < args.Length)
         {

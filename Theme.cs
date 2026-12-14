@@ -4,20 +4,54 @@ using Microsoft.Win32;
 
 namespace BgWatch;
 
+public enum ThemeMode { Auto, Dark, Light }
+
+/// <summary>Couleurs de l'interface, sombres ou claires. « Auto » suit le thème des applications de Windows.</summary>
 internal static class Theme
 {
-    public static readonly Color Bg = Color.FromArgb(0x1f, 0x1f, 0x1f);
-    public static readonly Color Card = Color.FromArgb(0x2b, 0x2b, 0x2b);
-    public static readonly Color CardHover = Color.FromArgb(0x33, 0x33, 0x33);
-    public static readonly Color Border = Color.FromArgb(0x3a, 0x3a, 0x3a);
-    public static readonly Color Text = Color.FromArgb(0xf3, 0xf3, 0xf3);
-    public static readonly Color Sub = Color.FromArgb(0xb8, 0xb8, 0xb8);
-    public static readonly Color Dim = Color.FromArgb(0x8a, 0x8a, 0x8a);
-    public static readonly Color Accent = Color.FromArgb(0x4c, 0xc2, 0xff);
-    public static readonly Color Track = Color.FromArgb(0x45, 0x45, 0x45);
-    public static readonly Color Ok = Color.FromArgb(0x6c, 0xcb, 0x5f);
-    public static readonly Color Err = Color.FromArgb(0xff, 0x6b, 0x7a);
-    public static readonly Color Warn = Color.FromArgb(0xfc, 0xc8, 0x3c);
+    public static bool IsLight { get; private set; }
+
+    /// <summary>Applique le mode choisi ; renvoie vrai si l'apparence a changé (il faut redessiner).</summary>
+    public static bool Apply(ThemeMode mode)
+    {
+        bool light = mode switch { ThemeMode.Light => true, ThemeMode.Dark => false, _ => AppsUseLight() };
+        if (light == IsLight) return false;
+        IsLight = light;
+        return true;
+    }
+
+    static Color C(int dark, int light) => Color.FromArgb(IsLight ? light >> 16 & 255 : dark >> 16 & 255,
+        IsLight ? light >> 8 & 255 : dark >> 8 & 255, IsLight ? light & 255 : dark & 255);
+
+    public static Color Bg => C(0x1f1f1f, 0xf3f3f3);
+    public static Color Card => C(0x2b2b2b, 0xffffff);
+    public static Color CardHover => C(0x333333, 0xeaeaea);
+    public static Color Row => C(0x262626, 0xfafafa);
+    public static Color Border => C(0x3a3a3a, 0xd6d6d6);
+    public static Color MenuHover => C(0x3a3a3a, 0xe5e5e5);
+    public static Color Text => C(0xf3f3f3, 0x1b1b1b);
+    public static Color Sub => C(0xb8b8b8, 0x4a4a4a);
+    public static Color Dim => C(0x8a8a8a, 0x767676);
+    public static Color Accent => C(0x4cc2ff, 0x005fb8);
+    public static Color OnAccent => C(0x001a2e, 0xffffff);
+    public static Color Track => C(0x454545, 0xd9d9d9);
+    public static Color Ok => C(0x6ccb5f, 0x0f7b0f);
+    public static Color Err => C(0xff6b7a, 0xc42b1c);
+    public static Color Warn => C(0xfcc83c, 0x9d5d00);
+    public static Color WarnBg => C(0x3a2c10, 0xfff4ce);
+    public static Color OnWarn => C(0x2a1e00, 0xffffff);
+    /// <summary>Contour discret (infobulle, indicateur de défilement).</summary>
+    public static Color Faint(int alpha) => IsLight ? Color.FromArgb(alpha, 0, 0, 0) : Color.FromArgb(alpha, 255, 255, 255);
+
+    public static bool AppsUseLight()
+    {
+        try
+        {
+            using var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            return k?.GetValue("AppsUseLightTheme") is int v && v == 1;
+        }
+        catch { return false; }
+    }
 
     public static GraphicsPath RoundRect(RectangleF r, float radius)
     {
@@ -97,13 +131,13 @@ internal sealed class DarkMenuColors : ProfessionalColorTable
     public override Color ImageMarginGradientEnd => Theme.Card;
     public override Color MenuBorder => Theme.Border;
     public override Color MenuItemBorder => Color.Transparent;
-    public override Color MenuItemSelected => Color.FromArgb(0x3a, 0x3a, 0x3a);
-    public override Color MenuItemSelectedGradientBegin => Color.FromArgb(0x3a, 0x3a, 0x3a);
-    public override Color MenuItemSelectedGradientEnd => Color.FromArgb(0x3a, 0x3a, 0x3a);
+    public override Color MenuItemSelected => Theme.MenuHover;
+    public override Color MenuItemSelectedGradientBegin => Theme.MenuHover;
+    public override Color MenuItemSelectedGradientEnd => Theme.MenuHover;
     public override Color SeparatorDark => Theme.Border;
     public override Color SeparatorLight => Theme.Card;
     public override Color CheckBackground => Theme.Card;
-    public override Color CheckSelectedBackground => Color.FromArgb(0x3a, 0x3a, 0x3a);
+    public override Color CheckSelectedBackground => Theme.MenuHover;
     public override Color CheckPressedBackground => Theme.Card;
 }
 
