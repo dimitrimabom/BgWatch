@@ -60,11 +60,11 @@ internal sealed class JobListControl : Control
     {
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
         BackColor = Theme.Bg;
+        _tipTimer.Tick += (_, _) => { _tipTimer.Stop(); ShowTipNow(); };
         // Infobulle sombre et compacte, assortie au panneau (au lieu du grand rectangle blanc de Windows).
         _tip.Popup += (_, e) =>
         {
-            var sz = TextRenderer.MeasureText(_tip.GetToolTip(this), TipFont, Size.Empty, TextFormatFlags.NoPrefix);
-            e.ToolTipSize = new Size(sz.Width + S(16), sz.Height + S(10));
+            e.ToolTipSize = TipSize(_tipText ?? "");
         };
         _tip.Draw += (_, e) =>
         {
@@ -504,29 +504,90 @@ internal sealed class JobListControl : Control
         return -1;
     }
 
+    // ── Infobulle ────────────────────────────────────────────────────────────────────────────────────
+    // Affichée À CÔTÉ du panneau (à gauche), alignée sur l'élément survolé, jamais sous le curseur :
+    // une infobulle sous la souris lui « vole » le survol, disparaît, réapparaît… et clignote.
+    readonly System.Windows.Forms.Timer _tipTimer = new() { Interval = 450 };
+    string? _tipText;
+    int _tipItem = -1;
+
+    Size TipSize(string text)
+    {
+        var sz = TextRenderer.MeasureText(text, TipFont, Size.Empty, TextFormatFlags.NoPrefix);
+        return new Size(sz.Width + S(16), sz.Height + S(10));
+    }
+
+    void ScheduleTip(int item, string? text)
+    {
+        HideTip();
+        if (item < 0 || string.IsNullOrEmpty(text)) return;
+        _tipItem = item;
+        _tipText = text;
+        _tipTimer.Start();
+    }
+
+    void ShowTipNow()
+    {
+        if (_tipText == null || _tipItem < 0 || _tipItem >= _items.Count || !Visible) return;
+        var r = _items[_tipItem].Rect;
+        r.Offset(0, -_scrollY);
+        var size = TipSize(_tipText);
+        var screenLeft = PointToScreen(Point.Empty).X;
+        var area = Screen.FromControl(this).WorkingArea;
+        // À gauche du panneau ; s'il n'y a pas la place, au-dessus de l'élément (toujours hors du curseur).
+        var pos = screenLeft - size.Width - S(10) >= area.Left
+            ? new Point(-size.Width - S(10), Math.Max(0, r.Top))
+            : new Point(r.Left, r.Top - size.Height - S(4));
+        _tip.Show(_tipText, this, pos, 15000);
+    }
+
+    void HideTip()
+    {
+        _tipTimer.Stop();
+        _tipItem = -1;
+        _tipText = null;
+        _tip.Hide(this);
+    }
+
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
+        if (!Visible) HideTip();
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        HideTip();
+        base.OnMouseDown(e);
+    }
+
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
         int h = HitTest(e.Location);
         if (h == _hover) return;
         _hover = h;
-        _tip.SetToolTip(this, h >= 0 && _items[h].Job is { } hj ? TipText(hj.CommandLine) : null);
+        string? tip = h >= 0 && _items[h].Job is { } hj ? TipText(hj.CommandLine)
+            : h >= 0 && _items[h].Kind == Kind.Header
+                ? (Pinned ? L.T("Désépingler : le panneau se fermera quand vous cliquerez ailleurs", "Unpin: the panel will close when you click elsewhere")
+                          : L.T("Épingler : le panneau reste affiché", "Pin: keep the panel open"))
+                : null;
+        ScheduleTip(h, tip);
         Cursor = h >= 0 && (_items[h].Kind is Kind.TodayHeader or Kind.Header
                             || (_items[h].Kind == Kind.Update && UpdateState?.Kind != UpdateKind.Busy)) ? Cursors.Hand : Cursors.Default;
-        if (h >= 0 && _items[h].Kind == Kind.Header)
-            _tip.SetToolTip(this, Pinned ? L.T("Désépingler : le panneau se fermera quand vous cliquerez ailleurs", "Unpin: the panel will close when you click elsewhere")
-                                         : L.T("Épingler : le panneau reste affiché", "Pin: keep the panel open"));
         Invalidate();
     }
 
     protected override void OnMouseLeave(EventArgs e)
     {
         base.OnMouseLeave(e);
+        HideTip();
         if (_hover != -1) { _hover = -1; Invalidate(); }
     }
 
     protected override void OnMouseWheel(MouseEventArgs e)
     {
+        HideTip();
         if (MaxScroll > 0)
         {
             _scrollY = Math.Clamp(_scrollY - e.Delta * S(60) / 120, 0, MaxScroll);
@@ -588,6 +649,7 @@ internal sealed class JobListControl : Control
         if (disposing)
         {
             _tip.Dispose();
+            _tipTimer.Dispose();
             _fHeader?.Dispose(); _fTitle?.Dispose(); _fText?.Dispose(); _fSmall?.Dispose();
         }
         base.Dispose(disposing);

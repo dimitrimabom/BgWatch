@@ -190,3 +190,10 @@ public class HookMatchingTests
         Assert.Equal("Lire le résultat", inbox.Match("c", t)?.Description);           // commande interne : par l'heure
     }
 }
+
+public class DurationKeyNumberTests
+{
+    [Fact]
+    public void Numbers_that_change_the_duration_are_kept() =>
+        Assert.NotEqual(DurationHistory.KeyFor("sleep 120"), DurationHistory.KeyFor("sleep 30"));
+}

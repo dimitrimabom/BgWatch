@@ -79,6 +79,7 @@ internal sealed class DurationHistory
         {
             if (parts.Count >= 3) break;
             if (t.StartsWith('-') || t.StartsWith('/')) break; // options : la suite est souvent leur valeur (-c Release)
+            if (t.Length is > 0 and <= 6 && t.All(char.IsDigit)) { parts.Add(t); continue; } // « sleep 120 » ≠ « sleep 30 »
             if (!IsPlainWord(t)) break;                            // chemin, URL, valeur : on s'arrête
             parts.Add(t.ToLowerInvariant());
         }
