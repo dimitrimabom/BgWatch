@@ -102,6 +102,10 @@ internal sealed class Scanner
     readonly HookInbox _hookInbox = new();
 
     public void ClearHistory() => _history.Clear();
+
+    /// <summary>Diagnostic (--dump) : évènements du hook reçus et orphelins considérés.</summary>
+    internal readonly List<string> Debug = new();
+    internal IEnumerable<string> HookDebug => _hookInbox.Seen.Select(e => $"{e.TimeUtc:HH:mm:ss.fff} {e.Command}").Concat(Debug);
     readonly uint _selfPid = (uint)Environment.ProcessId;
     long _tick;
 
@@ -229,6 +233,10 @@ internal sealed class Scanner
             }
         }
 
+        // 2 bis. Commandes de Claude devenues orphelines (tâche de fond bash dont le shell a déjà quitté) :
+        // le hook nous a dit quelle commande partait ; on retrouve le processus par son nom et son heure de départ.
+        if (showClaude) AdoptOrphans(entries, byPid, kids, Get, ts, current);
+
         // 3. Ce qui vient de se terminer.
         var finished = new List<JobSnapshot>();
         foreach (var key in _jobs.Keys.ToList())
@@ -321,8 +329,14 @@ internal sealed class Scanner
             tail = ClaudeTail(jt, cp.Creation);
             shellName = "Claude";
             // Avec le hook installé : la description que Claude donne à sa commande.
-            if (_hookInbox.Match($"{host.Pid}:{hp.Creation}", cp.Creation) is { } ev)
+            if (_hookInbox.Match($"{host.Pid}:{hp.Creation}", cp.Creation, c.Name) is { } ev)
+            {
+                // Le shell peut quitter avant la commande (tâche de fond bash) : la description suit le processus.
+                if (!_adopted.ContainsKey(c.Pid)) _known[c.Pid] = (cp.Creation, ev);
                 title = Clip(ev.Description ?? FirstLine(ev.Command));
+                commandLine = ev.Command;
+                if (ev.Project is string proj) shellName = "Claude · " + proj;
+            }
         }
         else
         {
@@ -349,6 +363,64 @@ internal sealed class Scanner
         };
         return Finish(jt, snap, tail);
     }
+
+    readonly Dictionary<uint, (long Creation, HookInbox.Event Event)> _adopted = new();
+    readonly Dictionary<uint, (long Creation, HookInbox.Event Event)> _known = new();
+
+    void AdoptOrphans(List<Native.ProcEntry> entries, Dictionary<uint, Native.ProcEntry> byPid,
+        Dictionary<uint, List<Native.ProcEntry>> kids, Func<Native.ProcEntry, ProcHandle> get, long ts,
+        Dictionary<string, JobSnapshot> current)
+    {
+        // Rattacher les nouveaux orphelins à un évènement du hook encore libre.
+        var now = DateTime.UtcNow;
+        // Processus déjà vus sous leur shell, devenus orphelins : on garde leur description.
+        foreach (var (pid, k) in _known.ToList())
+        {
+            if (!byPid.TryGetValue(pid, out var ke)) { _known.Remove(pid); continue; }
+            if (byPid.ContainsKey(ke.Ppid)) continue; // toujours sous son shell : suivi normalement
+            var kp = get(ke);
+            if (kp.Valid && kp.Creation == k.Creation && !current.ContainsKey($"{pid}:{kp.Creation}"))
+            {
+                _hookInbox.Assign($"{pid}:{kp.Creation}", k.Event);
+                _adopted[pid] = k;
+            }
+            _known.Remove(pid);
+        }
+
+        var pending = _hookInbox.Unassigned.Where(e => now - e.TimeUtc > TimeSpan.FromSeconds(2)).ToList();
+        if (pending.Count > 0)
+            foreach (var e in entries)
+            {
+                if (_adopted.ContainsKey(e.Pid) || byPid.ContainsKey(e.Ppid) || Shells.IsShell(e.Name)
+                    || Shells.IsIgnoredChild(e.Name) || e.Pid == _selfPid) continue;
+                var p = get(e);
+                if (!p.Valid || current.ContainsKey($"{e.Pid}:{p.Creation}")) continue;
+                var created = DateTime.FromFileTimeUtc(p.Creation);
+                string exe = Path.GetFileNameWithoutExtension(e.Name);
+                var ev = pending.FirstOrDefault(h => (created - h.TimeUtc).TotalSeconds is >= -1 and <= 8
+                                                     && CommandWords(h.Command).Contains(exe, StringComparer.OrdinalIgnoreCase));
+                if (ev == null) continue;
+                pending.Remove(ev);
+                _hookInbox.Assign($"{e.Pid}:{p.Creation}", ev);
+                _adopted[e.Pid] = (p.Creation, ev);
+            }
+
+        foreach (var (pid, (creation, _)) in _adopted.ToList())
+        {
+            if (!byPid.TryGetValue(pid, out var e)) { _adopted.Remove(pid); continue; }
+            var p = get(e);
+            if (!p.Valid || p.Creation != creation) { _adopted.Remove(pid); continue; }
+            var snap = BuildJob(e, p, e, p, kids, get, ts, claude: true);
+            current[snap.Key] = snap;
+        }
+    }
+
+    /// <summary>Premier mot de chaque commande d'une ligne (« sleep 40; python x.py | tee » → sleep, python, tee).</summary>
+    internal static IEnumerable<string> CommandWords(string command) =>
+        System.Text.RegularExpressions.Regex.Split(command, @"[;&|\n]+|\$\(")
+            .Select(seg => seg.Trim().Split(' ', 2)[0].Trim('(', '"', '\''))
+            .Where(w => w.Length > 0)
+            .Select(w => Path.GetFileNameWithoutExtension(w.Replace('/', '\\')));
 
     static string FirstLine(string s) => s.Split('\n', 2)[0].Trim();
     static string Clip(string s) => s.Length > 90 ? s[..89] + "…" : s;
@@ -425,7 +497,7 @@ internal sealed class Scanner
             HistoryKey = ev != null ? DurationHistory.KeyFor(FirstLine(ev.Command)) : null,
             CommandLine = ev?.Command ?? L.T("(commande lancée par Claude, texte non visible de l'extérieur)", "(command run by Claude, text not visible from outside)"),
             ExeName = he.Name,
-            ShellName = "Claude",
+            ShellName = ev?.Project is string proj ? "Claude · " + proj : "Claude",
             FromClaude = true,
             OutputFile = jt.OutputFile,
             StartedAt = started,

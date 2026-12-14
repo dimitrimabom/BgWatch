@@ -28,6 +28,13 @@ internal static class Program
         }
 
         // Outils de build / test : --export-icon chemin.ico  |  --render-welcome sortie.png
+        // Désinstallation : retirer le hook de Claude Code (appelé par l'installateur).
+        if (args.Contains("--remove-claude-hook"))
+        {
+            try { ClaudeHooks.Uninstall(); } catch (Exception ex) { Log.Error(ex); }
+            return;
+        }
+
         int exi = Array.IndexOf(args, "--export-icon");
         if (exi >= 0 && exi + 1 < args.Length) { AppIcon.ExportIco(args[exi + 1]); return; }
         int rw = Array.IndexOf(args, "--render-welcome");
@@ -131,7 +138,8 @@ internal static class Program
         var scanner = new Scanner();
         TickResult r = scanner.Tick(all);
         for (int i = 1; i < seconds; i++) { Thread.Sleep(1000); r = scanner.Tick(all); }
-        File.WriteAllText(path, JsonSerializer.Serialize(new { r.Running, ClaudeCompat = r.ClaudeCompat.ToString(), r.ClaudeCodeVersion },
+        File.WriteAllText(path, JsonSerializer.Serialize(new { r.Running, ClaudeCompat = r.ClaudeCompat.ToString(), r.ClaudeCodeVersion,
+                Hook = scanner.HookDebug.Distinct().ToList() },
             new JsonSerializerOptions { WriteIndented = true }));
     }
 }

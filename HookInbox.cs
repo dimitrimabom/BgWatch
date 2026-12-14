@@ -9,7 +9,11 @@ namespace BgWatch;
 /// </summary>
 internal sealed class HookInbox
 {
-    public sealed record Event(DateTime TimeUtc, string Command, string? Description);
+    public sealed record Event(DateTime TimeUtc, string Command, string? Description, string? Cwd = null)
+    {
+        /// <summary>Nom du projet (dossier de travail de Claude), ex. « bgwatch ».</summary>
+        public string? Project => string.IsNullOrWhiteSpace(Cwd) ? null : Path.GetFileName(Cwd.TrimEnd('\\', '/'));
+    }
 
     public static string Dir => Path.Combine(Settings.Dir, "hooks");
 
@@ -33,7 +37,11 @@ internal sealed class HookInbox
                         && input.TryGetProperty("command", out var cmd) && cmd.GetString() is string command)
                     {
                         string? desc = input.TryGetProperty("description", out var d) ? d.GetString() : null;
-                        _events.Add(new Event(fi.CreationTimeUtc, command, string.IsNullOrWhiteSpace(desc) ? null : desc.Trim()));
+                        string? cwd = doc.RootElement.TryGetProperty("cwd", out var cw) ? cw.GetString() : null;
+                        var ev = new Event(fi.CreationTimeUtc, command, string.IsNullOrWhiteSpace(desc) ? null : desc.Trim(), cwd);
+                        _events.Add(ev);
+                        Seen.Add(ev);
+                        if (Seen.Count > 50) Seen.RemoveAt(0);
                     }
                 }
             }
@@ -45,8 +53,22 @@ internal sealed class HookInbox
             _assigned.Remove(k);
     }
 
+    /// <summary>Évènements pas encore rattachés à un processus (pour retrouver les commandes orphelines).</summary>
+    public IReadOnlyList<Event> Unassigned => _events;
+
+    /// <summary>Diagnostic (--dump) : tous les évènements reçus.</summary>
+    internal readonly List<Event> Seen = new();
+
+    public void Assign(string key, Event e)
+    {
+        _events.Remove(e);
+        _assigned[key] = (e, DateTime.UtcNow);
+    }
+
     /// <summary>L'évènement du hook qui correspond au shell lanceur de Claude créé à cet instant (le plus proche, une seule fois).</summary>
-    public Event? Match(string hostKey, long hostCreationFileTime)
+    /// <param name="programExe">Programme réellement lancé (ex. « python.exe ») : l'évènement retenu doit le citer.
+    /// null pour une commande interne du shell, qu'on ne peut pas vérifier.</param>
+    public Event? Match(string hostKey, long hostCreationFileTime, string? programExe = null)
     {
         if (_assigned.TryGetValue(hostKey, out var a))
         {
@@ -59,7 +81,11 @@ internal sealed class HookInbox
         foreach (var e in _events)
         {
             double d = (t - e.TimeUtc).TotalSeconds; // le hook part juste avant le lancement de la commande
-            if (d is >= -4 and <= 8 && Math.Abs(d) < bestD) { best = e; bestD = Math.Abs(d); }
+            if (d is not (>= -4 and <= 8) || Math.Abs(d) >= bestD) continue;
+            // Plusieurs commandes peuvent démarrer ensemble : on n'attribue jamais une description qui ne cite pas le programme.
+            if (programExe != null && !Scanner.CommandWords(e.Command)
+                    .Contains(Path.GetFileNameWithoutExtension(programExe), StringComparer.OrdinalIgnoreCase)) continue;
+            best = e; bestD = Math.Abs(d);
         }
         if (best != null)
         {

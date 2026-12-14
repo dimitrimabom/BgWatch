@@ -28,7 +28,13 @@ Pour trouver les pourcentages, BgWatch lit le texte affiché dans vos consoles (
 
 ### Titres précis pour Claude (optionnel)
 
-Clic droit → **Titres précis pour Claude (hook)…** ajoute un [hook](https://code.claude.com/docs/en/hooks) à vos réglages Claude Code (`~/.claude/settings.json`, avec une copie de sauvegarde). Avant chaque commande, Claude transmet alors à BgWatch la commande et sa description : « Compiler l'installateur » au lieu de « Commande PowerShell de Claude ». Le hook tourne en arrière-plan et ne ralentit pas Claude ; le même menu le retire.
+Clic droit → **Titres précis pour Claude (hook)…** ajoute un [hook](https://code.claude.com/docs/en/hooks) à vos réglages Claude Code (`~/.claude/settings.json`, avec une copie de sauvegarde). BgWatch le propose une fois, si Claude Code est installé. Avant chaque commande, Claude transmet alors à BgWatch :
+
+- la **description** de la commande : « Compiler l'installateur » au lieu de « Commande PowerShell de Claude » ;
+- le **projet** dans lequel Claude travaille (« Claude · mon-projet ») ;
+- de quoi suivre les **tâches de fond bash** de Claude, même quand leur shell a déjà quitté.
+
+Le hook tourne en arrière-plan et ne ralentit pas Claude ; il n'écrit rien quand BgWatch est fermé. Le même menu le retire, et la désinstallation de BgWatch le retire aussi.
 
 ## Mises à jour
 
@@ -65,7 +71,7 @@ A small Windows taskbar app that shows **what is running in your terminals and i
 
 **Use:** left-click the icon next to the clock to see running tasks; right-click for options. Right-click a running task → **Notify me when it finishes**. **Today** lists the tasks finished today (with the last line of failures). Commands that show no progress get an estimate from their previous durations ("≈ 60%").
 
-**Precise titles for Claude (optional):** right-click → **Precise titles for Claude (hook)…** adds an async [hook](https://code.claude.com/docs/en/hooks) to `~/.claude/settings.json` (a backup is kept) so Claude sends BgWatch each command's description.
+**Precise titles for Claude (optional):** right-click → **Precise titles for Claude (hook)…** adds an async [hook](https://code.claude.com/docs/en/hooks) to `~/.claude/settings.json` (a backup is kept) so Claude sends BgWatch each command's description and project, and Claude's background bash tasks stay tracked. Uninstalling BgWatch removes the hook.
 
 **Privacy:** BgWatch reads the text shown in your consoles and the output of Claude Code commands to find progress. Nothing is sent anywhere; only command durations are saved locally (short names, no arguments) for estimates. The only network request checks GitHub for the latest version.
 

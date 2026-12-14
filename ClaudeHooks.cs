@@ -19,7 +19,11 @@ internal static class ClaudeHooks
     public static string SettingsPath => Path.Combine(ClaudeDir, "settings.json");
 
     // Lit le JSON de l'évènement sur l'entrée standard et le dépose dans un fichier que BgWatch lit puis supprime.
-    const string HookCommand =
+    // [Console]::InputEncoding : sans lui, PowerShell 5.1 lit l'entrée en page de code OEM et abîme les accents.
+    // Get-Process : si BgWatch ne tourne pas, on n'écrit rien (les fichiers s'accumuleraient).
+    internal const string HookCommand =
+        "if (-not (Get-Process BgWatch -ErrorAction SilentlyContinue)) { exit 0 }; " +
+        "[Console]::InputEncoding = [Text.Encoding]::UTF8; " +
         "$d = Join-Path $env:USERPROFILE '" + Marker + "'; " +
         "New-Item -ItemType Directory -Force -Path $d | Out-Null; " +
         "[Console]::In.ReadToEnd() | Set-Content -Encoding UTF8 -Path (Join-Path $d ((Get-Date).Ticks.ToString() + '-' + $PID + '.json'))";
@@ -33,6 +37,27 @@ internal static class ClaudeHooks
         }
         catch { return false; }
     }
+
+    /// <summary>Hook installé par une version précédente (commande différente) : on le remplace par l'actuel.</summary>
+    public static bool UpgradeIfOutdated()
+    {
+        try
+        {
+            var root = Load();
+            if (root?["hooks"]?["PreToolUse"] is not JsonArray arr) return false;
+            var ours = arr.Where(IsOurs).ToList();
+            if (ours.Count == 0) return false;
+            bool current = ours.Count == 1 && ours[0]?["hooks"] is JsonArray hs
+                           && hs.Any(h => h?["command"]?.GetValue<string>() == HookCommand);
+            if (current) return false;
+            Install();
+            return true;
+        }
+        catch (Exception ex) { Log.Error(ex); return false; }
+    }
+
+    /// <summary>Claude Code est-il installé sur ce PC (dossier de réglages présent) ?</summary>
+    public static bool ClaudePresent => Directory.Exists(ClaudeDir);
 
     public static void Install()
     {

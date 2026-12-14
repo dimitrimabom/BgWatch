@@ -271,7 +271,10 @@ internal sealed class JobListControl : Control
         }
         y += S(12);
 
-        string detail = j.Progress?.Line ?? (j.IsBuiltin ? L.T("Commande interne du shell", "Built-in shell command") : j.CommandLine);
+        string detail = j.Progress?.Line
+            ?? (j.IsBuiltin && !(j.FromClaude && !j.CommandLine.StartsWith('('))
+                ? L.T("Commande interne du shell", "Built-in shell command")
+                : j.CommandLine.Split('\n', 2)[0].Trim());
         TextRenderer.DrawText(g, detail, _fText, new Rectangle(x, y, cw, S(20)), Theme.Sub, One | TextFormatFlags.Left);
         y += S(22);
 

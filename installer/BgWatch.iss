@@ -86,8 +86,12 @@ begin
 end;
 
 function InitializeUninstall(): Boolean;
+var
+  ResultCode: Integer;
 begin
   StopBgWatch();
+  // Retirer le hook BgWatch des réglages de Claude Code (sinon il resterait après la désinstallation).
+  Exec(ExpandConstant('{app}\{#AppExe}'), '--remove-claude-hook', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Result := True;
 end;
 

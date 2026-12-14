@@ -10,6 +10,8 @@ internal sealed class Settings
     public bool WelcomeShown { get; set; }
     /// <summary>Panneau épinglé (il reste affiché, et se rouvre au démarrage).</summary>
     public bool PanelPinned { get; set; }
+    /// <summary>Le hook Claude a déjà été proposé une fois (on ne le repropose pas).</summary>
+    public bool HookOffered { get; set; }
     public bool AutoUpdate { get; set; } = true;
     public DateTime? LastUpdateCheck { get; set; }
     /// <summary>Version d'avant la mise à jour automatique (pour afficher « mis à jour en x »).</summary>
@@ -81,12 +83,16 @@ internal static class Startup
 
 internal static class Log
 {
-    public static void Error(Exception ex)
+    public static void Info(string message) => Write(message);
+
+    public static void Error(Exception ex) => Write(ex.ToString());
+
+    static void Write(string text)
     {
         try
         {
             Directory.CreateDirectory(Settings.Dir);
-            File.AppendAllText(Path.Combine(Settings.Dir, "bgwatch.log"), $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {ex}\n");
+            File.AppendAllText(Path.Combine(Settings.Dir, "bgwatch.log"), $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {text}\n");
         }
         catch { }
     }

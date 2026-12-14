@@ -107,3 +107,86 @@ public class ClaudeHooksTests : IDisposable
         Assert.Equal("{ ceci n'est pas du json", File.ReadAllText(path));
     }
 }
+
+public class OrphanMatchingTests
+{
+    [Theory]
+    [InlineData("sleep 40; echo fini", "sleep")]
+    [InlineData("python -u \"C:/x/fake_download.py\"", "python")]
+    [InlineData("cd /c/x && npm run build", "npm")]
+    [InlineData("flutter build apk | tee log.txt", "tee")]
+    [InlineData("/c/tools/gradlew.bat assembleDebug", "gradlew")]
+    public void Command_words_find_the_launched_program(string command, string exe) =>
+        Assert.Contains(exe, Scanner.CommandWords(command), StringComparer.OrdinalIgnoreCase);
+
+    [Fact]
+    public void Project_name_comes_from_cwd() =>
+        Assert.Equal("bgwatch", new HookInbox.Event(DateTime.UtcNow, "x", null, @"C:\Users\me\Dev\bgwatch\").Project);
+}
+
+[Collection("claude-config-dir")]
+public class ClaudeHookUpgradeTests : IDisposable
+{
+    readonly string _dir = Path.Combine(Path.GetTempPath(), "bgwatch-tests-" + Guid.NewGuid().ToString("N"));
+    readonly string? _old = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
+
+    public ClaudeHookUpgradeTests()
+    {
+        Directory.CreateDirectory(_dir);
+        Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", _dir);
+    }
+
+    public void Dispose()
+    {
+        Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", _old);
+        try { Directory.Delete(_dir, true); } catch { }
+    }
+
+    [Fact]
+    public void Old_hook_is_replaced_by_current_one_and_others_are_kept()
+    {
+        var path = Path.Combine(_dir, "settings.json");
+        File.WriteAllText(path, """
+        { "hooks": { "PreToolUse": [
+          { "matcher": "Edit", "hooks": [ { "type": "command", "command": "lint.sh" } ] },
+          { "matcher": "Bash|PowerShell", "hooks": [ { "type": "command", "command": "$d = Join-Path $env:USERPROFILE '.bgwatch\\hooks'; old" } ] }
+        ] } }
+        """);
+        Assert.True(ClaudeHooks.UpgradeIfOutdated());
+        Assert.False(ClaudeHooks.UpgradeIfOutdated()); // déjà à jour : on ne retouche pas le fichier
+        var pre = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!["hooks"]!["PreToolUse"]!.AsArray();
+        Assert.Equal(2, pre.Count);
+        Assert.Equal("lint.sh", pre[0]!["hooks"]![0]!["command"]!.GetValue<string>());
+        string cmd = pre[1]!["hooks"]![0]!["command"]!.GetValue<string>();
+        Assert.Equal(ClaudeHooks.HookCommand, cmd);
+        Assert.Contains("InputEncoding", cmd);
+        Assert.Contains("Get-Process BgWatch", cmd);
+    }
+
+    [Fact]
+    public void No_hook_means_nothing_to_upgrade()
+    {
+        File.WriteAllText(Path.Combine(_dir, "settings.json"), """{ "model": "opus" }""");
+        Assert.False(ClaudeHooks.UpgradeIfOutdated());
+    }
+}
+
+public class HookMatchingTests
+{
+    [Fact]
+    public void Description_is_never_given_to_the_wrong_program()
+    {
+        var inbox = new HookInbox();
+        var now = DateTime.UtcNow;
+        // Deux commandes lancées à la même seconde.
+        var f = typeof(HookInbox).GetField("_events", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        var events = (List<HookInbox.Event>)f.GetValue(inbox)!;
+        events.Add(new HookInbox.Event(now, "Start-Sleep 18; Get-Content x", "Lire le résultat"));
+        events.Add(new HookInbox.Event(now.AddMilliseconds(300), "python -u train.py", "Entraîner le modèle"));
+
+        long t = now.AddMilliseconds(400).ToFileTimeUtc();
+        Assert.Null(inbox.Match("a", t, "BgWatch.exe"));                               // aucune ne cite BgWatch
+        Assert.Equal("Entraîner le modèle", inbox.Match("b", t, "python.exe")?.Description);
+        Assert.Equal("Lire le résultat", inbox.Match("c", t)?.Description);           // commande interne : par l'heure
+    }
+}

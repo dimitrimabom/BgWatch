@@ -38,7 +38,9 @@ internal sealed class TrayApp : ApplicationContext
         miClaude.CheckedChanged += (_, _) => { _settings.ShowClaude = miClaude.Checked; _settings.Save(); };
         menu.Items.Add(miClaude);
 
-        var miHook = new ToolStripMenuItem(L.T("Titres précis pour Claude (hook)…", "Precise titles for Claude (hook)…"))
+        // Hook installé par une version précédente : on le met à jour (accents, n'écrit que si BgWatch tourne).
+        if (ClaudeHooks.UpgradeIfOutdated()) Log.Info("hook Claude mis à jour");
+        var miHook = _miHook = new ToolStripMenuItem(L.T("Titres précis pour Claude (hook)…", "Precise titles for Claude (hook)…"))
         { Checked = ClaudeHooks.IsInstalled() };
         miHook.Click += (_, _) => ToggleClaudeHook(miHook);
         menu.Items.Add(miHook);
@@ -163,6 +165,32 @@ internal sealed class TrayApp : ApplicationContext
                 L.T("Cliquez sur l'icône près de l'horloge (ou dans la flèche ^) pour voir ce qui tourne en arrière-plan.",
                     "Click the icon next to the clock (or under the ^ arrow) to see what is running in the background."),
                 ToolTipIcon.Info);
+
+        if (_settings.WelcomeShown && ShouldOfferHook())
+        {
+            // Utilisateurs existants : une seule proposition, discrète, après les autres messages.
+            var th = new System.Windows.Forms.Timer { Interval = 10000 };
+            th.Tick += (_, _) =>
+            {
+                th.Dispose();
+                MarkHookOffered();
+                Balloon(L.T("Nouveau : titres précis pour Claude", "New: precise titles for Claude"),
+                    L.T("Voyez « Compiler l'installateur » au lieu de « Commande PowerShell de Claude ». Cliquez pour en savoir plus.",
+                        "See \"Build the installer\" instead of \"Claude PowerShell command\". Click to learn more."),
+                    ToolTipIcon.Info, () => ToggleClaudeHook(_miHook));
+            };
+            th.Start();
+        }
+    }
+
+    readonly ToolStripMenuItem _miHook;
+
+    bool ShouldOfferHook() => _settings.ShowClaude && !_settings.HookOffered && ClaudeHooks.ClaudePresent && !ClaudeHooks.IsInstalled();
+
+    void MarkHookOffered()
+    {
+        _settings.HookOffered = true;
+        _settings.Save();
     }
 
     // ── Historique du jour et « préviens-moi » ─────────────────────────────────────────────────────────
@@ -421,6 +449,12 @@ internal sealed class TrayApp : ApplicationContext
         miStartup.Checked = last.StartWithWindows; // déclenche Startup.Set
         if (last.StartWithWindows && !Startup.IsEnabled())
             try { Startup.Set(true); } catch (Exception ex) { Log.Error(ex); }
+        // Nouvel utilisateur de Claude Code : on lui propose tout de suite le hook (explication + Oui/Non).
+        if (ShouldOfferHook())
+        {
+            MarkHookOffered();
+            ToggleClaudeHook(_miHook);
+        }
         ShowPopup();
     }
 
