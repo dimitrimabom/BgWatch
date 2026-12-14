@@ -211,7 +211,7 @@ internal sealed class TrayApp : ApplicationContext
     {
         string title = (Fmt.IsInterrupted(f) ? L.T("Interrompu : ", "Interrupted: ")
                        : f.State == JobState.Failed ? L.T("Échec : ", "Failed: ")
-                       : L.T("Terminé : ", "Finished: ")) + f.Title;
+                       : L.T("Terminé : ", "Finished: ")) + f.DisplayTitle;
         Balloon(title, $"{Fmt.Exit(f)} · {L.T("durée", "duration")} {Fmt.Duration(f.Duration)}",
             Fmt.IsRealFailure(f) ? ToolTipIcon.Warning : ToolTipIcon.Info, ShowPopup);
     }
@@ -243,7 +243,7 @@ internal sealed class TrayApp : ApplicationContext
         if (list.Count == 1)
         {
             var f = list[0];
-            string title = (f.State == JobState.Failed ? L.T("Échec : ", "Failed: ") : L.T("Terminé : ", "Finished: ")) + f.Title;
+            string title = (f.State == JobState.Failed ? L.T("Échec : ", "Failed: ") : L.T("Terminé : ", "Finished: ")) + f.DisplayTitle;
             Balloon(title, $"{Fmt.Exit(f)} · {L.T("durée", "duration")} {Fmt.Duration(f.Duration)}",
                 f.State == JobState.Failed ? ToolTipIcon.Warning : ToolTipIcon.Info);
             return;
@@ -252,7 +252,7 @@ internal sealed class TrayApp : ApplicationContext
         int failed = list.Count(f => f.State == JobState.Failed);
         string summary = L.T($"{list.Count} tâches terminées", $"{list.Count} tasks finished")
             + (failed > 0 ? L.T($", dont {failed} en échec", $", {failed} failed") : "");
-        string names = string.Join(", ", list.Take(3).Select(f => f.Title.Length > 30 ? f.Title[..29] + "…" : f.Title))
+        string names = string.Join(", ", list.Take(3).Select(f => f.DisplayTitle.Length > 30 ? f.DisplayTitle[..29] + "…" : f.DisplayTitle))
             + (list.Count > 3 ? "…" : "");
         Balloon(summary, names, failed > 0 ? ToolTipIcon.Warning : ToolTipIcon.Info);
     }

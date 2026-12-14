@@ -50,3 +50,20 @@ public class BrowserHelperTests
     public void Browser_extension_hosts_are_recognized(string cmd, string? parent, bool expected) =>
         Assert.Equal(expected, Shells.IsBrowserHelper(cmd, parent));
 }
+
+public class TooltipTests
+{
+    [Fact]
+    public void Long_commands_are_shortened_in_the_tooltip()
+    {
+        string script = string.Join("\n", Enumerable.Range(1, 80).Select(i => $"ligne {i} " + new string('x', 200)));
+        string tip = JobListControl.TipText(script);
+        var lines = tip.Split('\n');
+        Assert.Equal(5, lines.Length);                      // 4 lignes + le renvoi au clic droit
+        Assert.All(lines.Take(4), l => Assert.True(l.Length <= 100));
+    }
+
+    [Fact]
+    public void Short_commands_are_shown_whole() =>
+        Assert.Equal("npm run build", JobListControl.TipText("npm run build"));
+}

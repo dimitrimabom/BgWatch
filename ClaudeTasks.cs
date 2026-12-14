@@ -92,7 +92,7 @@ internal static partial class ClaudeTasks
                 .ToList();
             while (lines.Count > 0 && lines[^1].Length == 0) lines.RemoveAt(lines.Count - 1);
             if (lines.Count == 0) return null;
-            var tail = lines.Skip(Math.Max(0, lines.Count - 12)).ToArray();
+            var tail = lines.Skip(Math.Max(0, lines.Count - 40)).ToArray(); // assez pour toutes les couches d'un docker pull
             return new ConsoleTail(tail, tail.Length - 1, []);
         }
         catch { return null; }

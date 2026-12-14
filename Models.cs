@@ -37,6 +37,22 @@ public sealed record JobSnapshot
     public string? HistoryKey { get; init; }
     /// <summary>Dernières lignes affichées par la commande (montrées dans l'historique en cas d'échec).</summary>
     public string[]? LastLines { get; init; }
+    /// <summary>Étiquette explicite (« Installation de torch »), null si la commande n'est pas reconnue.</summary>
+    public string? Label { get; init; }
+    /// <summary>Adresse annoncée par un serveur de développement (« http://localhost:5173 »).</summary>
+    public string? ServerUrl { get; init; }
+    /// <summary>Dossier de travail de la commande (nom du projet).</summary>
+    public string? Cwd { get; init; }
+    /// <summary>Texte servant à l'étiquette : commande normalisée, ou commande exacte transmise par le hook.</summary>
+    public string? LabelCommand { get; init; }
+    /// <summary>Le titre est la description donnée par Claude (hook) : déjà explicite.</summary>
+    public bool HasDescription { get; init; }
+
+    /// <summary>Ce que le panneau affiche en titre : la description de Claude, sinon l'étiquette, sinon la commande.</summary>
+    public string DisplayTitle => HasDescription ? Title : Label ?? Title;
+    /// <summary>La commande, affichée sous le titre quand celui-ci n'est pas déjà la commande.</summary>
+    public string? CommandText => DisplayTitle == Title && !HasDescription ? null
+        : (HasDescription ? CommandLine.Split('\n', 2)[0].Trim() : Title);
 
     public TimeSpan Duration => (EndedAt ?? DateTime.Now) - StartedAt;
 }

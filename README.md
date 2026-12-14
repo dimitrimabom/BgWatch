@@ -20,6 +20,9 @@ Pas de droits administrateur, rien d'autre à installer (.NET est inclus). Windo
 - **Clic droit sur une tâche en cours → Me prévenir quand elle se termine** : une notification à coup sûr pour celle-là.
 - Une notification signale aussi la fin des tâches de plus de 30 secondes (pas celles de Claude, ni les arrêts volontaires).
 - **Aujourd'hui** (en bas du panneau) : les tâches terminées du jour, avec durée, résultat et dernière ligne en cas d'échec.
+- **Étiquettes explicites** : chaque tâche reconnue dit ce qu'elle fait et sur quoi (« Installation de torch », « Téléchargement du dépôt BgWatch », « Compilation de l'APK Android de mon-appli (release) »), avec la commande exacte juste en dessous. Une commande inconnue garde simplement son nom.
+- **git, Docker, Flutter** : un pourcentage global qui ne recule pas pour `git clone`, la moyenne de toutes les couches pour `docker pull`, l'étape en cours puis le fichier produit pour `flutter build`.
+- **Serveurs de développement** (`npm run dev`, `python -m http.server`…) : leur adresse s'affiche au lieu d'une barre qui tourne sans fin.
 - **Estimation** : une commande qui n'affiche pas d'avancement (un build, par exemple) est estimée d'après la durée de ses exécutions précédentes, affichée « ≈ 60 % ».
 
 ## Ce que BgWatch lit
@@ -69,7 +72,7 @@ A small Windows taskbar app that shows **what is running in your terminals and i
 
 **Install:** download `BgWatch-Setup-x.y.z.exe` from [Releases](../../releases/latest) and run it. If SmartScreen warns you (the installer is not signed), choose **More info → Run anyway**. No admin rights needed, .NET is included. Windows 10/11 64-bit.
 
-**Use:** left-click the icon next to the clock to see running tasks; right-click for options. Right-click a running task → **Notify me when it finishes**. **Today** lists the tasks finished today (with the last line of failures). Commands that show no progress get an estimate from their previous durations ("≈ 60%").
+**Use:** left-click the icon next to the clock to see running tasks; right-click for options. Right-click a running task → **Notify me when it finishes**. **Today** lists the tasks finished today (with the last line of failures). Commands that show no progress get an estimate from their previous durations ("≈ 60%"). Known commands get an explicit label ("Installing torch", "Cloning repository BgWatch"); git, Docker and Flutter get tool-aware progress, and dev servers show their address.
 
 **Precise titles for Claude (optional):** right-click → **Precise titles for Claude (hook)…** adds an async [hook](https://code.claude.com/docs/en/hooks) to `~/.claude/settings.json` (a backup is kept) so Claude sends BgWatch each command's description and project, and Claude's background bash tasks stay tracked. Uninstalling BgWatch removes the hook.
 

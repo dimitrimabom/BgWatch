@@ -103,8 +103,9 @@ internal sealed class JobListControl : Control
         }
         foreach (var j in Running)
         {
-            _items.Add(new Item(Kind.Card, new Rectangle(pad, y, w, S(96)), j));
-            y += S(96) + S(8);
+            int ch = S(96) + (j.CommandText != null ? S(18) : 0);
+            _items.Add(new Item(Kind.Card, new Rectangle(pad, y, w, ch), j));
+            y += ch + S(8);
         }
         if (Finished.Count > 0 && !_todayExpanded)
         {
@@ -239,12 +240,19 @@ internal sealed class JobListControl : Control
             TextRenderer.DrawText(g, "\uEA8F", icons, new Rectangle(x, y, S(18), S(22)), Theme.Warn, One | TextFormatFlags.Left);
             x += S(20); titleW -= S(20);
         }
-        TextRenderer.DrawText(g, j.Title, _fTitle, new Rectangle(x, y, titleW, S(22)), Theme.Text, One | TextFormatFlags.Left);
+        TextRenderer.DrawText(g, j.DisplayTitle, _fTitle, new Rectangle(x, y, titleW, S(22)), Theme.Text, One | TextFormatFlags.Left);
         if (watched) x -= S(20);
         TextRenderer.DrawText(g, right, _fText, new Rectangle(x, y, cw, S(22)), Theme.Dim, One | TextFormatFlags.Right);
         if (pctText.Length > 0)
             TextRenderer.DrawText(g, pctText, _fTitle, new Rectangle(x, y, cw - rightSize.Width - S(10), S(22)), accent, One | TextFormatFlags.Right);
-        y += S(28);
+        y += S(24);
+        // La commande, juste sous l'étiquette : on sait toujours ce qui tourne exactement.
+        if (j.CommandText is string cmdText)
+        {
+            TextRenderer.DrawText(g, cmdText, _fSmall, new Rectangle(x, y, cw, S(16)), Theme.Dim, One | TextFormatFlags.Left);
+            y += S(18);
+        }
+        y += S(4);
 
         // Barre de progression
         var bar = new Rectangle(x, y, cw, S(4));
@@ -252,7 +260,14 @@ internal sealed class JobListControl : Control
         using (var tb = new SolidBrush(Theme.Track)) g.FillPath(tb, tp);
         using (var ab = new SolidBrush(accent))
         {
-            if (pct is double v)
+            if (j.ServerUrl != null && pct == null)
+            {
+                // Serveur de développement : il tourne jusqu'à ce qu'on l'arrête, pas de barre qui défile sans fin.
+                using var ok = new SolidBrush(Color.FromArgb(120, Theme.Ok));
+                using var fp = Theme.RoundRect(bar, S(2));
+                g.FillPath(ok, fp);
+            }
+            else if (pct is double v)
             {
                 int fw = Math.Max(S(4), (int)(cw * v / 100));
                 using var fp = Theme.RoundRect(new Rectangle(x, y, fw, bar.Height), S(2));
@@ -271,7 +286,8 @@ internal sealed class JobListControl : Control
         }
         y += S(12);
 
-        string detail = j.Progress?.Line
+        string detail = (j.ServerUrl != null ? L.T("En écoute sur ", "Listening on ") + j.ServerUrl : null)
+            ?? j.Progress?.Line
             ?? (j.IsBuiltin && !(j.FromClaude && !j.CommandLine.StartsWith('('))
                 ? L.T("Commande interne du shell", "Built-in shell command")
                 : j.CommandLine.Split('\n', 2)[0].Trim());
@@ -425,13 +441,27 @@ internal sealed class JobListControl : Control
         string right = $"{Fmt.Exit(j)}  ·  {Fmt.Duration(j.Duration)}  ·  {when}";
         var rs = TextRenderer.MeasureText(g, right, _fSmall, Size.Empty, TextFormatFlags.NoPadding);
         int x = r.X + S(32), cw = r.Width - S(46);
-        TextRenderer.DrawText(g, j.Title, _fText, new Rectangle(x, line.Y, cw - rs.Width - S(10), line.Height), Theme.Sub, One | TextFormatFlags.Left);
+        TextRenderer.DrawText(g, j.DisplayTitle, _fText, new Rectangle(x, line.Y, cw - rs.Width - S(10), line.Height), Theme.Sub, One | TextFormatFlags.Left);
         TextRenderer.DrawText(g, right, _fSmall, new Rectangle(x, line.Y, cw, line.Height), color == Theme.Dim ? Theme.Dim : color, One | TextFormatFlags.Right);
 
         // Échec : la dernière ligne affichée par la commande, pour comprendre sans rouvrir le terminal.
         if (withTime && HasErrorLines(j))
             TextRenderer.DrawText(g, j.LastLines![^1], _fSmall, new Rectangle(x, r.Y + S(34), cw, S(18)),
                 Color.FromArgb(200, Theme.Err), One | TextFormatFlags.Left);
+    }
+
+    /// <summary>
+    /// Infobulle courte : une commande de Claude peut faire des dizaines de lignes et couvrirait l'écran.
+    /// Au plus 4 lignes de 100 caractères ; la commande complète se copie par clic droit.
+    /// </summary>
+    internal static string TipText(string command)
+    {
+        const int MaxLines = 4, MaxWidth = 100;
+        var lines = command.Replace("\r", "").Split('\n').Select(l => l.TrimEnd()).Where(l => l.Trim().Length > 0).ToList();
+        var shown = lines.Take(MaxLines).Select(l => l.Length > MaxWidth ? l[..(MaxWidth - 1)] + "…" : l).ToList();
+        bool cut = lines.Count > MaxLines || lines.Take(MaxLines).Any(l => l.Length > MaxWidth);
+        if (cut) shown.Add(L.T("… (clic droit → Copier la ligne de commande pour tout voir)", "… (right-click → Copy command line to see it all)"));
+        return string.Join("\n", shown);
     }
 
     int HitTest(Point p)
@@ -452,7 +482,7 @@ internal sealed class JobListControl : Control
         int h = HitTest(e.Location);
         if (h == _hover) return;
         _hover = h;
-        _tip.SetToolTip(this, h >= 0 ? _items[h].Job?.CommandLine : null);
+        _tip.SetToolTip(this, h >= 0 && _items[h].Job is { } hj ? TipText(hj.CommandLine) : null);
         Cursor = h >= 0 && (_items[h].Kind is Kind.TodayHeader or Kind.Header
                             || (_items[h].Kind == Kind.Update && UpdateState?.Kind != UpdateKind.Busy)) ? Cursors.Hand : Cursors.Default;
         if (h >= 0 && _items[h].Kind == Kind.Header)

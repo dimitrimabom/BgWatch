@@ -96,6 +96,46 @@ internal static class Native
     [DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(uint pid);
     [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool ReadProcessMemory(IntPtr h, IntPtr addr, byte[] buf, IntPtr size, out IntPtr read);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool IsWow64Process(IntPtr h, out bool wow64);
+
+    /// <summary>
+    /// Dossier de travail d'un processus 64 bits (pour nommer le projet) ; null si illisible.
+    /// PEB → RTL_USER_PROCESS_PARAMETERS (offset 0x20) → CurrentDirectory.DosPath (offset 0x38).
+    /// </summary>
+    public static string? GetCurrentDirectory(uint pid)
+    {
+        if (!Environment.Is64BitProcess) return null;
+        IntPtr h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_VM_READ, false, pid);
+        if (h == IntPtr.Zero) return null;
+        try
+        {
+            if (IsWow64Process(h, out bool wow) && wow) return null;
+            IntPtr pbi = Marshal.AllocHGlobal(48);
+            IntPtr peb;
+            try
+            {
+                if (NtQueryInformationProcess(h, 0, pbi, 48, out _) != 0) return null;
+                peb = Marshal.ReadIntPtr(pbi, 8);
+            }
+            finally { Marshal.FreeHGlobal(pbi); }
+            var b8 = new byte[8];
+            if (!ReadProcessMemory(h, peb + 0x20, b8, 8, out _)) return null;
+            IntPtr pars = (IntPtr)BitConverter.ToInt64(b8);
+            var us = new byte[16];
+            if (!ReadProcessMemory(h, pars + 0x38, us, 16, out _)) return null;
+            int len = BitConverter.ToUInt16(us, 0);
+            IntPtr buf = (IntPtr)BitConverter.ToInt64(us, 8);
+            if (len == 0 || len > 4096 || buf == IntPtr.Zero) return null;
+            var chars = new byte[len];
+            if (!ReadProcessMemory(h, buf, chars, len, out _)) return null;
+            return System.Text.Encoding.Unicode.GetString(chars).TrimEnd('\\');
+        }
+        catch { return null; }
+        finally { CloseHandle(h); }
+    }
+
     public readonly record struct ProcEntry(uint Pid, uint Ppid, string Name);
 
     public static List<ProcEntry> SnapshotProcesses()

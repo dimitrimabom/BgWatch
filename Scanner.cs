@@ -79,6 +79,9 @@ internal sealed class Scanner
         public double SmoothIo;
         public string? OutputFile;
         public int SearchTicks;
+        public string? Cwd;
+        public bool CwdRead;
+        public string? ServerUrl, Label;
         // Pourcentage « faible » (un 45% isolé) : on n'y croit qu'après l'avoir vu changer une fois.
         public double? WeakSeen;
         public bool WeakConfirmed;
@@ -322,6 +325,9 @@ internal sealed class Scanner
         string shellName;
         string title = Shells.Title(c.Name, cp.CommandLine), commandLine = cp.CommandLine;
         string? historyKey = DurationHistory.KeyFor(title);
+        string labelCommand = title;
+        bool described = false;
+        if (!jt.CwdRead) { jt.CwdRead = true; jt.Cwd = Native.GetCurrentDirectory(c.Pid) ?? Native.GetCurrentDirectory(host.Pid); }
         if (claude)
         {
             // Claude écrit la sortie de chaque commande dans un fichier .output.
@@ -335,6 +341,9 @@ internal sealed class Scanner
                 if (!_adopted.ContainsKey(c.Pid)) _known[c.Pid] = (cp.Creation, ev);
                 title = Clip(ev.Description ?? FirstLine(ev.Command));
                 commandLine = ev.Command;
+                labelCommand = ev.Command;
+                described = ev.Description != null;
+                if (ev.Cwd != null) jt.Cwd = ev.Cwd;
                 if (ev.Project is string proj) shellName = "Claude · " + proj;
             }
         }
@@ -350,6 +359,9 @@ internal sealed class Scanner
             Pid = c.Pid,
             Title = title,
             HistoryKey = historyKey,
+            LabelCommand = labelCommand,
+            HasDescription = described,
+            Cwd = jt.Cwd,
             CommandLine = commandLine,
             ExeName = c.Name,
             ShellName = shellName,
@@ -446,7 +458,10 @@ internal sealed class Scanner
     /// </summary>
     JobSnapshot Finish(JobTrack jt, JobSnapshot snap, ConsoleTail? tail)
     {
-        var p = tail != null ? ProgressParser.Parse(tail) : null;
+        var lab = Labeler.Label(snap.LabelCommand, snap.Cwd, tail?.Lines);
+        var p = tail != null ? ProgressParser.Parse(tail, lab.Tool) : null;
+        jt.ServerUrl ??= lab.ServerUrl;            // l'adresse s'affiche une fois au démarrage du serveur : on la garde
+        jt.Label = lab.Label ?? jt.Label;
 
         if (p?.Percent is double v && !p.Strong && !jt.WeakConfirmed)
         {
@@ -454,7 +469,8 @@ internal sealed class Scanner
             else { jt.WeakSeen = v; p = p with { Percent = null }; }
         }
 
-        if (p?.Percent == null && snap.HistoryKey is string key && _history.Typical(key) is TimeSpan typical)
+        // Un serveur tourne jusqu'à ce qu'on l'arrête : pas d'estimation de durée.
+        if (p?.Percent == null && jt.ServerUrl == null && snap.HistoryKey is string key && _history.Typical(key) is TimeSpan typical)
         {
             var elapsed = DateTime.Now - snap.StartedAt;
             double pct = elapsed / typical * 100;
@@ -467,7 +483,13 @@ internal sealed class Scanner
         string[]? last = tail?.Lines.Take(Math.Min(tail.Lines.Length, tail.CursorIndex + 3))
             .Where(l => !string.IsNullOrWhiteSpace(l) && !ProgressParser.IsPrompt(l)).TakeLast(4).ToArray();
 
-        snap = snap with { Progress = p, LastLines = last is { Length: > 0 } ? last : jt.Last?.LastLines };
+        snap = snap with
+        {
+            Progress = p,
+            LastLines = last is { Length: > 0 } ? last : jt.Last?.LastLines,
+            Label = jt.Label,
+            ServerUrl = jt.ServerUrl,
+        };
         jt.Last = snap;
         return snap;
     }
@@ -495,6 +517,9 @@ internal sealed class Scanner
             Pid = he.Pid,
             Title = ev != null ? Clip(ev.Description ?? FirstLine(ev.Command)) : L.T($"Commande {shell} de Claude", $"Claude {shell} command"),
             HistoryKey = ev != null ? DurationHistory.KeyFor(FirstLine(ev.Command)) : null,
+            LabelCommand = ev?.Command,
+            HasDescription = ev?.Description != null,
+            Cwd = ev?.Cwd,
             CommandLine = ev?.Command ?? L.T("(commande lancée par Claude, texte non visible de l'extérieur)", "(command run by Claude, text not visible from outside)"),
             ExeName = he.Name,
             ShellName = ev?.Project is string proj ? "Claude · " + proj : "Claude",
@@ -552,6 +577,8 @@ internal sealed class Scanner
             Pid = he.Pid,
             Title = title.Length > 90 ? title[..89] + "…" : title,
             HistoryKey = DurationHistory.KeyFor(hs.Title),
+            LabelCommand = hs.Title,
+            Cwd = jt.CwdRead ? jt.Cwd : (jt.CwdRead = true, jt.Cwd = Native.GetCurrentDirectory(he.Pid)).Item2,
             CommandLine = hs.Title ?? L.T("(commande interne du shell)", "(built-in shell command)"),
             ExeName = he.Name,
             ShellName = Shells.Pretty(he.Name),
