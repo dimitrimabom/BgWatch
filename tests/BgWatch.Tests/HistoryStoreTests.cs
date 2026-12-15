@@ -3,6 +3,7 @@ using Xunit;
 
 namespace BgWatch.Tests;
 
+[Collection("history")]
 public class HistoryStoreTests
 {
     static JobSnapshot Job(string title, DateTime ended) => new()

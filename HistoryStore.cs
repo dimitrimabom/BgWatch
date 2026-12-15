@@ -19,7 +19,10 @@ internal static class HistoryStore
         {
             if (!File.Exists(FilePath)) return new();
             var list = JsonSerializer.Deserialize<List<JobSnapshot>>(File.ReadAllText(FilePath)) ?? new();
-            return Trim(list, days);
+            var clean = list.Select(Secrets.Redact).ToList();
+            // Des secrets enregistrés par une version précédente : le fichier est réécrit sans eux.
+            if (JsonSerializer.Serialize(clean) != JsonSerializer.Serialize(list)) Save(clean);
+            return Trim(clean, days);
         }
         catch (Exception ex) { Log.Error(ex); return new(); }
     }

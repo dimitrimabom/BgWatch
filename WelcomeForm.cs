@@ -36,8 +36,8 @@ internal sealed class WelcomeForm : Form
         "BgWatch has no window: it lives next to the clock. If you can't see its icon, click the ^ arrow, then drag the icon onto the taskbar to keep it visible.");
     readonly string _readsTitle = L.T("Ce que BgWatch lit", "What BgWatch reads");
     readonly string _reads = L.T(
-        "Pour trouver les pourcentages, BgWatch lit le texte affiché dans vos consoles (PowerShell, cmd, bash) et la sortie des commandes lancées par Claude. Tout reste sur ce PC : rien n'est envoyé sur Internet. La durée et l'historique des commandes (avec leur ligne complète) restent enregistrés sur ce PC.",
-        "To find progress percentages, BgWatch reads the text shown in your consoles (PowerShell, cmd, bash) and the output of commands run by Claude. Everything stays on this PC: nothing is sent over the internet. Command durations and history (with full command lines) are saved on this PC.");
+        "Pour trouver les pourcentages, BgWatch lit le texte affiché dans vos consoles (PowerShell, cmd, bash) et la sortie des commandes lancées par Claude. Tout reste sur ce PC : rien n'est envoyé sur Internet. La durée et l'historique des commandes restent enregistrés sur ce PC ; les mots de passe et jetons reconnus sont masqués.",
+        "To find progress percentages, BgWatch reads the text shown in your consoles (PowerShell, cmd, bash) and the output of commands run by Claude. Everything stays on this PC: nothing is sent over the internet. Command durations and history are saved on this PC; recognised passwords and tokens are masked.");
     readonly string _choicesTitle = L.T("Vos choix", "Your choices");
     readonly string _optClaude = L.T("Suivre les commandes lancées par Claude", "Track commands run by Claude");
     readonly string _optStartup = L.T("Lancer BgWatch au démarrage de Windows", "Start BgWatch with Windows");

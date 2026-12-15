@@ -458,6 +458,7 @@ internal sealed class Scanner
     /// </summary>
     JobSnapshot Finish(JobTrack jt, JobSnapshot snap, ConsoleTail? tail)
     {
+        snap = Secrets.Redact(snap); // mots de passe et jetons masqués avant tout usage
         var lab = Labeler.Label(snap.LabelCommand, snap.Cwd, tail?.Lines);
         var p = tail != null ? ProgressParser.Parse(tail, lab.Tool) : null;
         jt.ServerUrl ??= lab.ServerUrl;            // l'adresse s'affiche une fois au démarrage du serveur : on la garde
@@ -490,6 +491,7 @@ internal sealed class Scanner
             Label = jt.Label,
             ServerUrl = jt.ServerUrl,
         };
+        snap = Secrets.Redact(snap); // ce que la commande a affiché (dernières lignes, progression)
         jt.Last = snap;
         return snap;
     }
