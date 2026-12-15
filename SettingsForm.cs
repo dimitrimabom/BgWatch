@@ -123,8 +123,21 @@ internal sealed class SettingsForm : Form
             y += S(42);
         }
         TextRenderer.DrawText(g, $"BgWatch {AppInfo.VersionText}", _fDesc, new Rectangle(S(22), ClientSize.Height - S(52), navW - S(30), S(20)), Theme.Dim, One);
-        TextRenderer.DrawText(g, L.T($"Développé par {AppInfo.Company}", $"Developed by {AppInfo.Company}"), _fDesc,
-            new Rectangle(S(22), ClientSize.Height - S(32), navW - S(30), S(20)), Theme.Dim, One);
+        // « Développé par altplus » : « altplus » est un lien vers le site de l'entreprise.
+        string by = L.T("Développé par ", "Developed by ");
+        int byY = ClientSize.Height - S(32);
+        var bySize = TextRenderer.MeasureText(g, by, _fDesc, Size.Empty, TextFormatFlags.NoPadding);
+        TextRenderer.DrawText(g, by, _fDesc, new Rectangle(S(22), byY, bySize.Width + S(2), S(20)), Theme.Dim, One | TextFormatFlags.NoPadding);
+        var nameSize = TextRenderer.MeasureText(g, AppInfo.Company, _fDesc, Size.Empty, TextFormatFlags.NoPadding);
+        var link = new Rectangle(S(22) + bySize.Width + S(1), byY, nameSize.Width + S(2), S(20));
+        int linkHit = AddHit(link, () => Updater.OpenUrl(AppInfo.CompanyUrl));
+        TextRenderer.DrawText(g, AppInfo.Company, _fDesc, link, Theme.Accent, One | TextFormatFlags.NoPadding);
+        if (linkHit == _hoverHit)
+        {
+            using var underline = new Pen(Theme.Accent, 1);
+            int uy = byY + S(10) + nameSize.Height / 2;
+            g.DrawLine(underline, link.X, uy, link.X + nameSize.Width, uy);
+        }
 
         // ── Options de la rubrique
         var sec = _sections[_current];

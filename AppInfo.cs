@@ -20,6 +20,7 @@ internal static class AppInfo
 
     /// <summary>Entreprise qui développe BgWatch (toujours en minuscules, comme sur son logo).</summary>
     public const string Company = "altplus";
+    public const string CompanyUrl = "https://www.altplus.dev/";
 
     public static string VersionText => Version.ToString(3);
 

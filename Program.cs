@@ -95,7 +95,8 @@ internal static class Program
         }
 
         // Diagnostic : BgWatch.exe --render sortie.png  → dessine le panneau dans une image.
-        // Diagnostic : --light / --dark forcent le thème des rendus ci-dessous.
+        // Diagnostic : --en force l'anglais, --light le thème clair pour les rendus ci-dessous.
+        if (args.Contains("--en")) L.Fr = false;
         if (args.Contains("--light")) Theme.Apply(ThemeMode.Light);
 
         // Diagnostic : BgWatch.exe --render-settings sortie.png [section] → la fenêtre de réglages (valeurs d'exemple).
@@ -127,7 +128,9 @@ internal static class Program
             _ = f.Handle;
             using var bmp = new Bitmap(f.Width, f.Height); // fenêtre entière, barre de titre comprise
             f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.Size));
-            bmp.Save(args[rs + 1]);
+            var origin = f.PointToScreen(Point.Empty);
+            using var content = bmp.Clone(new Rectangle(origin.X - f.Left, origin.Y - f.Top, f.ClientSize.Width, f.ClientSize.Height), bmp.PixelFormat);
+            content.Save(args[rs + 1]); // le contenu seul, sans la bordure de fenêtre
             return;
         }
 
@@ -135,10 +138,17 @@ internal static class Program
         if (ren >= 0 && ren + 1 < args.Length)
         {
             Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
-            var scanner = new Scanner();
+            // --sample : n'affiche que des tâches d'exemple (captures publiques : aucune commande réelle du PC).
+            bool sample = args.Contains("--sample");
             var finished = new List<JobSnapshot>();
-            TickResult r = scanner.Tick(false);
-            for (int i = 0; i < 3; i++) { Thread.Sleep(1000); r = scanner.Tick(false); finished.AddRange(r.Finished); }
+            TickResult r = new([], []);
+            if (!sample)
+            {
+                var scanner = new Scanner();
+                r = scanner.Tick(false);
+                for (int i = 0; i < 3; i++) { Thread.Sleep(1000); r = scanner.Tick(false); finished.AddRange(r.Finished); }
+            }
+            else r = new(DemoJobs(), []);
             using var list = new JobListControl { Running = r.Running, Finished = finished, Phase = 20 };
             if (args.Contains("--sample-update"))
             {
@@ -159,9 +169,10 @@ internal static class Program
                               S("npm run test", 48, 1, 12, ["FAIL src/app.test.ts", "  ✕ renders header (23 ms)", "Tests: 1 failed, 41 passed"]),
                               S("git pull", 6, 0, 40), S("python train.py", 1830, 0xC000013A, 95)];
                 list.TodayExpanded = true;
+                if (sample) list.Running = list.Running.Take(1).ToList(); // la capture montre surtout l'historique
             }
             int full = list.LayoutItems(420);
-            int h = Math.Min(full, 460); // même hauteur max que le panneau sur un petit écran
+            int h = Math.Min(full, sample ? 900 : 460); // même hauteur max que le panneau sur un petit écran
             list.Size = new Size(420, h);
             list.LayoutItems(420);
             using var bmp = new Bitmap(420, h);
@@ -188,6 +199,27 @@ internal static class Program
         Application.ThreadException += (_, e) => Log.Error(e.Exception);
         AppDomain.CurrentDomain.UnhandledException += (_, e) => { if (e.ExceptionObject is Exception ex) Log.Error(ex); };
         Application.Run(new TrayApp(showSignal, showOnStart: args.Contains("--show"), autostart: args.Contains("--autostart")));
+    }
+
+    /// <summary>Tâches d'exemple pour les captures publiques.</summary>
+    static List<JobSnapshot> DemoJobs()
+    {
+        var now = DateTime.Now;
+        JobSnapshot J(string label, string cmd, string shell, int sec, ProgressInfo? p, string? url = null) => new()
+        {
+            Key = label, Title = cmd, Label = label, CommandLine = cmd, ExeName = "x", ShellName = shell,
+            StartedAt = now.AddSeconds(-sec), Progress = p, ServerUrl = url, CpuPercent = 7, MemoryBytes = 182 * 1024 * 1024,
+        };
+        return
+        [
+            J(L.T("Téléchargement du dépôt linux", "Cloning repository linux"), "git clone https://github.com/torvalds/linux.git", "PowerShell 7", 94,
+              new ProgressInfo(46, "12.4 MiB/s", "0:58", L.T("Réception des objets · 48 %", "Receiving objects · 48%"))),
+            J(L.T("Installation de torch", "Installing torch"), "pip install torch", "PowerShell 7", 41,
+              new ProgressInfo(72, "25.1 MB/s", "0:16", "Downloading torch-2.5.1-cp312-win_amd64.whl  1.8/2.5 GB")),
+            J(L.T("Compilation de l'APK Android de mon-appli (release)", "Building the Android APK of my-app (release)"), "flutter build apk --release", "Claude · my-app", 128,
+              new ProgressInfo(64, null, "≈ 1 min 12 s", L.T("Gradle : assembleRelease", "Gradle: assembleRelease"), Estimated: true)),
+            J(L.T("Serveur de développement de mon-site", "my-site dev server"), "npm run dev", "PowerShell 7", 754, null, "http://localhost:5173"),
+        ];
     }
 
     static void Dump(string path, bool all, int seconds)

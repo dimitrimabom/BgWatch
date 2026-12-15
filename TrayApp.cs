@@ -39,7 +39,7 @@ internal sealed class TrayApp : ApplicationContext
         menu.Items.Add(L.T("Réglages…", "Settings…"), null, (_, _) => OpenSettings());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(L.T("Rechercher les mises à jour", "Check for updates"), null, (_, _) => CheckForUpdates(manual: true));
-        menu.Items.Add(new ToolStripMenuItem($"BgWatch {AppInfo.VersionText} · {AppInfo.Company}") { Enabled = false });
+        menu.Items.Add($"BgWatch {AppInfo.VersionText} · {AppInfo.Company}", null, (_, _) => Updater.OpenUrl(AppInfo.CompanyUrl));
 
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(L.T("Quitter", "Quit"), null, (_, _) => ExitThread());

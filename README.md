@@ -5,11 +5,13 @@
 <p>
   <!-- Mode sombre de GitHub : logo au « plus » blanc. Partout ailleurs (mode clair, VS Code, mobile…) : le badge
        sur fond blanc, lisible sur tous les fonds et identique au logo sur fond clair. -->
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/altplus-logo-dark.png">
-    <img src="assets/altplus-logo-badge.png" alt="altplus" height="40">
-  </picture>
-  <br><sub>Développé par <b>altplus</b> · Developed by <b>altplus</b></sub>
+  <a href="https://www.altplus.dev/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="assets/altplus-logo-dark.png">
+      <img src="assets/altplus-logo-badge.png" alt="altplus" height="40">
+    </picture>
+  </a>
+  <br><sub>Développé par <a href="https://www.altplus.dev/"><b>altplus</b></a> · Developed by <a href="https://www.altplus.dev/"><b>altplus</b></a></sub>
 </p>
 
 Petite appli de la barre des tâches Windows qui montre **ce qui tourne dans vos terminaux et dans Claude Code** : la commande, depuis combien de temps, et **l'avancement** (pourcentage, vitesse, temps restant) quand la commande l'affiche.
@@ -38,7 +40,7 @@ Pas de droits administrateur, rien d'autre à installer (.NET est inclus). Windo
 
 ## Ce que BgWatch lit
 
-Pour trouver les pourcentages, BgWatch lit le texte affiché dans vos consoles (PowerShell, cmd, bash) et la sortie des commandes lancées par Claude Code (`%TEMP%\claude\…\*.output`). Tout reste sur votre PC et rien n'est envoyé. Seule la durée des commandes est enregistrée (`%USERPROFILE%\.bgwatch\durations.json`, avec des noms courts comme « flutter build apk », sans arguments ni chemins), pour les estimations ; « Oublier les durées enregistrées » l'efface. La seule connexion réseau sert à vérifier la dernière version sur GitHub.
+Pour trouver les pourcentages, BgWatch lit le texte affiché dans vos consoles (PowerShell, cmd, bash) et la sortie des commandes lancées par Claude Code (`%TEMP%\claude\…\*.output`). Tout reste sur votre PC et rien n'est envoyé. Sont enregistrés, dans `%USERPROFILE%\.bgwatch` : les réglages ; la durée des commandes (`durations.json`, noms courts comme « flutter build apk », sans arguments ni chemins), pour les estimations ; et l'historique des tâches terminées (`history.json`), **avec leur ligne de commande complète et leurs dernières lignes**, 7 jours par défaut. Une commande qui contient un mot de passe ou un jeton s'y retrouve donc : clic droit sur l'historique pour l'effacer. Les seules connexions réseau vont à GitHub : recherche de la dernière version et téléchargement de l'installateur.
 
 ### Titres précis pour Claude (optionnel)
 
@@ -89,10 +91,10 @@ A small Windows taskbar app that shows **what is running in your terminals and i
 
 **Precise titles for Claude (optional):** right-click → **Precise titles for Claude (hook)…** adds an async [hook](https://code.claude.com/docs/en/hooks) to `~/.claude/settings.json` (a backup is kept) so Claude sends BgWatch each command's description and project, and Claude's background bash tasks stay tracked. Uninstalling BgWatch removes the hook.
 
-**Privacy:** BgWatch reads the text shown in your consoles and the output of Claude Code commands to find progress. Nothing is sent anywhere; only command durations are saved locally (short names, no arguments) for estimates. The only network request checks GitHub for the latest version.
+**Privacy:** BgWatch reads the text shown in your consoles and the output of Claude Code commands to find progress. Nothing you run is sent anywhere. Saved locally in `%USERPROFILE%\.bgwatch`: settings, command durations (short names, no arguments) and the history of finished tasks **including their full command line and last output lines** (7 days by default, can be cleared). The only network requests go to GitHub, to check for and download updates.
 
 **Updates:** once a day BgWatch checks the latest release, verifies the installer's SHA-256 checksum, installs it silently and restarts. If Claude Code changes how it runs commands, BgWatch looks for an update and otherwise offers a **Report the problem** button that opens a prefilled issue.
 
 **Build:** .NET 10 SDK + Inno Setup 6, then `.\release.ps1 -Version x.y.z` (local build in `dist\`). Releases are built and published by GitHub Actions when a `vX.Y.Z` tag is pushed (`.\release.ps1 -Version x.y.z -Publish` creates and pushes the tag).
 
-BgWatch is developed by **altplus**.
+BgWatch is developed by [**altplus**](https://www.altplus.dev/).

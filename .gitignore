@@ -6,3 +6,4 @@ dist/
 *.user
 .vs/
 publish-autonome-x86/
+.claude/

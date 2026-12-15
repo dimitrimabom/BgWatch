@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Génère le manifest winget altplus.BgWatch d'une version déjà publiée sur GitHub, puis le valide.
 
@@ -15,7 +15,7 @@ $ErrorActionPreference = 'Stop'
 $id = 'altplus.BgWatch'
 $repo = 'https://github.com/dimitrimabom/BgWatch'
 $setupUrl = "$repo/releases/download/v$Version/BgWatch-Setup-$Version.exe"
-$schema = '1.10.0'
+$schema = '1.28.0'
 
 $setupUrl86 = "$repo/releases/download/v$Version/BgWatch-x86-Setup-$Version.exe"
 
@@ -78,7 +78,7 @@ PackageIdentifier: $id
 PackageVersion: $Version
 PackageLocale: en-US
 Publisher: altplus
-PublisherUrl: https://github.com/dimitrimabom
+PublisherUrl: https://www.altplus.dev/
 PublisherSupportUrl: $repo/issues
 Author: altplus
 PackageName: BgWatch

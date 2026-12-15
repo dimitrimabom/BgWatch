@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BgWatch — voyez ce qui tourne en arrière-plan | altplus</title>
+<meta name="description" content="Petite application Windows qui montre ce qui tourne dans vos terminaux et dans Claude Code, avec l'avancement. Développée par altplus.">
+<link rel="icon" type="image/png" href="img/bgwatch.png">
+<style>
+:root{--bg:#f6f6f7;--surface:#fff;--text:#16171a;--muted:#5b5f68;--line:#e4e5e8;--brand:#005fb8;--on-brand:#fff;--shadow:0 18px 50px rgba(15,18,28,.14)}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1012;--surface:#191b1f;--text:#f2f3f5;--muted:#a6abb5;--line:#2a2d33;--brand:#4cc2ff;--on-brand:#001a2e;--shadow:0 18px 50px rgba(0,0,0,.55)}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 "Segoe UI",system-ui,-apple-system,sans-serif}
+a{color:var(--brand)}
+.wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 0}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:18px}
+.brand img{width:30px;height:30px}
+nav{display:flex;align-items:center;gap:18px;font-size:14px}
+nav a{color:var(--muted);text-decoration:none}
+nav a:hover{color:var(--text)}
+button.lang{font:inherit;font-size:13px;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:4px 12px;cursor:pointer}
+.hero{display:grid;grid-template-columns:1.1fr .9fr;gap:48px;align-items:center;padding:40px 0 64px}
+h1{font-size:clamp(32px,4.6vw,50px);line-height:1.12;margin:0 0 18px;letter-spacing:-.02em}
+h2{font-size:28px;line-height:1.25;margin:0 0 8px}
+h3{font-size:17px;margin:0 0 6px}
+.lead{font-size:19px;color:var(--muted);margin:0 0 28px}
+.actions{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
+.btn{display:inline-block;background:var(--brand);color:var(--on-brand);text-decoration:none;font-weight:600;padding:13px 24px;border-radius:10px}
+.btn:hover{filter:brightness(1.07)}
+.fine{font-size:13px;color:var(--muted);margin:14px 0 0}
+.shot{display:block;width:100%;height:auto;border-radius:14px;box-shadow:var(--shadow);border:1px solid var(--line)}
+.hero .shot{max-width:420px;justify-self:end}
+section{padding:56px 0;border-top:1px solid var(--line)}
+.sub{color:var(--muted);margin:0 0 32px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px}
+.card p{margin:0;color:var(--muted);font-size:15px}
+.two{display:grid;grid-template-columns:.8fr 1.2fr;gap:28px;align-items:start}
+.themes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),420px));gap:32px;justify-content:center}
+figure{margin:0}
+figcaption{font-size:14px;color:var(--muted);margin-top:10px;text-align:center}
+ul{padding-left:20px;margin:0}
+li{margin-bottom:8px}
+code{font-family:Consolas,"Cascadia Mono",monospace;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:14px}
+footer{border-top:1px solid var(--line);padding:32px 0 48px;display:flex;flex-wrap:wrap;gap:20px;align-items:center;justify-content:space-between;color:var(--muted);font-size:14px}
+footer img{height:34px;width:auto;display:block}
+[lang-only]{display:none}
+html[lang="fr"] [lang-only="fr"],html[lang="en"] [lang-only="en"]{display:revert}
+@media (max-width:820px){.hero,.two{grid-template-columns:1fr}.hero .shot{justify-self:center}nav .hide{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand"><img src="img/bgwatch.png" alt=""><span>BgWatch</span></div>
+    <nav>
+      <a class="hide" href="#features"><span lang-only="fr">Fonctions</span><span lang-only="en">Features</span></a>
+      <a class="hide" href="#privacy"><span lang-only="fr">Confidentialité</span><span lang-only="en">Privacy</span></a>
+      <a class="hide" href="https://github.com/dimitrimabom/BgWatch">GitHub</a>
+      <button class="lang" type="button" id="lang">EN</button>
+    </nav>
+  </header>
+
+  <main>
+    <div class="hero">
+      <div>
+        <h1 lang-only="fr">Voyez ce qui tourne en arrière-plan, et où ça en est.</h1>
+        <h1 lang-only="en">See what is running in the background, and how far it is.</h1>
+        <p class="lead" lang-only="fr">BgWatch vit dans la barre des tâches de Windows. Il suit les commandes de vos terminaux et de Claude Code : ce qu'elles font, depuis quand, et leur avancement.</p>
+        <p class="lead" lang-only="en">BgWatch lives in the Windows taskbar. It follows the commands in your terminals and in Claude Code: what they do, for how long, and their progress.</p>
+        <div class="actions">
+          <a class="btn" id="dl64" href="https://github.com/dimitrimabom/BgWatch/releases/latest"><span lang-only="fr">Télécharger pour Windows</span><span lang-only="en">Download for Windows</span></a>
+          <a id="dl32" href="https://github.com/dimitrimabom/BgWatch/releases/latest"><span lang-only="fr">Version 32 bits</span><span lang-only="en">32-bit version</span></a>
+        </div>
+        <p class="fine" lang-only="fr">Gratuit et open source (MIT). Windows 10 ou 11, sans droits administrateur. L'installateur n'est pas signé : si Windows affiche un avertissement, choisissez « Informations complémentaires », puis « Exécuter quand même ».</p>
+        <p class="fine" lang-only="en">Free and open source (MIT). Windows 10 or 11, no admin rights. The installer is not signed: if Windows shows a warning, choose “More info”, then “Run anyway”.</p>
+      </div>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="img/panel-dark.png">
+        <img class="shot" src="img/panel-light.png" width="420" alt="Panneau BgWatch : un clonage git à 46 %, une installation à 72 %, une compilation estimée à 64 % et un serveur de développement. / BgWatch panel showing a git clone, an install, a build and a dev server.">
+      </picture>
+    </div>
+
+    <section id="themes">
+      <h2 lang-only="fr">Clair ou sombre</h2>
+      <h2 lang-only="en">Light or dark</h2>
+      <p class="sub" lang-only="fr">BgWatch suit le thème de Windows, ou celui que vous choisissez dans les réglages.</p>
+      <p class="sub" lang-only="en">BgWatch follows the Windows theme, or the one you pick in the settings.</p>
+      <div class="themes">
+        <figure>
+          <img class="shot" src="img/panel-light.png" loading="lazy" width="420" alt="Panneau BgWatch en thème clair / BgWatch panel, light theme">
+          <figcaption><span lang-only="fr">Thème clair</span><span lang-only="en">Light theme</span></figcaption>
+        </figure>
+        <figure>
+          <img class="shot" src="img/panel-dark.png" loading="lazy" width="420" alt="Panneau BgWatch en thème sombre / BgWatch panel, dark theme">
+          <figcaption><span lang-only="fr">Thème sombre</span><span lang-only="en">Dark theme</span></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="features">
+      <h2 lang-only="fr">En un coup d'œil</h2>
+      <h2 lang-only="en">At a glance</h2>
+      <p class="sub" lang-only="fr">Pas besoin de revenir dans chaque fenêtre pour savoir où vous en êtes.</p>
+      <p class="sub" lang-only="en">No need to go back to each window to know where things stand.</p>
+      <div class="cards">
+        <div class="card">
+          <h3 lang-only="fr">Des titres clairs</h3><h3 lang-only="en">Clear titles</h3>
+          <p lang-only="fr">« Installation de torch » plutôt qu'une ligne de commande illisible, avec la commande juste en dessous.</p>
+          <p lang-only="en">“Installing torch” instead of an unreadable command line, with the command right below.</p>
+        </div>
+        <div class="card">
+          <h3 lang-only="fr">Un avancement fiable</h3><h3 lang-only="en">Reliable progress</h3>
+          <p lang-only="fr">Pourcentage, vitesse et temps restant, avec des règles propres à git, Docker et Flutter. Sinon, une estimation d'après les fois précédentes.</p>
+          <p lang-only="en">Percentage, speed and time left, with dedicated rules for git, Docker and Flutter. Otherwise, an estimate from previous runs.</p>
+        </div>
+        <div class="card">
+          <h3 lang-only="fr">Claude Code aussi</h3><h3 lang-only="en">Claude Code too</h3>
+          <p lang-only="fr">Les commandes de Claude apparaissent avec leur projet. Un hook optionnel affiche la description que Claude leur donne.</p>
+          <p lang-only="en">Claude's commands show up with their project. An optional hook displays the description Claude gives them.</p>
+        </div>
+        <div class="card">
+          <h3 lang-only="fr">Des alertes discrètes</h3><h3 lang-only="en">Quiet alerts</h3>
+          <p lang-only="fr">Une notification quand une longue tâche se termine, ou seulement pour celles que vous choisissez.</p>
+          <p lang-only="en">A notification when a long task finishes, or only for the ones you pick.</p>
+        </div>
+        <div class="card">
+          <h3 lang-only="fr">Toujours à portée</h3><h3 lang-only="en">Always at hand</h3>
+          <p lang-only="fr">Panneau épinglable au premier plan, raccourci Ctrl+Alt+B, thème clair ou sombre.</p>
+          <p lang-only="en">A panel you can pin on top, the Ctrl+Alt+B shortcut, light or dark theme.</p>
+        </div>
+        <div class="card">
+          <h3 lang-only="fr">Toujours à jour</h3><h3 lang-only="en">Always up to date</h3>
+          <p lang-only="fr">Mises à jour automatiques depuis GitHub, empreinte vérifiée avant installation. Désactivables.</p>
+          <p lang-only="en">Automatic updates from GitHub, checksum verified before installing. Can be turned off.</p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="two">
+        <figure>
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="img/history-dark.png">
+            <img class="shot" src="img/history-light.png" loading="lazy" width="420" alt="Historique des tâches terminées / History of finished tasks">
+          </picture>
+          <figcaption><span lang-only="fr">L'historique, avec la dernière ligne des échecs</span><span lang-only="en">History, with the last line of failures</span></figcaption>
+        </figure>
+        <figure>
+          <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="img/settings-dark.png">
+            <img class="shot" src="img/settings-light.png" loading="lazy" width="900" alt="Fenêtre de réglages / Settings window">
+          </picture>
+          <figcaption><span lang-only="fr">Les réglages, par rubriques</span><span lang-only="en">Settings, by section</span></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="privacy">
+      <h2 lang-only="fr">Vos commandes restent chez vous</h2>
+      <h2 lang-only="en">Your commands stay with you</h2>
+      <div lang-only="fr">
+        <ul>
+          <li><b>Ce que BgWatch lit :</b> les programmes en cours, leur ligne de commande et leur dossier, le texte affiché dans vos consoles et la sortie des commandes de Claude Code.</li>
+          <li><b>Ce qu'il enregistre, sur votre PC uniquement</b> (<code>%USERPROFILE%\.bgwatch</code>) : vos réglages, la durée des commandes, et l'historique des tâches terminées avec leur ligne de commande et leurs dernières lignes (7 jours par défaut, effaçable).</li>
+          <li><b>Ce qui passe par Internet :</b> la recherche de mises à jour sur GitHub et le téléchargement de l'installateur. Aucune commande n'est envoyée, et il n'y a ni compte ni statistiques d'usage.</li>
+        </ul>
+      </div>
+      <div lang-only="en">
+        <ul>
+          <li><b>What BgWatch reads:</b> running programs, their command line and folder, the text shown in your consoles and the output of Claude Code commands.</li>
+          <li><b>What it saves, on your PC only</b> (<code>%USERPROFILE%\.bgwatch</code>): your settings, command durations, and the history of finished tasks with their command line and last lines (7 days by default, can be cleared).</li>
+          <li><b>What goes over the Internet:</b> the update check on GitHub and the installer download. No command is ever sent, and there is no account and no usage tracking.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <a href="https://www.altplus.dev/">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="img/altplus-logo-dark.png">
+        <img src="img/altplus-logo.png" alt="altplus">
+      </picture>
+    </a>
+    <div>
+      <span lang-only="fr">Développé par <a href="https://www.altplus.dev/">altplus</a></span>
+      <span lang-only="en">Developed by <a href="https://www.altplus.dev/">altplus</a></span>
+      · <a href="https://github.com/dimitrimabom/BgWatch">GitHub</a>
+      · <a href="https://github.com/dimitrimabom/BgWatch/issues"><span lang-only="fr">Signaler un problème</span><span lang-only="en">Report a problem</span></a>
+      · <a href="https://github.com/dimitrimabom/BgWatch/blob/main/LICENSE">MIT</a>
+    </div>
+  </footer>
+</div>
+<script>
+  var btn = document.getElementById('lang');
+  function setLang(l) {
+    document.documentElement.lang = l; btn.textContent = l === 'fr' ? 'EN' : 'FR';
+    // Les captures suivent la langue (img/ en français, img/en/ en anglais).
+    document.querySelectorAll('.shot, picture:has(.shot) source').forEach(function (el) {
+      var attr = el.tagName === 'SOURCE' ? 'srcset' : 'src';
+      el.setAttribute(attr, el.getAttribute(attr).replace(/^img\/(en\/)?/, l === 'en' ? 'img/en/' : 'img/'));
+    });
+  }
+  var saved = null; try { saved = localStorage.getItem('lang'); } catch (e) {}
+  setLang(saved || ((navigator.language || 'fr').toLowerCase().startsWith('fr') ? 'fr' : 'en'));
+  btn.addEventListener('click', function () {
+    var l = document.documentElement.lang === 'fr' ? 'en' : 'fr';
+    setLang(l); try { localStorage.setItem('lang', l); } catch (e) {}
+  });
+  // Liens directs vers l'installateur de la dernière version ; sans réponse de GitHub, ils mènent à la page des versions.
+  fetch('https://api.github.com/repos/dimitrimabom/BgWatch/releases/latest')
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (rel) {
+      if (!rel) return;
+      (rel.assets || []).forEach(function (a) {
+        if (/^BgWatch-Setup-[\d.]+\.exe$/.test(a.name)) document.getElementById('dl64').href = a.browser_download_url;
+        if (/^BgWatch-x86-Setup-[\d.]+\.exe$/.test(a.name)) document.getElementById('dl32').href = a.browser_download_url;
+      });
+    }).catch(function () {});
+</script>
+</body>
+</html>
