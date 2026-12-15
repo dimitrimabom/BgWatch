@@ -1,100 +1,176 @@
 # BgWatch
 
-*[English below](#english)*
+**English** · [Français](#français) · [Website](https://dimitrimabom.github.io/BgWatch/) · [Download](../../releases/latest)
+
+**See what is running in your terminals and in Claude Code, and how far it is, from the Windows taskbar.**
+
+You start a download, a build or an install, then move on to something else. BgWatch keeps an eye on it: what it is doing, for how long, and its progress.
 
 <p>
-  <!-- Mode sombre de GitHub : logo au « plus » blanc. Partout ailleurs (mode clair, VS Code, mobile…) : le badge
-       sur fond blanc, lisible sur tous les fonds et identique au logo sur fond clair. -->
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/img/en/panel-dark.png">
+    <img src="docs/img/en/panel-light.png" alt="BgWatch panel: a git clone, an install, a build and a dev server" width="420">
+  </picture>
+</p>
+
+## Features
+
+- **Clear titles** — “Installing torch”, “Cloning repository linux”, “Building the Android APK of my-app (release)”, with the exact command right below. An unknown command simply keeps its name.
+- **Progress** — percentage, speed and time left when the command prints them. Dedicated rules for **git** (one overall percentage that never goes back), **Docker** (all layers together) and **Flutter** (current step, then the file produced).
+- **Estimates** — a command that shows no progress gets one from its previous runs, marked “≈”.
+- **Dev servers** — `npm run dev`, `python -m http.server`… show their address instead of an endless bar.
+- **Claude Code** — the commands Claude runs show up too, with their project.
+- **History** — finished tasks are kept across restarts (7 days by default), with the last line of failures.
+- **Notifications** — for tasks longer than 30 seconds, or right-click a task → **Notify me when it finishes**.
+
+## Install
+
+1. Download `BgWatch-Setup-x.y.z.exe` from the [latest release](../../releases/latest). For 32-bit Windows 10, take `BgWatch-x86-Setup-x.y.z.exe`.
+2. Run it. The installer is not signed, so Windows may show “Windows protected your PC”: choose **More info → Run anyway**.
+3. On first launch, a welcome screen shows where the icon lives and lets you pick your options.
+
+Windows 10 or 11. No admin rights, and nothing else to install (.NET is included).
+
+Silent install: `BgWatch-Setup-x.y.z.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART`
+
+## Use
+
+| Do this | To get |
+|---|---|
+| Click the icon next to the clock, or press **Ctrl+Alt+B** | The panel with running tasks |
+| **Pin** button in the panel | The panel stays open, above other windows |
+| **Gear** button, or right-click the icon → **Settings…** | Tracking, notifications, panel (theme, history length) and system options |
+| Right-click a task | Copy its command line or last lines, get notified, stop the process |
+
+### Precise titles for Claude (optional)
+
+**Settings → Tracking → Precise titles for Claude (hook)** adds a [hook](https://code.claude.com/docs/en/hooks) to your Claude Code settings (`~/.claude/settings.json`, a backup is kept). BgWatch then receives each command's description and project, and keeps following Claude's background bash tasks. The hook runs in the background, writes nothing while BgWatch is closed, and is removed when you uninstall BgWatch.
+
+## Privacy
+
+- **What BgWatch reads:** running programs, their command line and folder, the text shown in your consoles, and the output of Claude Code commands.
+- **What it saves, on your PC only** (`%USERPROFILE%\.bgwatch`): your settings, command durations, and the history of finished tasks with their command line and last lines.
+- **Passwords and tokens** in recognised forms (`--password x`, `TOKEN=x`, `Authorization: …`, `https://user:secret@…`, GitHub, OpenAI or AWS tokens…) are replaced with `••••` before anything is displayed or saved. A secret passed with nothing announcing it cannot be detected. Right-click the history header to clear it.
+- **What goes over the Internet:** only the update check and installer download from GitHub. Nothing you run is sent, and there is no account and no usage tracking.
+
+## Updates
+
+Once a day, BgWatch checks the latest [release](../../releases), verifies the installer's SHA-256 checksum, installs it silently and restarts. You can turn this off in **Settings → System**.
+
+If Claude Code changes how it runs commands, BgWatch notices, looks for an update and otherwise offers to [report the problem](../../issues).
+
+## Limits
+
+- No percentage when a command prints none and has never run before (you still see its duration and activity).
+- Consoles run as administrator cannot be read.
+- Git Bash (mintty): the process is visible, not its text.
+
+## Build
+
+You need the .NET 10 SDK and [Inno Setup 6](https://jrsoftware.org/isinfo.php).
+
+```powershell
+dotnet test tests\BgWatch.Tests
+```
+
+```powershell
+.\release.ps1 -Version x.y.z
+```
+
+This builds both installers into `dist\` and sends nothing. To publish, add `-Publish -Notes "What's new"`: it tags `vx.y.z` and pushes it, and [GitHub Actions](.github/workflows/release.yml) tests, builds and creates the release.
+
+---
+
+## Français
+
+[English](#bgwatch) · [Site web](https://dimitrimabom.github.io/BgWatch/) · [Télécharger](../../releases/latest)
+
+**Voyez ce qui tourne dans vos terminaux et dans Claude Code, et où ça en est, depuis la barre des tâches de Windows.**
+
+Vous lancez un téléchargement, une compilation ou une installation, puis vous passez à autre chose. BgWatch garde un œil dessus : ce que ça fait, depuis combien de temps, et l'avancement.
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/img/panel-dark.png">
+    <img src="docs/img/panel-light.png" alt="Panneau BgWatch : un clonage git, une installation, une compilation et un serveur de développement" width="420">
+  </picture>
+</p>
+
+### Fonctions
+
+- **Des titres clairs** : « Installation de torch », « Téléchargement du dépôt linux », « Compilation de l'APK Android de mon-appli (release) », avec la commande exacte juste en dessous. Une commande inconnue garde simplement son nom.
+- **L'avancement** : pourcentage, vitesse et temps restant quand la commande les affiche. Des règles propres à **git** (un pourcentage global qui ne recule pas), **Docker** (toutes les couches ensemble) et **Flutter** (l'étape en cours, puis le fichier produit).
+- **Des estimations** : une commande qui n'affiche rien en reçoit une d'après ses exécutions précédentes, marquée « ≈ ».
+- **Les serveurs de développement** : `npm run dev`, `python -m http.server`… affichent leur adresse au lieu d'une barre sans fin.
+- **Claude Code** : les commandes lancées par Claude apparaissent aussi, avec leur projet.
+- **Un historique** : les tâches terminées sont conservées d'un démarrage à l'autre (7 jours par défaut), avec la dernière ligne des échecs.
+- **Des notifications** : pour les tâches de plus de 30 secondes, ou clic droit sur une tâche → **Me prévenir quand elle se termine**.
+
+### Installer
+
+1. Téléchargez `BgWatch-Setup-x.y.z.exe` depuis la [dernière version](../../releases/latest). Pour Windows 10 32 bits, prenez `BgWatch-x86-Setup-x.y.z.exe`.
+2. Lancez-le. L'installateur n'est pas signé, Windows peut donc afficher « Windows a protégé votre ordinateur » : **Informations complémentaires → Exécuter quand même**.
+3. Au premier lancement, un écran d'accueil montre où se trouve l'icône et vous laisse choisir vos options.
+
+Windows 10 ou 11. Sans droits administrateur, et rien d'autre à installer (.NET est inclus).
+
+Installation silencieuse : `BgWatch-Setup-x.y.z.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART`
+
+### Utilisation
+
+| Faites ceci | Pour obtenir |
+|---|---|
+| Clic sur l'icône près de l'horloge, ou **Ctrl+Alt+B** | Le panneau des tâches en cours |
+| Bouton **épingle** du panneau | Le panneau reste ouvert, au-dessus des autres fenêtres |
+| **Roue dentée**, ou clic droit sur l'icône → **Réglages…** | Suivi, notifications, panneau (thème, durée de l'historique) et système |
+| Clic droit sur une tâche | Copier sa commande ou ses dernières lignes, être prévenu, arrêter le processus |
+
+#### Titres précis pour Claude (optionnel)
+
+**Réglages → Suivi → Titres précis pour Claude (hook)** ajoute un [hook](https://code.claude.com/docs/en/hooks) à vos réglages Claude Code (`~/.claude/settings.json`, avec une copie de sauvegarde). BgWatch reçoit alors la description et le projet de chaque commande, et continue de suivre les tâches de fond bash de Claude. Le hook tourne en arrière-plan, n'écrit rien quand BgWatch est fermé, et il est retiré à la désinstallation.
+
+### Confidentialité
+
+- **Ce que BgWatch lit :** les programmes en cours, leur ligne de commande et leur dossier, le texte affiché dans vos consoles et la sortie des commandes de Claude Code.
+- **Ce qu'il enregistre, sur votre PC uniquement** (`%USERPROFILE%\.bgwatch`) : vos réglages, la durée des commandes, et l'historique des tâches terminées avec leur ligne de commande et leurs dernières lignes.
+- **Les mots de passe et jetons** de forme reconnue (`--password x`, `TOKEN=x`, `Authorization: …`, `https://nom:secret@…`, jetons GitHub, OpenAI ou AWS…) sont remplacés par `••••` avant d'être affichés ou enregistrés. Un secret passé sans rien qui l'annonce ne peut pas être reconnu. Clic droit sur l'en-tête de l'historique pour l'effacer.
+- **Ce qui passe par Internet :** seulement la recherche de mises à jour et le téléchargement de l'installateur, sur GitHub. Rien de ce que vous exécutez n'est envoyé, et il n'y a ni compte ni statistiques d'usage.
+
+### Mises à jour
+
+Une fois par jour, BgWatch vérifie la dernière [version publiée](../../releases), contrôle l'empreinte SHA-256 de l'installateur, l'installe en silence et redémarre. Cela se désactive dans **Réglages → Système**.
+
+Si Claude Code change sa façon de lancer les commandes, BgWatch le détecte, cherche une mise à jour et, sinon, propose de [signaler le problème](../../issues).
+
+### Limites
+
+- Pas de pourcentage si la commande n'en affiche pas et n'a jamais tourné (la durée et l'activité restent visibles).
+- Les consoles lancées en administrateur ne sont pas lisibles.
+- Git Bash (mintty) : le processus est visible, pas son texte.
+
+### Compiler
+
+Il faut le SDK .NET 10 et [Inno Setup 6](https://jrsoftware.org/isinfo.php).
+
+```powershell
+dotnet test tests\BgWatch.Tests
+```
+
+```powershell
+.\release.ps1 -Version x.y.z
+```
+
+Cela fabrique les deux installateurs dans `dist\` sans rien envoyer. Pour publier, ajoutez `-Publish -Notes "Nouveautés"` : l'étiquette `vx.y.z` est créée et envoyée, puis [GitHub Actions](.github/workflows/release.yml) teste, compile et crée la version.
+
+---
+
+<p>
+  <!-- Mode sombre de GitHub : logo au « plus » blanc. Partout ailleurs : le badge sur fond blanc. -->
   <a href="https://www.altplus.dev/">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="assets/altplus-logo-dark.png">
       <img src="assets/altplus-logo-badge.png" alt="altplus" height="40">
     </picture>
   </a>
-  <br><sub>Développé par <a href="https://www.altplus.dev/"><b>altplus</b></a> · Developed by <a href="https://www.altplus.dev/"><b>altplus</b></a></sub>
+  <br><sub>Developed by · Développé par <a href="https://www.altplus.dev/"><b>altplus</b></a> — <a href="LICENSE">MIT</a></sub>
 </p>
-
-Petite appli de la barre des tâches Windows qui montre **ce qui tourne dans vos terminaux et dans Claude Code** : la commande, depuis combien de temps, et **l'avancement** (pourcentage, vitesse, temps restant) quand la commande l'affiche.
-
-## Installer
-
-1. Téléchargez `BgWatch-Setup-x.y.z.exe` depuis la page [Releases](../../releases/latest).
-2. Lancez-le. Windows peut afficher « Windows a protégé votre ordinateur » (l'installateur n'est pas signé) : **Informations complémentaires → Exécuter quand même**.
-3. Au premier lancement, un écran d'accueil montre où trouver l'icône et vous laisse choisir vos options.
-
-Pas de droits administrateur, rien d'autre à installer (.NET est inclus). Windows 10 ou 11, 64 bits.
-
-## Utilisation
-
-- **Clic gauche** sur l'icône près de l'horloge : le panneau des tâches en cours.
-- **Ctrl+Alt+B** : ouvre ou ferme le panneau depuis n'importe où.
-- **Roue dentée** dans le panneau (ou clic droit sur l'icône → **Réglages…**) : la fenêtre de réglages, par rubriques (Suivi, Notifications, Panneau, Système). Thème clair, sombre ou comme Windows ; seuil des notifications ; durée d'affichage des tâches terminées ; historique conservé 1, 7 ou 30 jours.
-- **Clic droit sur une tâche** : copier la ligne de commande ou arrêter le processus.
-- **Clic droit sur une tâche en cours → Me prévenir quand elle se termine** : une notification à coup sûr pour celle-là.
-- Une notification signale aussi la fin des tâches de plus de 30 secondes (pas celles de Claude, ni les arrêts volontaires).
-- **Historique** (en bas du panneau) : les tâches terminées, conservées d'un démarrage à l'autre (7 jours par défaut), avec durée, résultat et dernière ligne en cas d'échec.
-- **Étiquettes explicites** : chaque tâche reconnue dit ce qu'elle fait et sur quoi (« Installation de torch », « Téléchargement du dépôt BgWatch », « Compilation de l'APK Android de mon-appli (release) »), avec la commande exacte juste en dessous. Une commande inconnue garde simplement son nom.
-- **git, Docker, Flutter** : un pourcentage global qui ne recule pas pour `git clone`, la moyenne de toutes les couches pour `docker pull`, l'étape en cours puis le fichier produit pour `flutter build`.
-- **Serveurs de développement** (`npm run dev`, `python -m http.server`…) : leur adresse s'affiche au lieu d'une barre qui tourne sans fin.
-- **Estimation** : une commande qui n'affiche pas d'avancement (un build, par exemple) est estimée d'après la durée de ses exécutions précédentes, affichée « ≈ 60 % ».
-
-## Ce que BgWatch lit
-
-Pour trouver les pourcentages, BgWatch lit le texte affiché dans vos consoles (PowerShell, cmd, bash) et la sortie des commandes lancées par Claude Code (`%TEMP%\claude\…\*.output`). Tout reste sur votre PC et rien n'est envoyé. Sont enregistrés, dans `%USERPROFILE%\.bgwatch` : les réglages ; la durée des commandes (`durations.json`, noms courts comme « flutter build apk », sans arguments ni chemins), pour les estimations ; et l'historique des tâches terminées (`history.json`), **avec leur ligne de commande complète et leurs dernières lignes**, 7 jours par défaut. Les mots de passe et jetons reconnus (`--password x`, `TOKEN=x`, `Authorization: …`, `https://nom:secret@…`, jetons GitHub, OpenAI, AWS…) sont remplacés par `••••` avant l'affichage et l'enregistrement ; un secret passé sans rien qui l'annonce ne peut pas être reconnu. Clic droit sur l'historique pour l'effacer. Les seules connexions réseau vont à GitHub : recherche de la dernière version et téléchargement de l'installateur.
-
-### Titres précis pour Claude (optionnel)
-
-Clic droit → **Titres précis pour Claude (hook)…** ajoute un [hook](https://code.claude.com/docs/en/hooks) à vos réglages Claude Code (`~/.claude/settings.json`, avec une copie de sauvegarde). BgWatch le propose une fois, si Claude Code est installé. Avant chaque commande, Claude transmet alors à BgWatch :
-
-- la **description** de la commande : « Compiler l'installateur » au lieu de « Commande PowerShell de Claude » ;
-- le **projet** dans lequel Claude travaille (« Claude · mon-projet ») ;
-- de quoi suivre les **tâches de fond bash** de Claude, même quand leur shell a déjà quitté.
-
-Le hook tourne en arrière-plan et ne ralentit pas Claude ; il n'écrit rien quand BgWatch est fermé. Le même menu le retire, et la désinstallation de BgWatch le retire aussi.
-
-## Mises à jour
-
-BgWatch vérifie une fois par jour la dernière [Release](../../releases). Il télécharge l'installateur, vérifie son empreinte SHA-256, l'installe en silence et redémarre. Le mode automatique se désactive dans le menu clic droit.
-
-Si Claude Code change sa façon de lancer les commandes, BgWatch le détecte, cherche une mise à jour et, s'il n'y en a pas, affiche un bouton **Signaler le problème** qui ouvre une [issue](../../issues) préremplie.
-
-## Limites
-
-- Pas de pourcentage si la commande n'en affiche pas (on voit alors la durée et l'activité).
-- Les consoles lancées en administrateur ne sont pas lisibles.
-- Git Bash (mintty) : le processus est visible, pas son texte.
-
-## Compiler
-
-Prérequis : .NET 10 SDK, [Inno Setup 6](https://jrsoftware.org/isinfo.php), et [GitHub CLI](https://cli.github.com/) pour publier.
-
-```powershell
-dotnet test tests\BgWatch.Tests                # tests automatiques (lancés aussi par release.ps1)
-```
-
-```powershell
-.\release.ps1 -Version 1.5.0                               # tests + exe + installateur dans dist\ (rien n'est envoyé)
-.\release.ps1 -Version 1.5.0 -Publish -Notes "Nouveautés"   # tests, commit, étiquette v1.5.0 et envoi
-```
-
-L'envoi de l'étiquette `vX.Y.Z` déclenche [la publication par GitHub](.github/workflows/release.yml) : GitHub teste, compile l'exe et l'installateur, calcule l'empreinte et crée la Release. Les tests tournent aussi à chaque envoi sur `main`.
-
----
-
-## English
-
-A small Windows taskbar app that shows **what is running in your terminals and in Claude Code**: the command, how long it has been running, and its **progress** (percentage, speed, time left) when the command prints it.
-
-**Install:** download `BgWatch-Setup-x.y.z.exe` from [Releases](../../releases/latest) and run it. If SmartScreen warns you (the installer is not signed), choose **More info → Run anyway**. No admin rights needed, .NET is included. Windows 10/11 64-bit.
-
-**Use:** left-click the icon next to the clock (or press **Ctrl+Alt+B**) to see running tasks; the gear button opens the settings window (theme, notifications, history kept 1/7/30 days…). Right-click a running task → **Notify me when it finishes**. **Today** lists the tasks finished today (with the last line of failures). Commands that show no progress get an estimate from their previous durations ("≈ 60%"). Known commands get an explicit label ("Installing torch", "Cloning repository BgWatch"); git, Docker and Flutter get tool-aware progress, and dev servers show their address.
-
-**Precise titles for Claude (optional):** right-click → **Precise titles for Claude (hook)…** adds an async [hook](https://code.claude.com/docs/en/hooks) to `~/.claude/settings.json` (a backup is kept) so Claude sends BgWatch each command's description and project, and Claude's background bash tasks stay tracked. Uninstalling BgWatch removes the hook.
-
-**Privacy:** BgWatch reads the text shown in your consoles and the output of Claude Code commands to find progress. Nothing you run is sent anywhere. Saved locally in `%USERPROFILE%\.bgwatch`: settings, command durations (short names, no arguments) and the history of finished tasks **including their full command line and last output lines** (7 days by default, can be cleared). Recognised passwords and tokens are replaced with `••••` before anything is displayed or saved; a secret passed with nothing announcing it cannot be detected. The only network requests go to GitHub, to check for and download updates.
-
-**Updates:** once a day BgWatch checks the latest release, verifies the installer's SHA-256 checksum, installs it silently and restarts. If Claude Code changes how it runs commands, BgWatch looks for an update and otherwise offers a **Report the problem** button that opens a prefilled issue.
-
-**Build:** .NET 10 SDK + Inno Setup 6, then `.\release.ps1 -Version x.y.z` (local build in `dist\`). Releases are built and published by GitHub Actions when a `vX.Y.Z` tag is pushed (`.\release.ps1 -Version x.y.z -Publish` creates and pushes the tag).
-
-BgWatch is developed by [**altplus**](https://www.altplus.dev/).

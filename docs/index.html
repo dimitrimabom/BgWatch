@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>BgWatch — voyez ce qui tourne en arrière-plan | altplus</title>
-<meta name="description" content="Petite application Windows qui montre ce qui tourne dans vos terminaux et dans Claude Code, avec l'avancement. Développée par altplus.">
+<title>BgWatch — see what is running in the background | altplus</title>
+<meta name="description" content="A small Windows app that shows what is running in your terminals and in Claude Code, with progress. Developed by altplus.">
 <link rel="icon" type="image/png" href="img/bgwatch.png">
 <style>
 :root{--bg:#f6f6f7;--surface:#fff;--text:#16171a;--muted:#5b5f68;--line:#e4e5e8;--brand:#005fb8;--on-brand:#fff;--shadow:0 18px 50px rgba(15,18,28,.14)}
@@ -59,7 +59,7 @@ html[lang="fr"] [lang-only="fr"],html[lang="en"] [lang-only="en"]{display:revert
       <a class="hide" href="#features"><span lang-only="fr">Fonctions</span><span lang-only="en">Features</span></a>
       <a class="hide" href="#privacy"><span lang-only="fr">Confidentialité</span><span lang-only="en">Privacy</span></a>
       <a class="hide" href="https://github.com/dimitrimabom/BgWatch" target="_blank" rel="noopener">GitHub</a>
-      <button class="lang" type="button" id="lang">EN</button>
+      <button class="lang" type="button" id="lang">FR</button>
     </nav>
   </header>
 
@@ -78,8 +78,8 @@ html[lang="fr"] [lang-only="fr"],html[lang="en"] [lang-only="en"]{display:revert
         <p class="fine" lang-only="en">Free and open source (MIT). Windows 10 or 11, no admin rights. The installer is not signed: if Windows shows a warning, choose “More info”, then “Run anyway”.</p>
       </div>
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="img/panel-dark.png">
-        <img class="shot" src="img/panel-light.png" width="420" alt="Panneau BgWatch : un clonage git à 46 %, une installation à 72 %, une compilation estimée à 64 % et un serveur de développement. / BgWatch panel showing a git clone, an install, a build and a dev server.">
+        <source media="(prefers-color-scheme: dark)" srcset="img/en/panel-dark.png">
+        <img class="shot" src="img/en/panel-light.png" width="420" alt="Panneau BgWatch : un clonage git à 46 %, une installation à 72 %, une compilation estimée à 64 % et un serveur de développement. / BgWatch panel showing a git clone, an install, a build and a dev server.">
       </picture>
     </div>
 
@@ -90,11 +90,11 @@ html[lang="fr"] [lang-only="fr"],html[lang="en"] [lang-only="en"]{display:revert
       <p class="sub" lang-only="en">BgWatch follows the Windows theme, or the one you pick in the settings.</p>
       <div class="themes">
         <figure>
-          <img class="shot" src="img/panel-light.png" loading="lazy" width="420" alt="Panneau BgWatch en thème clair / BgWatch panel, light theme">
+          <img class="shot" src="img/en/panel-light.png" loading="lazy" width="420" alt="Panneau BgWatch en thème clair / BgWatch panel, light theme">
           <figcaption><span lang-only="fr">Thème clair</span><span lang-only="en">Light theme</span></figcaption>
         </figure>
         <figure>
-          <img class="shot" src="img/panel-dark.png" loading="lazy" width="420" alt="Panneau BgWatch en thème sombre / BgWatch panel, dark theme">
+          <img class="shot" src="img/en/panel-dark.png" loading="lazy" width="420" alt="Panneau BgWatch en thème sombre / BgWatch panel, dark theme">
           <figcaption><span lang-only="fr">Thème sombre</span><span lang-only="en">Dark theme</span></figcaption>
         </figure>
       </div>
@@ -143,15 +143,15 @@ html[lang="fr"] [lang-only="fr"],html[lang="en"] [lang-only="en"]{display:revert
       <div class="two">
         <figure>
           <picture>
-            <source media="(prefers-color-scheme: dark)" srcset="img/history-dark.png">
-            <img class="shot" src="img/history-light.png" loading="lazy" width="420" alt="Historique des tâches terminées / History of finished tasks">
+            <source media="(prefers-color-scheme: dark)" srcset="img/en/history-dark.png">
+            <img class="shot" src="img/en/history-light.png" loading="lazy" width="420" alt="Historique des tâches terminées / History of finished tasks">
           </picture>
           <figcaption><span lang-only="fr">L'historique, avec la dernière ligne des échecs</span><span lang-only="en">History, with the last line of failures</span></figcaption>
         </figure>
         <figure>
           <picture>
-            <source media="(prefers-color-scheme: dark)" srcset="img/settings-dark.png">
-            <img class="shot" src="img/settings-light.png" loading="lazy" width="900" alt="Fenêtre de réglages / Settings window">
+            <source media="(prefers-color-scheme: dark)" srcset="img/en/settings-dark.png">
+            <img class="shot" src="img/en/settings-light.png" loading="lazy" width="900" alt="Fenêtre de réglages / Settings window">
           </picture>
           <figcaption><span lang-only="fr">Les réglages, par rubriques</span><span lang-only="en">Settings, by section</span></figcaption>
         </figure>
@@ -198,6 +198,7 @@ html[lang="fr"] [lang-only="fr"],html[lang="en"] [lang-only="en"]{display:revert
   var btn = document.getElementById('lang');
   function setLang(l) {
     document.documentElement.lang = l; btn.textContent = l === 'fr' ? 'EN' : 'FR';
+    document.title = l === 'fr' ? 'BgWatch — voyez ce qui tourne en arrière-plan | altplus' : 'BgWatch — see what is running in the background | altplus';
     // Les captures suivent la langue (img/ en français, img/en/ en anglais).
     document.querySelectorAll('.shot, picture:has(.shot) source').forEach(function (el) {
       var attr = el.tagName === 'SOURCE' ? 'srcset' : 'src';
@@ -205,7 +206,7 @@ html[lang="fr"] [lang-only="fr"],html[lang="en"] [lang-only="en"]{display:revert
     });
   }
   var saved = null; try { saved = localStorage.getItem('lang'); } catch (e) {}
-  setLang(saved || ((navigator.language || 'fr').toLowerCase().startsWith('fr') ? 'fr' : 'en'));
+  setLang(saved || ((navigator.language || 'en').toLowerCase().startsWith('fr') ? 'fr' : 'en'));
   btn.addEventListener('click', function () {
     var l = document.documentElement.lang === 'fr' ? 'en' : 'fr';
     setLang(l); try { localStorage.setItem('lang', l); } catch (e) {}
