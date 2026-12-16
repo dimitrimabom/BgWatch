@@ -24,5 +24,16 @@ internal static class AppInfo
 
     public static string VersionText => Version.ToString(3);
 
+    public static string RepoUrl => $"https://github.com/{Repo}";
+
+    /// <summary>Nouvelle issue GitHub préremplie : version, Windows et architecture, rien de personnel.</summary>
+    public static string NewIssueUrl()
+    {
+        string body = L.T("**Que s'est-il passé ?**\n\n\n**Comment le reproduire ?**\n\n\n---\n",
+                          "**What happened?**\n\n\n**How to reproduce it?**\n\n\n---\n")
+            + $"BgWatch {VersionText} · Windows {Environment.OSVersion.Version} · {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}\n";
+        return $"{RepoUrl}/issues/new?body={Uri.EscapeDataString(body)}";
+    }
+
     public static string ReleasesUrl => $"https://github.com/{Repo}/releases";
 }

@@ -12,6 +12,8 @@ internal sealed class SettingsForm : Form
     public sealed record Toggle(string Title, string? Desc, Func<bool> Get, Action<bool> Set) : Row(Title, Desc);
     public sealed record Choice(string Title, string? Desc, string[] Options, Func<int> Get, Action<int> Set) : Row(Title, Desc);
     public sealed record Button(string Title, string? Desc, string Label, Action Click) : Row(Title, Desc);
+    /// <summary>Ligne « Mises à jour » : la recherche, le téléchargement et le résultat s'affichent ici même.</summary>
+    public sealed record UpdateRow(string Title, string Idle, Func<UpdateStatus?> Get, string Label, Action Click) : Row(Title, Idle);
     public sealed record Section(string Name, string Icon, Row[] Rows);
 
     readonly Section[] _sections;
@@ -40,6 +42,23 @@ internal sealed class SettingsForm : Form
         ApplyTheme();
         ClientSize = new Size(S(720), S(470));
         Open = this;
+    }
+
+    int _phase;
+
+    public void ShowSection(int section)
+    {
+        _current = Math.Clamp(section, 0, _sections.Length - 1);
+        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+        Invalidate();
+        Activate();
+    }
+
+    /// <summary>Appelé par le minuteur d'animation : fait avancer la barre quand le pourcentage est inconnu.</summary>
+    public void Animate(int phase, UpdateStatus? st)
+    {
+        _phase = phase;
+        if (st is { Kind: UpdateKind.Busy, Percent: null }) Invalidate();
     }
 
     int S(int px) => (int)Math.Round(px * DeviceDpi / 96.0);
@@ -147,7 +166,7 @@ internal sealed class SettingsForm : Form
         y += S(50);
         foreach (var row in sec.Rows)
         {
-            int h = row.Desc != null ? S(62) : S(48);
+            int h = row is UpdateRow ? S(112) : row.Desc != null ? S(62) : S(48);
             var r = new Rectangle(x, y, w, h);
             using (var p = Theme.RoundRect(r, S(6)))
             using (var b = new SolidBrush(Theme.Card)) g.FillPath(b, p);
@@ -162,8 +181,56 @@ internal sealed class SettingsForm : Form
         return _hits.Count - 1;
     }
 
+    void DrawUpdate(Graphics g, UpdateRow u, Rectangle r)
+    {
+        var st = u.Get();
+        bool busy = st?.Kind == UpdateKind.Busy;
+        int bw = TextRenderer.MeasureText(g, u.Label, _fRow, Size.Empty, TextFormatFlags.NoPadding).Width + S(28);
+        int x = r.X + S(16), w = r.Width - S(32);
+        TextRenderer.DrawText(g, u.Title, _fRow, new Rectangle(x, r.Y + S(14), w - bw - S(12), S(22)), Theme.Text, One);
+        if (!busy)
+        {
+            var br = new Rectangle(r.Right - S(16) - bw, r.Y + S(10), bw, S(30));
+            int hit = AddHit(br, u.Click);
+            using var p = Theme.RoundRect(br, S(6));
+            using var fill = new SolidBrush(hit == _hoverHit ? Theme.CardHover : Theme.Bg);
+            g.FillPath(fill, p);
+            using var pen = new Pen(Theme.Border, S(1));
+            g.DrawPath(pen, p);
+            TextRenderer.DrawText(g, u.Label, _fRow, br, Theme.Text, One | TextFormatFlags.HorizontalCenter);
+        }
+        var color = st?.Kind switch
+        {
+            null => Theme.Dim,
+            UpdateKind.Error => Theme.IsLight ? Color.FromArgb(0xc4, 0x2b, 0x1c) : Color.FromArgb(0xff, 0x99, 0xa4),
+            _ => Theme.Text,
+        };
+        string text = st?.Text ?? u.Idle;
+        if (st is { Kind: UpdateKind.Busy, Percent: double pc }) text += $" · {pc:0} %";
+        TextRenderer.DrawText(g, text, _fDesc, new Rectangle(x, r.Y + S(48), w, S(20)), color, One);
+        if (st?.Detail is string d)
+            TextRenderer.DrawText(g, d, _fDesc, new Rectangle(x, r.Y + S(68), w, S(20)), Theme.Dim, One);
+        if (!busy) return;
+
+        var track = new Rectangle(x, r.Y + S(95), w, S(5));
+        using (var p = Theme.RoundRect(track, S(2)))
+        using (var b = new SolidBrush(Theme.CardHover)) g.FillPath(b, p);
+        Rectangle bar;
+        if (st!.Percent is double pct) bar = new Rectangle(track.X, track.Y, (int)(track.Width * Math.Clamp(pct, 0, 100) / 100), track.Height);
+        else
+        {
+            int seg = track.Width / 4;
+            bar = new Rectangle(track.X + (int)((track.Width - seg) * (0.5 + 0.5 * Math.Sin(_phase * 0.12))), track.Y, seg, track.Height);
+        }
+        if (bar.Width < S(4)) return;
+        using var bp = Theme.RoundRect(bar, S(2));
+        using var bb = new SolidBrush(Theme.Accent);
+        g.FillPath(bb, bp);
+    }
+
     void DrawRow(Graphics g, Row row, Rectangle r)
     {
+        if (row is UpdateRow u) { DrawUpdate(g, u, r); return; }
         int controlW = row switch
         {
             Toggle => S(44),

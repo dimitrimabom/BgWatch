@@ -121,7 +121,16 @@ internal static class Program
                     new SettingsForm.Toggle(L.T("Raccourci clavier Ctrl+Alt+B", "Shortcut Ctrl+Alt+B"), L.T("Ouvre ou ferme le panneau depuis n'importe où", "Opens or closes the panel"), () => a, v => a = v),
                     new SettingsForm.Choice(L.T("Tâches terminées affichées pendant", "Show finished tasks for"), null, ["6 s", "30 s", "2 min"], () => 0, v => { }),
                     new SettingsForm.Choice(L.T("Historique conservé", "Keep history for"), null, [L.T("Aujourd'hui", "Today"), L.T("7 jours", "7 days"), L.T("30 jours", "30 days")], () => 1, v => { })]),
-                new(L.T("Système", "System"), "\uE770", []),
+                new(L.T("Système", "System"), "\uE770", [
+                    new SettingsForm.Toggle(L.T("Lancer au démarrage de Windows", "Start with Windows"), null, () => a, v => a = v),
+                    new SettingsForm.Toggle(L.T("Mettre à jour automatiquement", "Update automatically"), L.T("Depuis les Releases GitHub, empreinte vérifiée", "From GitHub Releases, checksum verified"), () => a, v => a = v),
+                    new SettingsForm.UpdateRow(L.T("Mises à jour", "Updates"), $"BgWatch {AppInfo.VersionText}",
+                        () => args.Contains("--sample-update") ? new UpdateStatus(L.T("Téléchargement de la version 9.9.9", "Downloading version 9.9.9"), 45, UpdateKind.Busy, "19 Mo / 42 Mo") : null,
+                        L.T("Rechercher", "Check now"), () => { })]),
+                new(L.T("Aide", "Help"), "\uE897", [
+                    new SettingsForm.Button(L.T("Signaler un problème", "Report a problem"), L.T("Ouvre une issue GitHub, version déjà remplie", "Opens a GitHub issue, version prefilled"), L.T("Signaler", "Report"), () => { }),
+                    new SettingsForm.Button(L.T("BgWatch sur GitHub", "BgWatch on GitHub"), L.T("Code source et documentation", "Source code and documentation"), L.T("Ouvrir", "Open"), () => { }),
+                    new SettingsForm.Button(L.T("Nouveautés", "What's new"), L.T("Ce que change chaque version", "What each version changes"), L.T("Voir", "View"), () => { })]),
             };
             int sec = rs + 2 < args.Length && int.TryParse(args[rs + 2], out var n) ? n : 0;
             using var f = new SettingsForm(sections, sec);

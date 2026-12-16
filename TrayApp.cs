@@ -39,6 +39,8 @@ internal sealed class TrayApp : ApplicationContext
         menu.Items.Add(L.T("Réglages…", "Settings…"), null, (_, _) => OpenSettings());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(L.T("Rechercher les mises à jour", "Check for updates"), null, (_, _) => CheckForUpdates(manual: true));
+        menu.Items.Add(L.T("Signaler un problème…", "Report a problem…"), null, (_, _) => Updater.OpenUrl(AppInfo.NewIssueUrl()));
+        menu.Items.Add(L.T("BgWatch sur GitHub", "BgWatch on GitHub"), null, (_, _) => Updater.OpenUrl(AppInfo.RepoUrl));
         menu.Items.Add($"BgWatch {AppInfo.VersionText} · {AppInfo.Company}", null, (_, _) => Updater.OpenUrl(AppInfo.CompanyUrl));
 
         menu.Items.Add(new ToolStripSeparator());
@@ -258,6 +260,7 @@ internal sealed class TrayApp : ApplicationContext
     {
         _statusClear?.Stop();
         _popup.List.UpdateState = st;
+        SettingsForm.Open?.Invalidate();
         if (_popup.Visible) _popup.Relayout();
         if (st != null && clearAfterMs > 0)
         {
@@ -278,8 +281,9 @@ internal sealed class TrayApp : ApplicationContext
     /// <summary>Vérifie la dernière Release GitHub ; installe ou propose selon le réglage.</summary>
     async void CheckForUpdates(bool manual)
     {
-        if (_updating) { if (manual) ShowPopup(); return; }
-        if (manual) ShowPopup(); // on montre ce qui se passe
+        if (manual) OpenSettings(SystemSection); // tout se suit dans les réglages
+        if (_updating) return;
+        if (manual && _popup.List.UpdateState is { Kind: UpdateKind.Busy }) return; // recherche déjà en cours
         if (!AppInfo.RepoConfigured)
         {
             if (manual) SetUpdateStatus(new(L.T("Aucun dépôt de mise à jour n'est configuré.", "No update repository is configured."), null, UpdateKind.Error), 8000);
@@ -300,7 +304,7 @@ internal sealed class TrayApp : ApplicationContext
             _available = r;
             if (_settings.AutoUpdate || manual) await InstallUpdate(r);
             else Balloon(L.T($"Mise à jour {r.Version.ToString(3)} disponible", $"Update {r.Version.ToString(3)} available"),
-                    L.T("Cliquez ici pour l'installer.", "Click here to install it."), ToolTipIcon.Info, () => { ShowPopup(); _ = InstallUpdate(r); });
+                    L.T("Cliquez ici pour l'installer.", "Click here to install it."), ToolTipIcon.Info, () => { OpenSettings(SystemSection); _ = InstallUpdate(r); });
         }
         catch (Exception ex)
         {
@@ -316,9 +320,9 @@ internal sealed class TrayApp : ApplicationContext
         string v = r.Version.ToString(3);
         try
         {
-            if (!_popup.Visible)
+            if (!_popup.Visible && SettingsForm.Open == null)
                 Balloon(L.T($"Mise à jour vers {v}…", $"Updating to {v}…"),
-                    L.T("Cliquez pour suivre l'installation.", "Click to follow the installation."), ToolTipIcon.Info, ShowPopup);
+                    L.T("Cliquez pour suivre l'installation.", "Click to follow the installation."), ToolTipIcon.Info, () => OpenSettings(SystemSection));
             SetUpdateStatus(new(L.T($"Téléchargement de la version {v}…", $"Downloading version {v}…"), 0, UpdateKind.Busy));
 
             var progress = new Progress<(long Read, long? Total)>(p =>
@@ -345,7 +349,7 @@ internal sealed class TrayApp : ApplicationContext
             Log.Error(ex);
             _updating = false;
             SetUpdateStatus(new(L.T("La mise à jour a échoué", "The update failed"), null, UpdateKind.Error, ex.Message), 30000);
-            if (!_popup.Visible)
+            if (!_popup.Visible && SettingsForm.Open == null)
                 Balloon(L.T("Mise à jour impossible", "Update failed"), ex.Message, ToolTipIcon.Warning, () => Updater.OpenUrl(r.PageUrl));
         }
     }
@@ -433,9 +437,15 @@ internal sealed class TrayApp : ApplicationContext
     }
 
     // ── Réglages ─────────────────────────────────────────────────────────────────────────────────────
-    void OpenSettings(int section = 0)
+    const int SystemSection = 3;
+
+    void OpenSettings(int? section = null)
     {
-        if (SettingsForm.Open is { } open) { open.Activate(); return; }
+        if (SettingsForm.Open is { } open)
+        {
+            if (section is int s) open.ShowSection(s); else open.Activate();
+            return;
+        }
         void Save() => _settings.Save();
         string[] secs = [L.T("10 s", "10 s"), L.T("30 s", "30 s"), L.T("1 min", "1 min"), L.T("5 min", "5 min")];
         int[] secVals = [10, 30, 60, 300];
@@ -516,11 +526,23 @@ internal sealed class TrayApp : ApplicationContext
                 new SettingsForm.Toggle(L.T("Mettre à jour automatiquement", "Update automatically"),
                     L.T("Depuis les Releases GitHub, empreinte vérifiée", "From GitHub Releases, checksum verified"),
                     () => _settings.AutoUpdate, v => { _settings.AutoUpdate = v; Save(); }),
-                new SettingsForm.Button(L.T("Mises à jour", "Updates"), $"BgWatch {AppInfo.VersionText}",
-                    L.T("Rechercher", "Check now"), () => CheckForUpdates(manual: true)),
+                new SettingsForm.UpdateRow(L.T("Mises à jour", "Updates"), $"BgWatch {AppInfo.VersionText}",
+                    () => _popup.List.UpdateState, L.T("Rechercher", "Check now"), () => CheckForUpdates(manual: true)),
+            ]),
+            new(L.T("Aide", "Help"), "\uE897",
+            [
+                new SettingsForm.Button(L.T("Signaler un problème", "Report a problem"),
+                    L.T("Ouvre une issue GitHub, version déjà remplie", "Opens a GitHub issue, version prefilled"),
+                    L.T("Signaler", "Report"), () => Updater.OpenUrl(AppInfo.NewIssueUrl())),
+                new SettingsForm.Button(L.T("BgWatch sur GitHub", "BgWatch on GitHub"),
+                    L.T("Code source et documentation", "Source code and documentation"),
+                    L.T("Ouvrir", "Open"), () => Updater.OpenUrl(AppInfo.RepoUrl)),
+                new SettingsForm.Button(L.T("Nouveautés", "What's new"),
+                    L.T("Ce que change chaque version", "What each version changes"),
+                    L.T("Voir", "View"), () => Updater.OpenUrl(AppInfo.ReleasesUrl)),
             ]),
         };
-        var f = new SettingsForm(sections, section);
+        var f = new SettingsForm(sections, section ?? 0);
         f.Show();
         f.Activate();
     }
@@ -574,6 +596,7 @@ internal sealed class TrayApp : ApplicationContext
     {
         _phase++;
         _popup.List.Phase = _phase;
+        SettingsForm.Open?.Animate(_phase, _popup.List.UpdateState);
         if (_phase % 11 == 0) FlushNotifications(); // ~1 s : notifications mises en attente par l'anti-rafale
         bool indeterminate = _running.Any(j => j.Progress?.Percent == null)
                              || _popup.List.UpdateState is { Kind: UpdateKind.Busy, Percent: null };
