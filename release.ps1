@@ -45,7 +45,13 @@ if ($Publish) {
     Step "Commit, étiquette v$Version et envoi (GitHub fait le reste)"
     git add BgWatch.csproj
     if (git status --porcelain) { git commit -m "Version $Version" }
-    git tag -a "v$Version" -m $(if ($Notes) { $Notes } else { "BgWatch $Version" })
+    # Notes passées par un fichier : en argument, PowerShell 5.1 les coupe aux guillemets.
+    $notesFile = [IO.Path]::GetTempFileName()
+    try {
+        [IO.File]::WriteAllText($notesFile, $(if ($Notes) { $Notes } else { "BgWatch $Version" }), (New-Object Text.UTF8Encoding $false))
+        git tag -a "v$Version" --cleanup=verbatim -F $notesFile
+        if ($LASTEXITCODE -ne 0) { throw "La création de l'étiquette a échoué : rien n'est envoyé." }
+    } finally { Remove-Item $notesFile }
     git push
     git push origin "v$Version"
     if ($LASTEXITCODE -ne 0) { throw "L'envoi de l'étiquette a échoué." }
