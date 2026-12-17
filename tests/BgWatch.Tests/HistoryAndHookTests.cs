@@ -197,3 +197,51 @@ public class DurationKeyNumberTests
     public void Numbers_that_change_the_duration_are_kept() =>
         Assert.NotEqual(DurationHistory.KeyFor("sleep 120"), DurationHistory.KeyFor("sleep 30"));
 }
+
+/// <summary>Cas réels : commandes de Claude vues par BgWatch sous Git Bash, détachées de Claude.</summary>
+public class DetachedDescriptionTests
+{
+    const string Dir = @"C:\Users\me\Dev\portfolio";
+    static readonly DateTime T0 = DateTime.UtcNow.AddMinutes(-5);
+
+    static HookInbox With(string command, string? description = "Compiler le portfolio", string cwd = Dir)
+    {
+        var inbox = new HookInbox();
+        inbox.Add(new HookInbox.Event(T0, command, description, cwd));
+        return inbox;
+    }
+
+    [Theory]
+    [InlineData("npm run build", @"bash ""/c/Program Files/nodejs/npm"" run build")]
+    [InlineData("npm ci && npm run build 2>&1 | tail -5", @"bash ""/c/Program Files/nodejs/npm"" ci")]
+    [InlineData("npm run lint; npm run build", @"bash ""/c/Program Files/nodejs/npm"" run build")]
+    [InlineData("next build", "next build")]
+    public void Finds_the_name_Claude_gave(string claude, string seen) =>
+        Assert.Equal("Compiler le portfolio", With(claude).Describe(seen, Dir, T0.AddSeconds(20))?.Description);
+
+    [Fact]
+    public void Project_can_be_named_in_the_command() =>
+        Assert.NotNull(With("cd portfolio && npm ci", cwd: @"C:\Users\me\Dev").Describe("npm ci", Dir, T0.AddSeconds(2)));
+
+    [Fact]
+    public void One_command_can_name_several_processes()
+    {
+        var inbox = With("npm run build");
+        Assert.NotNull(inbox.Describe("npm run build", Dir, T0.AddSeconds(1)));
+        Assert.NotNull(inbox.Describe("npm run build", Dir, T0.AddSeconds(2)));
+    }
+
+    [Theory]
+    [InlineData("npm run build", "npm run lint", Dir, 10)]
+    [InlineData("npm run build:docs", "npm run build", Dir, 10)]
+    [InlineData("npm run build", "npm run build", @"C:\Users\me\Dev\autre", 10)]
+    [InlineData("npm run build", "npm run build", Dir, 1200)]
+    [InlineData("npm run build", "npm run build", Dir, -60)]
+    [InlineData("node server.js", "node", Dir, 10)]
+    public void Never_guesses(string claude, string seen, string cwd, int seconds) =>
+        Assert.Null(With(claude).Describe(seen, cwd, T0.AddSeconds(seconds)));
+
+    [Fact]
+    public void No_description_no_name() =>
+        Assert.Null(With("npm ci", description: null).Describe("npm ci", Dir, T0.AddSeconds(3)));
+}

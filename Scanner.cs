@@ -82,6 +82,7 @@ internal sealed class Scanner
         public string? Cwd;
         public bool CwdRead;
         public string? ServerUrl, Label;
+        public HookInbox.Event? Described;
         // Pourcentage « faible » (un 45% isolé) : on n'y croit qu'après l'avoir vu changer une fois.
         public double? WeakSeen;
         public bool WeakConfirmed;
@@ -351,6 +352,17 @@ internal sealed class Scanner
         {
             tail = ConsoleReader.Read(c.Pid) ?? ConsoleReader.Read(host.Pid);
             shellName = Shells.Pretty(host.Name);
+            // Commande de Claude détachée de lui : on retrouve quand même le nom qu'il lui a donné.
+            if (!Shells.IsInteractive(host.Name, hp.CommandLine))
+            {
+                jt.Described ??= _hookInbox.Describe(title, jt.Cwd, DateTime.FromFileTimeUtc(cp.Creation));
+                if (jt.Described is { Description: string d } ev)
+                {
+                    title = Clip(d);
+                    described = true;
+                    if (ev.Project is string proj) shellName = "Claude · " + proj;
+                }
+            }
         }
 
         var snap = new JobSnapshot

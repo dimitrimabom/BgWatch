@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace BgWatch;
 
@@ -19,6 +20,15 @@ internal sealed class HookInbox
 
     readonly List<Event> _events = new();
     readonly Dictionary<string, (Event Event, DateTime Used)> _assigned = new();
+    // Gardés plus longtemps et jamais consommés : une même commande de Claude peut lancer plusieurs processus.
+    readonly List<Event> _recent = new();
+    static readonly TimeSpan RecentFor = TimeSpan.FromMinutes(15);
+
+    internal void Add(Event ev)
+    {
+        _events.Add(ev);
+        _recent.Add(ev);
+    }
 
     public void Poll()
     {
@@ -39,7 +49,7 @@ internal sealed class HookInbox
                         string? desc = input.TryGetProperty("description", out var d) ? d.GetString() : null;
                         string? cwd = doc.RootElement.TryGetProperty("cwd", out var cw) ? cw.GetString() : null;
                         var ev = new Event(fi.CreationTimeUtc, command, string.IsNullOrWhiteSpace(desc) ? null : desc.Trim(), cwd);
-                        _events.Add(ev);
+                        Add(ev);
                         Seen.Add(ev);
                         if (Seen.Count > 50) Seen.RemoveAt(0);
                     }
@@ -49,8 +59,39 @@ internal sealed class HookInbox
             try { File.Delete(path); } catch { }
         }
         _events.RemoveAll(e => now - e.TimeUtc > TimeSpan.FromMinutes(3));
+        _recent.RemoveAll(e => now - e.TimeUtc > RecentFor);
         foreach (var k in _assigned.Where(kv => now - kv.Value.Used > TimeSpan.FromMinutes(30)).Select(kv => kv.Key).ToList())
             _assigned.Remove(k);
+    }
+
+    /// <summary>
+    /// Description pour un processus détaché de Claude (Git Bash casse le lien de parenté) :
+    /// la commande de Claude doit contenir celle du processus, dans le même projet, peu avant son démarrage.
+    /// </summary>
+    /// <param name="title">Commande du processus, ex. « bash "/c/Program Files/nodejs/npm" run build ».</param>
+    public Event? Describe(string title, string? cwd, DateTime startedUtc)
+    {
+        string wanted = Simplify(title);
+        if (!wanted.Contains(' ') || string.IsNullOrWhiteSpace(cwd)) return null; // « node » seul : trop vague
+        string dir = cwd.TrimEnd('\\', '/');
+        string folder = Path.GetFileName(dir);
+        var rx = new Regex(@"(?<![\w.-])" + Regex.Escape(wanted) + @"(?![\w:.-])", RegexOptions.IgnoreCase);
+        Event? best = null;
+        foreach (var e in _recent)
+        {
+            if (e.Description == null || e.TimeUtc > startedUtc.AddSeconds(4) || startedUtc - e.TimeUtc > RecentFor) continue;
+            if (!rx.IsMatch(Simplify(e.Command))) continue;
+            bool sameProject = string.Equals(e.Cwd?.TrimEnd('\\', '/'), dir, StringComparison.OrdinalIgnoreCase)
+                || (folder.Length > 0 && Regex.IsMatch(e.Command, @"(?<![\w.-])" + Regex.Escape(folder) + @"(?![\w.-])", RegexOptions.IgnoreCase));
+            if (sameProject && (best == null || e.TimeUtc > best.TimeUtc)) best = e;
+        }
+        return best;
+    }
+
+    static string Simplify(string command)
+    {
+        string s = Regex.Replace(command.Trim(), @"^(?:ba)?sh\s+(?:""[^""]*/([^""/]+)""|\S*/(\S+))", "$1$2");
+        return Regex.Replace(s, @"[ \t]+", " ");
     }
 
     /// <summary>Évènements pas encore rattachés à un processus (pour retrouver les commandes orphelines).</summary>
