@@ -29,7 +29,7 @@ You start a download, a build or an install, then move on to something else. BgW
 2. Run it. The installer is not signed, so Windows may show “Windows protected your PC”: choose **More info → Run anyway**.
 3. On first launch, a welcome screen shows where the icon lives and lets you pick your options.
 
-Windows 10 or 11. No admin rights, and nothing else to install (.NET is included).
+Windows 10 or 11. BgWatch installs without admin rights. It uses the .NET 10 Desktop Runtime: if it is missing, the installer downloads it from Microsoft (about 60 MB) and Windows asks for permission once.
 
 Silent install: `BgWatch-Setup-x.y.z.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART`
 
@@ -51,7 +51,7 @@ Silent install: `BgWatch-Setup-x.y.z.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTAR
 - **What BgWatch reads:** running programs, their command line and folder, the text shown in your consoles, and the output of Claude Code commands.
 - **What it saves, on your PC only** (`%USERPROFILE%\.bgwatch`): your settings, command durations, and the history of finished tasks with their command line and last lines.
 - **Passwords and tokens** in recognised forms (`--password x`, `TOKEN=x`, `Authorization: …`, `https://user:secret@…`, GitHub, OpenAI or AWS tokens…) are replaced with `••••` before anything is displayed or saved. A secret passed with nothing announcing it cannot be detected. Right-click the history header to clear it.
-- **What goes over the Internet:** only the update check and installer download from GitHub. Nothing you run is sent, and there is no account and no usage tracking.
+- **What goes over the Internet:** only the update check and installer download from GitHub, plus the .NET download from Microsoft if it is missing at install time. Nothing you run is sent, and there is no account and no usage tracking.
 
 ## Updates
 
@@ -112,7 +112,7 @@ Vous lancez un téléchargement, une compilation ou une installation, puis vous 
 2. Lancez-le. L'installateur n'est pas signé, Windows peut donc afficher « Windows a protégé votre ordinateur » : **Informations complémentaires → Exécuter quand même**.
 3. Au premier lancement, un écran d'accueil montre où se trouve l'icône et vous laisse choisir vos options.
 
-Windows 10 ou 11. Sans droits administrateur, et rien d'autre à installer (.NET est inclus).
+Windows 10 ou 11. BgWatch s'installe sans droits administrateur. Il utilise le .NET 10 Desktop Runtime : s'il manque, l'installateur le télécharge chez Microsoft (environ 60 Mo) et Windows demande une autorisation, une seule fois.
 
 Installation silencieuse : `BgWatch-Setup-x.y.z.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART`
 
@@ -134,7 +134,7 @@ Installation silencieuse : `BgWatch-Setup-x.y.z.exe /VERYSILENT /SUPPRESSMSGBOXE
 - **Ce que BgWatch lit :** les programmes en cours, leur ligne de commande et leur dossier, le texte affiché dans vos consoles et la sortie des commandes de Claude Code.
 - **Ce qu'il enregistre, sur votre PC uniquement** (`%USERPROFILE%\.bgwatch`) : vos réglages, la durée des commandes, et l'historique des tâches terminées avec leur ligne de commande et leurs dernières lignes.
 - **Les mots de passe et jetons** de forme reconnue (`--password x`, `TOKEN=x`, `Authorization: …`, `https://nom:secret@…`, jetons GitHub, OpenAI ou AWS…) sont remplacés par `••••` avant d'être affichés ou enregistrés. Un secret passé sans rien qui l'annonce ne peut pas être reconnu. Clic droit sur l'en-tête de l'historique pour l'effacer.
-- **Ce qui passe par Internet :** seulement la recherche de mises à jour et le téléchargement de l'installateur, sur GitHub. Rien de ce que vous exécutez n'est envoyé, et il n'y a ni compte ni statistiques d'usage.
+- **Ce qui passe par Internet :** seulement la recherche de mises à jour et le téléchargement de l'installateur, sur GitHub, plus celui de .NET chez Microsoft s'il manque à l'installation. Rien de ce que vous exécutez n'est envoyé, et il n'y a ni compte ni statistiques d'usage.
 
 ### Mises à jour
 

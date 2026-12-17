@@ -56,6 +56,9 @@ InstallModes:
 - silent
 - silentWithProgress
 UpgradeBehavior: install
+Dependencies:
+  PackageDependencies:
+  - PackageIdentifier: Microsoft.DotNet.DesktopRuntime.10
 ProductCode: '{6F2E4C1A-8B3D-4E7F-9A21-5C0D7B8E9F14}_is1'
 AppsAndFeaturesEntries:
 - DisplayName: BgWatch

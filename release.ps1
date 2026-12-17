@@ -54,11 +54,11 @@ if ($Publish) {
     return
 }
 
-foreach ($arch in @(@{ Rid = 'win-x64'; Dir = 'publish-autonome'; Arch = 'x64'; Setup = 'BgWatch-Setup' },
-                     @{ Rid = 'win-x86'; Dir = 'publish-autonome-x86'; Arch = 'x86'; Setup = 'BgWatch-x86-Setup' })) {
-    Step "Exe autonome $($arch.Arch) (.NET embarqué)"
-    dotnet publish BgWatch.csproj -c Release -r $arch.Rid --self-contained true -p:PublishSingleFile=true `
-        -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none `
+foreach ($arch in @(@{ Rid = 'win-x64'; Dir = 'publish-x64'; Arch = 'x64'; Setup = 'BgWatch-Setup' },
+                     @{ Rid = 'win-x86'; Dir = 'publish-x86'; Arch = 'x86'; Setup = 'BgWatch-x86-Setup' })) {
+    Step "Exe $($arch.Arch) (sans .NET : l'installateur l'ajoute s'il manque)"
+    dotnet publish BgWatch.csproj -c Release -r $arch.Rid --self-contained false -p:PublishSingleFile=true `
+        -p:DebugType=none `
         -o $arch.Dir -nologo -v q
     if ($LASTEXITCODE -ne 0) { throw "La compilation $($arch.Arch) a échoué." }
 

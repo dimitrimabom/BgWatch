@@ -45,7 +45,7 @@ jobs:
           if ($inProject -ne $version) { throw "BgWatch.csproj indique $inProject, l'étiquette $tag." }
           "version=$version" >> $env:GITHUB_OUTPUT
 
-      - name: Tests, exe autonome, installateur et empreinte
+      - name: Tests, exe, installateur et empreinte
         shell: pwsh
         run: .\release.ps1 -Version ${{ steps.v.outputs.version }}
 

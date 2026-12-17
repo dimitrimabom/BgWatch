@@ -7,3 +7,5 @@ dist/
 .vs/
 publish-autonome-x86/
 .claude/
+publish-x64/
+publish-x86/
