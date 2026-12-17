@@ -99,15 +99,6 @@ section{padding:84px 0}
 .card .bar::after{content:"";display:block;height:100%;width:var(--v,60%);background:linear-gradient(90deg,var(--brand),var(--brand-2));border-radius:99px;transform-origin:left;animation:fill 1.4s cubic-bezier(.2,.7,.2,1) both}
 .card p{margin:0;color:var(--muted);font-size:15px}
 
-/* Clair / sombre */
-.themes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),420px));gap:28px;justify-content:center}
-.pair{padding:36px;border-radius:24px;border:1px solid var(--line)}
-.pair.l{background:linear-gradient(135deg,#eef2f8,#dfe6f1)}
-.pair.d{background:linear-gradient(135deg,#10141c,#05070b)}
-.pair .shot{box-shadow:0 18px 40px -10px rgba(0,0,0,.4)}
-figure{margin:0}
-figcaption{font:13px var(--mono);color:var(--muted);margin-top:14px;text-align:center}
-
 /* Deux captures */
 .two{display:grid;grid-template-columns:.8fr 1.2fr;gap:32px;align-items:start}
 .two figure .shot{box-shadow:var(--shadow)}
@@ -247,23 +238,6 @@ html[lang="fr"] h1 [lang-only="fr"],html[lang="en"] h1 [lang-only="en"]{display:
           <p lang-only="fr">Mises à jour automatiques depuis GitHub, empreinte vérifiée avant installation. Désactivables.</p>
           <p lang-only="en">Automatic updates from GitHub, checksum verified before installing. Can be turned off.</p>
         </div>
-      </div>
-    </section>
-
-    <section id="themes" style="padding-top:20px">
-      <h2 lang-only="fr">Clair ou sombre, comme Windows.</h2>
-      <h2 lang-only="en">Light or dark, like Windows.</h2>
-      <p class="sub" lang-only="fr">BgWatch suit le thème de Windows, ou celui que vous choisissez dans les réglages.</p>
-      <p class="sub" lang-only="en">BgWatch follows the Windows theme, or the one you pick in the settings.</p>
-      <div class="themes">
-        <figure class="pair l">
-          <img class="shot" src="img/en/panel-light.png" loading="lazy" width="420" alt="Panneau BgWatch en thème clair / BgWatch panel, light theme">
-          <figcaption><span lang-only="fr">Thème clair</span><span lang-only="en">Light theme</span></figcaption>
-        </figure>
-        <figure class="pair d">
-          <img class="shot" src="img/en/panel-dark.png" loading="lazy" width="420" alt="Panneau BgWatch en thème sombre / BgWatch panel, dark theme">
-          <figcaption style="color:#8b93a5"><span lang-only="fr">Thème sombre</span><span lang-only="en">Dark theme</span></figcaption>
-        </figure>
       </div>
     </section>
 
