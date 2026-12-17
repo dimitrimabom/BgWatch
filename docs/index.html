@@ -73,8 +73,11 @@ h3{font-size:17px;margin:0 0 6px;letter-spacing:-.01em}
 /* Fenêtre de capture */
 .stage{position:relative;justify-self:end;width:100%;max-width:440px}
 .shot{display:block;width:100%;height:auto;border-radius:14px;border:1px solid var(--line);box-shadow:var(--shadow);background:var(--surface)}
-.stage .shot{transform:rotate(1.6deg);transition:transform .4s}
-.stage:hover .shot{transform:rotate(0)}
+.stage{padding:0 70px 40px 0}
+.stage .front{position:relative;z-index:1;transform:rotate(-1.5deg);transition:transform .4s}
+.stage .back{position:absolute;top:44px;left:70px;width:calc(100% - 70px);z-index:0;transform:rotate(3deg);transition:transform .4s}
+.stage:hover .front{transform:rotate(-.5deg)}
+.stage:hover .back{transform:rotate(1.5deg) translateX(8px)}
 
 /* Bandeau de commandes */
 .ticker{color:var(--muted);border-block:1px solid var(--line);overflow:hidden;white-space:nowrap;font:12px/1 var(--mono);padding:12px 0;opacity:.75;-webkit-mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent)}
@@ -132,7 +135,7 @@ html[lang="fr"] h1 [lang-only="fr"],html[lang="en"] h1 [lang-only="en"]{display:
 
 @media (max-width:860px){
   .hero,.two{grid-template-columns:1fr}
-  .stage{justify-self:center;max-width:400px}
+  .stage{justify-self:center;max-width:400px;padding-right:44px}
     nav .hide{display:none}
   section{padding:60px 0}
 }
@@ -175,10 +178,8 @@ html[lang="fr"] h1 [lang-only="fr"],html[lang="en"] h1 [lang-only="en"]{display:
         <p class="fine" lang-only="en">Free and open source (MIT). Windows 10 or 11. If .NET 10 is missing, the installer adds it (Windows will ask for permission). The installer is not signed: if Windows shows a warning, choose “More info”, then “Run anyway”.</p>
       </div>
       <div class="stage">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="img/en/panel-dark.png">
-          <img class="shot" src="img/en/panel-light.png" width="420" alt="Panneau BgWatch : un clonage git à 46 %, une installation à 72 %, une compilation estimée à 64 % et un serveur de développement. / BgWatch panel showing a git clone, an install, a build and a dev server.">
-        </picture>
+        <img class="shot back" src="img/en/panel-dark.png" width="420" alt="" aria-hidden="true">
+        <img class="shot front" src="img/en/panel-light.png" width="420" alt="Panneau BgWatch en thème clair et en thème sombre : un clonage git à 46 %, une installation à 72 %, une compilation estimée à 64 %. / BgWatch panel in light and dark themes: a git clone, an install and a build.">
       </div>
     </div>
   </main>
