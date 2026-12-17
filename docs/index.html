@@ -45,8 +45,11 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;pa
 nav{display:flex;align-items:center;gap:22px;font-size:14px}
 nav a{color:var(--muted);text-decoration:none}
 nav a:hover{color:var(--text)}
-button.lang{font:600 12px var(--mono);letter-spacing:.06em;background:transparent;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
-button.lang:hover{border-color:var(--brand);color:var(--brand)}
+button.lang{display:inline-flex;padding:3px;gap:2px;font:700 12px var(--mono);letter-spacing:.06em;background:var(--surface);color:var(--muted);border:1px solid var(--line);border-radius:10px;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+button.lang span{padding:6px 12px;border-radius:7px;transition:background .15s,color .15s}
+button.lang span.on{background:var(--brand);color:var(--on-brand)}
+button.lang:hover span:not(.on){color:var(--text)}
+button.lang:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 
 /* Héros */
 .heroband{position:relative;overflow:hidden}
@@ -148,7 +151,7 @@ html[lang="fr"] h1 [lang-only="fr"],html[lang="en"] h1 [lang-only="en"]{display:
       <a class="hide" href="#features"><span lang-only="fr">Fonctions</span><span lang-only="en">Features</span></a>
       <a class="hide" href="#privacy"><span lang-only="fr">Confidentialité</span><span lang-only="en">Privacy</span></a>
       <a class="hide" href="https://github.com/dimitrimabom/BgWatch" target="_blank" rel="noopener">GitHub</a>
-      <button class="lang" type="button" id="lang">EN</button>
+      <button class="lang" type="button" id="lang" aria-label="Langue / Language"><span data-l="fr">FR</span><span data-l="en">EN</span></button>
     </nav>
   </header>
 
@@ -336,7 +339,7 @@ html[lang="fr"] h1 [lang-only="fr"],html[lang="en"] h1 [lang-only="en"]{display:
     en: { title: 'BgWatch — see what is running in the background | altplus', desc: 'BgWatch, a small Windows app that shows what is running in your terminals and in Claude Code, with progress. Developed by altplus.' }
   };
   function setLang(l) {
-    document.documentElement.lang = l; btn.textContent = l === 'fr' ? 'EN' : 'FR';
+    document.documentElement.lang = l; btn.querySelectorAll('span').forEach(function (x) { x.classList.toggle('on', x.dataset.l === l); });
     document.title = meta[l].title;
     document.querySelector('meta[name="description"]').setAttribute('content', meta[l].desc);
     // Les captures suivent la langue (img/ en français, img/en/ en anglais).
