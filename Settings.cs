@@ -31,6 +31,10 @@ internal sealed class Settings
     public int NotifyMinSeconds { get; set; } = 30;
     /// <summary>Notifier aussi la fin des commandes lancées par Claude (désactivé : Claude affiche déjà le résultat).</summary>
     public bool NotifyClaude { get; set; }
+    /// <summary>Carte du quota Claude dans le panneau (lu dans les journaux de Claude Code).</summary>
+    public bool ShowQuota { get; set; } = true;
+    /// <summary>Alertes : limite atteinte avant la remise à zéro, conversation très lourde.</summary>
+    public bool QuotaAlerts { get; set; } = true;
     /// <summary>Format des réglages, pour adapter ceux des versions précédentes.</summary>
     public int SettingsVersion { get; set; }
 

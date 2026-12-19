@@ -1,0 +1,99 @@
+namespace BgWatch;
+
+/// <summary>Carte du quota Claude, sous l'en-tête du panneau.</summary>
+internal sealed partial class JobListControl : Control
+{
+    /// <summary>Quota Claude ; null = carte masquée (réglage désactivé ou Claude Code absent).</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public QuotaReport? Quota { get; set; }
+    /// <summary>Clic sur la carte : saisir le vrai chiffre affiché par Claude.</summary>
+    public event Action? QuotaClicked;
+
+    int QuotaHeight() => S(80) + (Quota?.Heavy != null ? S(22) : 0);
+
+    static bool Calibrated(QuotaReport q) => q.FiveHour.Percent != null || q.SevenDay.Percent != null;
+
+    void DrawQuota(Graphics g, Rectangle r, bool hover)
+    {
+        const TextFormatFlags One = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
+        var q = Quota!;
+        using (var path = Theme.RoundRect(r, S(8)))
+        using (var b = new SolidBrush(hover ? Theme.CardHover : Theme.Card)) g.FillPath(b, path);
+
+        int x = r.X + S(14), cw = r.Width - S(28), y = r.Y + S(8);
+        string title = "Claude" + (q.Plan != null ? " · " + q.Plan : "");
+        TextRenderer.DrawText(g, title, _fTitle, new Rectangle(x, y, cw / 2, S(20)), Theme.Text, One | TextFormatFlags.Left);
+        DateTime? measured = q.FiveHour.MeasuredAt ?? q.SevenDay.MeasuredAt;
+        string note = !Calibrated(q) ? L.T("Cliquez pour saisir votre quota", "Click to enter your quota")
+            : measured is DateTime m ? L.T("relevé ", "measured ") + WhenText(m.ToLocalTime()) : L.T("estimation", "estimate");
+        TextRenderer.DrawText(g, note, _fSmall, new Rectangle(x + cw / 3, y, cw - cw / 3, S(20)), Theme.Dim, One | TextFormatFlags.Right);
+        y += S(26);
+
+        int gap = S(16), half = (cw - gap) / 2;
+        DrawGauge(g, new Rectangle(x, y, half, S(40)), L.T("5 heures", "5 hours"), q.FiveHour);
+        DrawGauge(g, new Rectangle(x + half + gap, y, half, S(40)), L.T("Semaine", "Week"), q.SevenDay);
+        y += S(44);
+
+        if (q.Heavy is HeavySession h)
+        {
+            string proj = h.Project is string p ? Path.GetFileName(p.TrimEnd('\\', '/')) : "";
+            string text = L.T($"Conversation lourde{(proj.Length > 0 ? " (" + proj + ")" : "")} : {h.ContextTokens / 1000} k tokens relus à chaque message",
+                $"Heavy conversation{(proj.Length > 0 ? " (" + proj + ")" : "")}: {h.ContextTokens / 1000}k tokens re-read on every message");
+            TextRenderer.DrawText(g, text, _fSmall, new Rectangle(x, y, cw, S(18)), Theme.Warn, One | TextFormatFlags.Left);
+        }
+    }
+
+    void DrawGauge(Graphics g, Rectangle r, string label, QuotaWindowState w)
+    {
+        const TextFormatFlags One = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
+        string value = w.Percent is double p ? (w.Estimated ? "≈ " : "") + Fmt.Percent(Math.Min(p, 999)) : "—";
+        var color = w.Percent is double v ? (v >= 95 ? Theme.Err : v >= 80 ? Theme.Warn : Theme.Accent) : Theme.Dim;
+        TextRenderer.DrawText(g, label, _fSmall, new Rectangle(r.X, r.Y, r.Width, S(18)), Theme.Sub, One | TextFormatFlags.Left);
+        TextRenderer.DrawText(g, value, _fTitle, new Rectangle(r.X, r.Y, r.Width, S(18)), color, One | TextFormatFlags.Right);
+
+        var bar = new Rectangle(r.X, r.Y + S(21), r.Width, S(4));
+        using (var tp = Theme.RoundRect(bar, S(2)))
+        using (var tb = new SolidBrush(Theme.Track)) g.FillPath(tb, tp);
+        if (w.Percent is double pv && pv > 0)
+        {
+            int fw = Math.Max(S(4), (int)(r.Width * Math.Min(pv, 100) / 100));
+            var fill = w.Estimated ? Color.FromArgb(170, color) : color;
+            using var fp = Theme.RoundRect(new Rectangle(r.X, bar.Y, fw, bar.Height), S(2));
+            using var fb = new SolidBrush(fill);
+            g.FillPath(fb, fp);
+        }
+
+        string sub = w.LimitAt is DateTime lim ? L.T("limite vers ", "limit around ") + WhenText(lim.ToLocalTime())
+            : w.ResetsAt is DateTime rs ? L.T("remise à zéro ", "resets ") + ResetText(rs.ToLocalTime())
+            : w.Percent == null && w.LocalCost > 0 ? L.T($"{CostText(w.LocalCost)} sur ce PC", $"{CostText(w.LocalCost)} on this PC")
+            : "";
+        TextRenderer.DrawText(g, sub, _fSmall, new Rectangle(r.X, r.Y + S(27), r.Width, S(16)),
+            w.LimitAt != null ? Theme.Warn : Theme.Dim, One | TextFormatFlags.Left);
+    }
+
+    /// <summary>« 11:00 » aujourd'hui, sinon « sam. 06:00 ».</summary>
+    internal static string ResetText(DateTime t) =>
+        t.Date == DateTime.Today ? t.ToString("HH:mm")
+        : t.ToString("ddd HH:mm", L.Culture);
+
+    internal static string CostText(double usd) => "≈ " + usd.ToString(usd < 10 ? "0.00" : "0", L.Culture) + " $";
+
+    string QuotaTip()
+    {
+        var q = Quota!;
+        var lines = new List<string>
+        {
+            L.T("Quota de votre abonnement Claude (claude.ai, appli et Claude Code ensemble).",
+                "Your Claude plan's quota (claude.ai, app and Claude Code together)."),
+        };
+        if (!Calibrated(q))
+            lines.Add(L.T("Claude ne publie pas ce chiffre : cliquez pour recopier celui de l'appli\n(Réglages → Utilisation). BgWatch suit ensuite la consommation de ce PC.",
+                "Claude does not publish this figure: click to copy it from the app\n(Settings → Usage). BgWatch then follows this PC's usage."));
+        else
+            lines.Add(L.T("« ≈ » : dernier relevé + consommation de Claude Code sur ce PC depuis.\nL'usage sur claude.ai ou le téléphone n'apparaît qu'au relevé suivant. Cliquez pour en saisir un.",
+                "\"≈\": last reading + Claude Code usage on this PC since then.\nUsage on claude.ai or your phone only shows at the next reading. Click to enter one."));
+        lines.Add(L.T($"Sur ce PC : {CostText(q.FiveHour.LocalCost)} sur 5 h, {CostText(q.SevenDay.LocalCost)} sur 7 jours (équivalent API).",
+            $"On this PC: {CostText(q.FiveHour.LocalCost)} over 5 h, {CostText(q.SevenDay.LocalCost)} over 7 days (API equivalent)."));
+        return string.Join("\n", lines);
+    }
+}

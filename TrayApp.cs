@@ -93,6 +93,7 @@ internal sealed partial class TrayApp : ApplicationContext
 
         _worker = new Thread(WorkerLoop) { IsBackground = true, Name = "BgWatch scanner" };
         _worker.Start();
+        StartQuota();
 
         if (showOnStart)
         {

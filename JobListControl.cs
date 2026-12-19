@@ -48,7 +48,7 @@ internal sealed partial class JobListControl : Control
     int _hoverSub;
     public event Action? SettingsClicked;
 
-    enum Kind { Header, Update, Warning, Empty, Card, Section, Row, TodayHeader, TodayRow }
+    enum Kind { Header, Quota, Update, Warning, Empty, Card, Section, Row, TodayHeader, TodayRow }
     readonly record struct Item(Kind Kind, Rectangle Rect, JobSnapshot? Job);
 
     readonly List<Item> _items = new();
@@ -98,6 +98,12 @@ internal sealed partial class JobListControl : Control
         int pad = S(12), y = S(12), w = width - 2 * pad;
         _items.Add(new Item(Kind.Header, new Rectangle(pad, y, w, S(26)), null));
         y += S(26) + S(10);
+        if (Quota != null)
+        {
+            int qh = QuotaHeight();
+            _items.Add(new Item(Kind.Quota, new Rectangle(pad, y, w, qh), null));
+            y += qh + S(10);
+        }
         if (UpdateState != null)
         {
             int h = UpdateState.Detail != null ? S(76) : S(58);

@@ -1,0 +1,215 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace BgWatch;
+
+/// <summary>Fenêtre de quota d'un abonnement : 5 heures glissantes ou 7 jours.</summary>
+internal enum QuotaKind { FiveHour, SevenDay }
+
+/// <summary>Un chiffre réel relevé dans l'application Claude (par une session Claude ou recopié par l'utilisateur).</summary>
+internal sealed record QuotaReading(
+    [property: JsonPropertyName("kind")] string Kind,
+    [property: JsonPropertyName("percent")] double Percent,
+    [property: JsonPropertyName("resetsAt")] DateTime? ResetsAt);
+
+/// <summary>Instantané du quota à un moment donné.</summary>
+internal sealed record QuotaSnapshot(
+    [property: JsonPropertyName("provider")] string Provider,
+    [property: JsonPropertyName("takenAt")] DateTime TakenAt,
+    [property: JsonPropertyName("plan")] string? Plan,
+    [property: JsonPropertyName("source")] string? Source,
+    [property: JsonPropertyName("windows")] QuotaReading[] Windows);
+
+/// <summary>
+/// État d'une fenêtre, prêt à afficher. Percent : null quand rien ne permet de l'estimer (pas encore calibré).
+/// Estimated : faux = chiffre relevé tel quel dans Claude. MeasuredAt : heure du dernier relevé réel pris en compte.
+/// LocalCost : consommation lue sur ce PC dans la fenêtre, en dollars équivalent API.
+/// LimitAt : à ce rythme, heure à laquelle la limite serait atteinte avant la remise à zéro.
+/// </summary>
+internal sealed record QuotaWindowState(QuotaKind Kind, double? Percent, bool Estimated, DateTime? ResetsAt,
+    DateTime? MeasuredAt, double LocalCost, DateTime? LimitAt);
+
+/// <summary>Conversation dont chaque message relit un très gros contexte.</summary>
+internal sealed record HeavySession(string SessionId, string? Project, long ContextTokens, DateTime LastUtc);
+
+internal sealed record QuotaReport(QuotaWindowState FiveHour, QuotaWindowState SevenDay, HeavySession? Heavy, string? Plan, bool HasLogs);
+
+/// <summary>
+/// Estimation du quota Claude sans accès direct au chiffre : la consommation lue dans les journaux est convertie en
+/// pourcentage grâce aux relevés réels (rapport « % du quota / dollars équivalent API » mesuré à chaque relevé).
+/// Logique pure, sans fichiers ni horloge, pour être testée.
+/// </summary>
+internal static class QuotaEstimator
+{
+    public const long HeavyContextTokens = 150_000;
+    static readonly TimeSpan HeavyRecent = TimeSpan.FromMinutes(30);
+    /// <summary>En dessous, un relevé ne sert pas au calibrage (consommation surtout faite ailleurs que sur ce PC).</summary>
+    const double MinCalibrationCost = 0.05;
+    /// <summary>Le % hebdomadaire monte lentement : un relevé de 1 % suffit déjà à donner un ordre de grandeur.</summary>
+    static double MinCalibrationPercent(QuotaKind k) => k == QuotaKind.FiveHour ? 3 : 1;
+
+    public static TimeSpan Length(QuotaKind k) => k == QuotaKind.FiveHour ? TimeSpan.FromHours(5) : TimeSpan.FromDays(7);
+    public static string Key(QuotaKind k) => k == QuotaKind.FiveHour ? "five_hour" : "seven_day";
+
+    public static QuotaReport Compute(IReadOnlyList<UsageEntry> entries, IReadOnlyList<QuotaSnapshot> snapshots, DateTime nowUtc, bool hasLogs = true)
+    {
+        var claude = snapshots.Where(s => s.Provider == "claude").OrderBy(s => s.TakenAt).ToList();
+        return new QuotaReport(
+            Window(QuotaKind.FiveHour, entries, claude, nowUtc),
+            Window(QuotaKind.SevenDay, entries, claude, nowUtc),
+            Heavy(entries, nowUtc),
+            claude.LastOrDefault(s => s.Plan != null)?.Plan,
+            hasLogs);
+    }
+
+    static double CostBetween(IReadOnlyList<UsageEntry> entries, DateTime fromUtc, DateTime toUtc, bool fromExclusive = false) =>
+        entries.Where(e => (fromExclusive ? e.Utc > fromUtc : e.Utc >= fromUtc) && e.Utc <= toUtc).Sum(e => e.Cost);
+
+    /// <summary>Rapport « points de % par dollar », médiane des derniers relevés utilisables ; null si aucun.</summary>
+    internal static double? Ratio(QuotaKind kind, IReadOnlyList<UsageEntry> entries, IReadOnlyList<QuotaSnapshot> snapshots)
+    {
+        var ratios = new List<double>();
+        foreach (var s in snapshots)
+        {
+            var w = s.Windows.FirstOrDefault(x => x.Kind == Key(kind));
+            if (w?.ResetsAt is not DateTime reset || w.Percent < MinCalibrationPercent(kind)) continue;
+            DateTime start = reset - Length(kind);
+            double cost = CostBetween(entries, start, s.TakenAt);
+            if (cost < MinCalibrationCost) continue;
+            ratios.Add(w.Percent / cost);
+        }
+        if (ratios.Count == 0) return null;
+        var last = ratios.TakeLast(5).OrderBy(r => r).ToList();
+        return last[last.Count / 2];
+    }
+
+    static QuotaWindowState Window(QuotaKind kind, IReadOnlyList<UsageEntry> entries, List<QuotaSnapshot> snaps, DateTime now)
+    {
+        double? ratio = Ratio(kind, entries, snaps);
+        var latest = snaps.LastOrDefault(s => s.Windows.Any(w => w.Kind == Key(kind)));
+        var reading = latest?.Windows.First(w => w.Kind == Key(kind));
+        var len = Length(kind);
+
+        // Dernier relevé encore valable : on part de son chiffre et on ajoute ce qui a été consommé depuis.
+        if (latest != null && reading!.ResetsAt is DateTime r0 && now < r0)
+        {
+            double since = CostBetween(entries, latest.TakenAt, now, fromExclusive: true);
+            bool added = since > 0 && ratio != null;
+            double pct = reading.Percent + (added ? ratio!.Value * since : 0);
+            DateTime start = r0 - len;
+            return new QuotaWindowState(kind, pct, added, r0, latest.TakenAt, CostBetween(entries, start, now),
+                LimitAt(pct, start, now, r0));
+        }
+
+        // Sinon, la fenêtre en cours est déduite des journaux.
+        DateTime? anchor = reading?.ResetsAt;
+        DateTime wStart; DateTime? wEnd;
+        if (kind == QuotaKind.SevenDay)
+        {
+            if (anchor is DateTime a)
+            {
+                var r = a;
+                while (r <= now) r += len;
+                wStart = r - len; wEnd = r;
+            }
+            else { wStart = now - len; wEnd = null; }
+        }
+        else
+        {
+            // La fenêtre de 5 h démarre au premier message qui suit la fin de la précédente.
+            DateTime t = anchor ?? now - len;
+            wStart = now; wEnd = null;
+            while (true)
+            {
+                var first = entries.FirstOrDefault(e => e.Utc >= t && e.Utc <= now);
+                if (first == null) break;
+                var end = first.Utc + len;
+                if (end > now) { wStart = first.Utc; wEnd = end; break; }
+                t = end;
+            }
+        }
+        double cost = CostBetween(entries, wStart, now);
+        double? p = ratio is double k ? k * cost : (cost == 0 && anchor != null ? 0 : null);
+        return new QuotaWindowState(kind, p, true, wEnd, latest?.TakenAt, cost,
+            p is double pp && wEnd is DateTime we ? LimitAt(pp, wStart, now, we) : null);
+    }
+
+    /// <summary>Au rythme moyen depuis le début de la fenêtre, quand la limite serait-elle atteinte (avant la remise à zéro) ?</summary>
+    internal static DateTime? LimitAt(double percent, DateTime start, DateTime now, DateTime reset)
+    {
+        if (percent >= 100) return now;
+        double elapsed = (now - start).TotalSeconds;
+        // Trop tôt pour parler de rythme : au moins 15 % de la fenêtre écoulée et un quart du quota consommé.
+        if (elapsed < 0.15 * (reset - start).TotalSeconds || percent < 25) return null;
+        double rate = percent / elapsed;
+        var at = now.AddSeconds((100 - percent) / rate);
+        return at < reset ? at : null;
+    }
+
+    static HeavySession? Heavy(IReadOnlyList<UsageEntry> entries, DateTime now)
+    {
+        var recent = entries.Where(e => now - e.Utc <= HeavyRecent && e.SessionId.Length > 0)
+            .GroupBy(e => e.SessionId)
+            .Select(g => g.OrderBy(e => e.Utc).Last())
+            .Where(e => e.ContextTokens >= HeavyContextTokens)
+            .OrderByDescending(e => e.ContextTokens)
+            .FirstOrDefault();
+        return recent == null ? null : new HeavySession(recent.SessionId, recent.Project, recent.ContextTokens, recent.Utc);
+    }
+}
+
+/// <summary>Relevés réels du quota, dans <c>~/.bgwatch/quota-snapshots.json</c>.</summary>
+internal static class QuotaSnapshots
+{
+    public static string FilePath => Path.Combine(Settings.Dir, "quota-snapshots.json");
+    /// <summary>Fichier qu'une session Claude (ou un autre outil) peut déposer : il est fusionné puis supprimé.</summary>
+    public static string InboxPath => Path.Combine(Settings.Dir, "quota-snapshot.json");
+
+    static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+
+    public static List<QuotaSnapshot> Load()
+    {
+        var list = new List<QuotaSnapshot>();
+        try
+        {
+            if (File.Exists(FilePath))
+                list = JsonSerializer.Deserialize<List<QuotaSnapshot>>(File.ReadAllText(FilePath)) ?? new();
+        }
+        catch (Exception ex) { Log.Error(ex); }
+
+        // Relevé déposé par une session Claude : on l'ajoute à l'historique.
+        try
+        {
+            if (File.Exists(InboxPath))
+            {
+                var s = JsonSerializer.Deserialize<QuotaSnapshot>(File.ReadAllText(InboxPath));
+                if (s != null && Valid(s)) { Add(list, s); Save(list); }
+                File.Delete(InboxPath);
+            }
+        }
+        catch (Exception ex) { Log.Error(ex); }
+        return list;
+    }
+
+    static bool Valid(QuotaSnapshot s) =>
+        s.Provider.Length > 0 && s.Windows.Length > 0 && s.Windows.All(w => w.Percent is >= 0 and <= 1000);
+
+    public static void Add(List<QuotaSnapshot> list, QuotaSnapshot s)
+    {
+        s = s with { TakenAt = s.TakenAt.ToUniversalTime(), Windows = s.Windows.Select(w => w with { ResetsAt = w.ResetsAt?.ToUniversalTime() }).ToArray() };
+        list.RemoveAll(x => x.Provider == s.Provider && x.TakenAt == s.TakenAt);
+        list.Add(s);
+        list.Sort((a, b) => a.TakenAt.CompareTo(b.TakenAt));
+        if (list.Count > 50) list.RemoveRange(0, list.Count - 50);
+    }
+
+    public static void Save(List<QuotaSnapshot> list)
+    {
+        try
+        {
+            Directory.CreateDirectory(Settings.Dir);
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(list, Json));
+        }
+        catch (Exception ex) { Log.Error(ex); }
+    }
+}

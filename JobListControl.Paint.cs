@@ -33,6 +33,10 @@ internal sealed partial class JobListControl : Control
                     TextRenderer.DrawText(g, cnt, _fSmall, new Rectangle(r.X, r.Y, r.Width - S(74), r.Height), Theme.Sub, One | TextFormatFlags.Right);
                     break;
 
+                case Kind.Quota:
+                    DrawQuota(g, r, i == _hover);
+                    break;
+
                 case Kind.Update:
                     DrawUpdate(g, r);
                     break;
