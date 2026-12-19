@@ -1,0 +1,140 @@
+using System.Diagnostics;
+using System.Drawing.Drawing2D;
+
+namespace BgWatch;
+
+internal sealed partial class JobListControl : Control
+{
+    protected override void OnMouseClick(MouseEventArgs e)
+    {
+        base.OnMouseClick(e);
+        if (e.Button != MouseButtons.Left) return;
+        if (Warning != null && _reportButton.Contains(e.Location)) { ReportClicked?.Invoke(); return; }
+        int h = HitTest(e.Location);
+        if (h >= 0 && _items[h].Kind == Kind.Header)
+        {
+            if (_gearButton.Contains(e.Location)) SettingsClicked?.Invoke(); else PinToggled?.Invoke();
+            return;
+        }
+        if (h >= 0 && _items[h].Kind == Kind.Update && UpdateState?.Kind != UpdateKind.Busy) { UpdateDismissed?.Invoke(); return; }
+        if (h >= 0 && _items[h].Kind == Kind.TodayHeader)
+        {
+            _todayExpanded = !_todayExpanded;
+            LayoutChanged?.Invoke();
+        }
+    }
+
+    int HitTest(Point p)
+    {
+        p.Offset(0, _scrollY);
+        for (int i = 0; i < _items.Count; i++)
+            if ((_items[i].Job != null || _items[i].Kind is Kind.TodayHeader or Kind.Header or Kind.Update) && _items[i].Rect.Contains(p))
+            {
+                var drawn = new Point(p.X, p.Y - _scrollY);
+                if (_items[i].Kind == Kind.Header && !_pinButton.Contains(drawn) && !_gearButton.Contains(drawn)) continue;
+                return i;
+            }
+        return -1;
+    }
+
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
+        if (!Visible) HideTip();
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        HideTip();
+        base.OnMouseDown(e);
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        _mouse = e.Location;
+        int h = HitTest(e.Location);
+        // Dans l'en-tête, passer de l'épingle à la roue dentée change d'élément survolé.
+        int sub = h >= 0 && _items[h].Kind == Kind.Header ? (_gearButton.Contains(e.Location) ? 2 : 1) : 0;
+        if (h == _hover && sub == _hoverSub) return;
+        _hoverSub = sub;
+        _hover = h;
+        string? tip = h >= 0 && _items[h].Job is { } hj ? TipText(hj.CommandLine)
+            : h >= 0 && _items[h].Kind == Kind.Header && _gearButton.Contains(e.Location) ? L.T("Réglages", "Settings")
+            : h >= 0 && _items[h].Kind == Kind.Header
+                ? (Pinned ? L.T("Désépingler : le panneau se fermera quand vous cliquerez ailleurs", "Unpin: the panel will close when you click elsewhere")
+                          : L.T("Épingler : le panneau reste affiché", "Pin: keep the panel open"))
+                : null;
+        ScheduleTip(h, tip);
+        Cursor = h >= 0 && (_items[h].Kind is Kind.TodayHeader or Kind.Header
+                            || (_items[h].Kind == Kind.Update && UpdateState?.Kind != UpdateKind.Busy)) ? Cursors.Hand : Cursors.Default;
+        Invalidate();
+    }
+
+    protected override void OnMouseLeave(EventArgs e)
+    {
+        base.OnMouseLeave(e);
+        _mouse = new Point(-1, -1);
+        HideTip();
+        if (_hover != -1) { _hover = -1; Invalidate(); }
+    }
+
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        HideTip();
+        if (MaxScroll > 0)
+        {
+            _scrollY = Math.Clamp(_scrollY - e.Delta * S(60) / 120, 0, MaxScroll);
+            _hover = HitTest(e.Location);
+            Invalidate();
+        }
+        base.OnMouseWheel(e);
+    }
+
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        base.OnMouseUp(e);
+        if (e.Button != MouseButtons.Right) return;
+        int h = HitTest(e.Location);
+        if (h < 0) return;
+        var menu = new ContextMenuStrip { Renderer = new DarkMenuRenderer(), ShowImageMargin = false, ShowCheckMargin = true };
+        if (_items[h].Kind is Kind.Header or Kind.Update) { menu.Dispose(); return; }
+        if (_items[h].Kind == Kind.TodayHeader)
+            menu.Items.Add(L.T("Effacer l'historique du jour", "Clear today's history"), null, (_, _) => ClearTodayRequested?.Invoke());
+        else
+        {
+            var job = _items[h].Job!;
+            if (job.State == JobState.Running)
+                menu.Items.Add(new ToolStripMenuItem(L.T("Me prévenir quand elle se termine", "Notify me when it finishes"), null,
+                    (_, _) => WatchToggled?.Invoke(job)) { Checked = Watched.Contains(job.Key), CheckOnClick = true });
+            menu.Items.Add(L.T("Copier la ligne de commande", "Copy command line"), null, (_, _) => Clipboard.SetText(job.CommandLine));
+            if (job.LastLines is { Length: > 0 } ll)
+                menu.Items.Add(L.T("Copier les dernières lignes", "Copy last lines"), null, (_, _) => Clipboard.SetText(string.Join(Environment.NewLine, ll)));
+            if (job.State == JobState.Running && !job.IsBuiltin)
+                menu.Items.Add(L.T("Arrêter le processus…", "Stop process…"), null, (_, _) => Kill(job));
+        }
+        foreach (ToolStripItem i in menu.Items) i.ForeColor = Theme.Text;
+        TrayApp.KeepOpenOnToggle(menu);
+        menu.Closed += (_, _) => BeginInvoke(menu.Dispose);
+        menu.Show(this, e.Location);
+    }
+
+    static void Kill(JobSnapshot job)
+    {
+        var res = MessageBox.Show(L.T($"Arrêter « {job.Title} » (PID {job.Pid}) et tous ses sous-processus ?", $"Stop \"{job.Title}\" (PID {job.Pid}) and all its child processes?"),
+            "BgWatch", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+        if (res != DialogResult.Yes) return;
+        try
+        {
+            using var p = Process.GetProcessById((int)job.Pid);
+            if (Math.Abs((p.StartTime - job.StartedAt).TotalSeconds) > 2)
+            {
+                MessageBox.Show(L.T("Ce processus s'est déjà terminé.", "This process has already exited."), "BgWatch");
+                return;
+            }
+            p.Kill(entireProcessTree: true);
+        }
+        catch (ArgumentException) { /* déjà terminé */ }
+        catch (Exception ex) { MessageBox.Show(L.T("Impossible d'arrêter le processus : ", "Could not stop the process: ") + ex.Message, "BgWatch"); }
+    }
+}

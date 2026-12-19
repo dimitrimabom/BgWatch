@@ -1,0 +1,187 @@
+namespace BgWatch;
+
+internal sealed partial class TrayApp
+{
+    // ── Mises à jour : état affiché en haut du panneau ──────────────────────────────────────────────
+    System.Windows.Forms.Timer? _statusClear;
+
+    void SetUpdateStatus(UpdateStatus? st, int clearAfterMs = 0)
+    {
+        _statusClear?.Stop();
+        _popup.List.UpdateState = st;
+        SettingsForm.Open?.Invalidate();
+        if (_popup.Visible) _popup.Relayout();
+        if (st != null && clearAfterMs > 0)
+        {
+            _statusClear ??= new System.Windows.Forms.Timer();
+            _statusClear.Interval = clearAfterMs;
+            _statusClear.Tick += ClearStatusOnce;
+            _statusClear.Start();
+        }
+    }
+
+    void ClearStatusOnce(object? s, EventArgs e)
+    {
+        _statusClear!.Stop();
+        _statusClear.Tick -= ClearStatusOnce;
+        if (!_updating) SetUpdateStatus(null);
+    }
+
+    /// <summary>Vérifie la dernière Release GitHub ; installe ou propose selon le réglage.</summary>
+    async void CheckForUpdates(bool manual)
+    {
+        if (manual) OpenSettings(SystemSection); // tout se suit dans les réglages
+        if (_updating) return;
+        if (manual && _popup.List.UpdateState is { Kind: UpdateKind.Busy }) return; // recherche déjà en cours
+        if (!AppInfo.RepoConfigured)
+        {
+            if (manual) SetUpdateStatus(new(L.T("Aucun dépôt de mise à jour n'est configuré.", "No update repository is configured."), null, UpdateKind.Error), 8000);
+            return;
+        }
+        try
+        {
+            if (manual) SetUpdateStatus(new(L.T("Recherche de mises à jour…", "Checking for updates…"), null, UpdateKind.Busy));
+            var r = await Updater.GetLatestAsync();
+            _settings.LastUpdateCheck = DateTime.UtcNow;
+            _settings.Save();
+            if (r == null || !Updater.IsNewer(r))
+            {
+                if (manual) SetUpdateStatus(new(L.T($"BgWatch est à jour (version {AppInfo.VersionText})", $"BgWatch is up to date (version {AppInfo.VersionText})"),
+                    100, UpdateKind.Done), 6000);
+                return;
+            }
+            _available = r;
+            if (_settings.AutoUpdate || manual) await InstallUpdate(r);
+            else Balloon(L.T($"Mise à jour {r.Version.ToString(3)} disponible", $"Update {r.Version.ToString(3)} available"),
+                    L.T("Cliquez ici pour l'installer.", "Click here to install it."), ToolTipIcon.Info, () => { OpenSettings(SystemSection); _ = InstallUpdate(r); });
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex);
+            if (manual) SetUpdateStatus(new(L.T("Impossible de vérifier les mises à jour", "Could not check for updates"), null, UpdateKind.Error, ex.Message), 20000);
+        }
+    }
+
+    async Task InstallUpdate(Updater.Release r)
+    {
+        if (_updating) return;
+        _updating = true;
+        string v = r.Version.ToString(3);
+        try
+        {
+            if (!_popup.Visible && SettingsForm.Open == null)
+                Balloon(L.T($"Mise à jour vers {v}…", $"Updating to {v}…"),
+                    L.T("Cliquez pour suivre l'installation.", "Click to follow the installation."), ToolTipIcon.Info, () => OpenSettings(SystemSection));
+            SetUpdateStatus(new(L.T($"Téléchargement de la version {v}…", $"Downloading version {v}…"), 0, UpdateKind.Busy));
+
+            var progress = new Progress<(long Read, long? Total)>(p =>
+            {
+                double? pct = p.Total is long t && t > 0 ? p.Read * 100.0 / t : null;
+                string size = p.Total is long tt ? $"{Fmt.Bytes(p.Read)} / {Fmt.Bytes(tt)}" : Fmt.Bytes(p.Read);
+                SetUpdateStatus(new(L.T($"Téléchargement de la version {v}", $"Downloading version {v}"), pct, UpdateKind.Busy, size));
+            });
+            var path = await Updater.DownloadAndVerifyAsync(r, progress,
+                () => _popup.BeginInvoke(() => SetUpdateStatus(new(L.T("Vérification de l'empreinte SHA-256…", "Verifying SHA-256 checksum…"), null, UpdateKind.Busy))),
+                (n, max) => _popup.BeginInvoke(() => SetUpdateStatus(new(
+                    L.T($"Connexion interrompue, nouvel essai ({n}/{max})…", $"Connection interrupted, retrying ({n}/{max})…"), null, UpdateKind.Busy,
+                    L.T("Le téléchargement reprendra là où il s'est arrêté.", "The download will resume where it stopped.")))));
+
+            _settings.UpdatedFrom = AppInfo.VersionText;
+            _settings.Save();
+            SetUpdateStatus(new(L.T($"Installation de la version {v}…", $"Installing version {v}…"), null, UpdateKind.Busy,
+                L.T("BgWatch va se fermer puis redémarrer tout seul.", "BgWatch will close and restart by itself.")));
+            await Task.Delay(1800); // le temps de lire le message
+            Updater.RunInstaller(path); // l'installateur ferme BgWatch puis relance la nouvelle version
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex);
+            _updating = false;
+            SetUpdateStatus(new(L.T("La mise à jour a échoué", "The update failed"), null, UpdateKind.Error, ex.Message), 30000);
+            if (!_popup.Visible && SettingsForm.Open == null)
+                Balloon(L.T("Mise à jour impossible", "Update failed"), ex.Message, ToolTipIcon.Warning, () => Updater.OpenUrl(r.PageUrl));
+        }
+    }
+
+    void OnCompatChanged()
+    {
+        _popup.List.Warning = _compat == ClaudeCompatState.Ok ? null : ClaudeCompat.Describe(_compat, _claudeVersion)
+            + "\n" + L.T("BgWatch a besoin d'une mise à jour. Si aucune n'est disponible, signalez-le au développeur.",
+                          "BgWatch needs an update. If none is available, let the developer know.");
+        if (_popup.Visible) _popup.Relayout();
+        if (_compat == ClaudeCompatState.Ok) return;
+
+        // Une nouvelle version corrige peut-être déjà le problème.
+        CheckForUpdates(manual: false);
+        string key = $"{_claudeVersion}:{_compat}";
+        if (_settings.CompatWarnedFor == key) return;
+        _settings.CompatWarnedFor = key;
+        _settings.Save();
+        Balloon(L.T("Le suivi de Claude ne fonctionne plus", "Claude tracking stopped working"),
+            ClaudeCompat.Describe(_compat, _claudeVersion), ToolTipIcon.Warning, ShowPopup);
+    }
+
+    void ToggleClaudeHook()
+    {
+        try
+        {
+            if (ClaudeHooks.IsInstalled())
+            {
+                if (MessageBox.Show(L.T("Retirer le hook BgWatch des réglages de Claude Code ?", "Remove the BgWatch hook from Claude Code settings?"),
+                        "BgWatch", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+                ClaudeHooks.Uninstall();
+            }
+            else
+            {
+                string msg = L.T(
+                    "BgWatch va ajouter un hook à vos réglages Claude Code :\n\n" + ClaudeHooks.SettingsPath + "\n\n" +
+                    "Avant chaque commande, Claude enverra à BgWatch la commande et sa description (« Compiler l'installateur » au lieu de « Commande PowerShell de Claude »). " +
+                    "Le hook tourne en arrière-plan : il ne ralentit ni ne bloque Claude. Les informations restent sur ce PC et sont effacées dès leur lecture.\n\n" +
+                    "Une copie de vos réglages actuels est gardée à côté (settings.json.bgwatch-backup). Les sessions Claude déjà ouvertes devront peut-être être relancées.\n\nContinuer ?",
+                    "BgWatch will add a hook to your Claude Code settings:\n\n" + ClaudeHooks.SettingsPath + "\n\n" +
+                    "Before each command, Claude will send BgWatch the command and its description (\"Build the installer\" instead of \"Claude PowerShell command\"). " +
+                    "The hook runs in the background: it never slows down or blocks Claude. The data stays on this PC and is deleted as soon as it is read.\n\n" +
+                    "A copy of your current settings is kept next to it (settings.json.bgwatch-backup). Claude sessions already open may need a restart.\n\nContinue?");
+                if (MessageBox.Show(msg, "BgWatch", MessageBoxButtons.YesNo, MessageBoxIcon.Information) != DialogResult.Yes) return;
+                ClaudeHooks.Install();
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex);
+            MessageBox.Show(L.T("Impossible de modifier les réglages de Claude : ", "Could not change Claude settings: ") + ex.Message, "BgWatch");
+        }
+    }
+
+    void ShowWelcome()
+    {
+        using (var f = new WelcomeForm()) f.ShowDialog();
+        // Les choix de l'écran (même fermé par la croix : on garde les valeurs affichées).
+        var last = WelcomeForm.LastChoices;
+        _settings.ShowClaude = last.TrackClaude;
+        _settings.WelcomeShown = true;
+        _settings.Save();
+        if (last.StartWithWindows && !Startup.IsEnabled())
+            try { Startup.Set(true); } catch (Exception ex) { Log.Error(ex); }
+        // Nouvel utilisateur de Claude Code : on lui propose tout de suite le hook (explication + Oui/Non).
+        if (ShouldOfferHook())
+        {
+            MarkHookOffered();
+            ToggleClaudeHook();
+        }
+        ShowPopup();
+    }
+
+    void OnPrefsChanged(object? s, Microsoft.Win32.UserPreferenceChangedEventArgs e)
+    {
+        _light = Theme.LightTaskbar();
+        UpdateIcon();
+        if (Theme.Apply(_settings.Theme)) RefreshTheme(); // Windows est passé du sombre au clair (mode Auto)
+    }
+
+    void RefreshTheme()
+    {
+        _popup.ApplyTheme();
+        SettingsForm.Open?.ApplyTheme();
+    }
+}
