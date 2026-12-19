@@ -18,6 +18,7 @@ internal sealed partial class TrayApp
         int[] secVals = [10, 30, 60, 300];
         int[] lingerVals = [6, 30, 120];
         int[] dayVals = [1, 7, 30];
+        int[] stuckVals = [0, 5, 10, 30];
 
         var sections = new SettingsForm.Section[]
         {
@@ -57,6 +58,9 @@ internal sealed partial class TrayApp
                 new SettingsForm.Toggle(L.T("Toujours signaler les échecs", "Always report failures"),
                     L.T("Même ceux qui échouent en quelques secondes", "Even those that fail within seconds"),
                     () => _settings.NotifyFailuresAlways, v => { _settings.NotifyFailuresAlways = v; Save(); }),
+                new SettingsForm.Toggle(L.T("Quand une tâche semble bloquée", "When a task seems stuck"),
+                    L.T("Plus d'activité depuis le délai choisi dans « Panneau »", "No activity for the delay chosen in \"Panel\""),
+                    () => _settings.NotifyStuck, v => { _settings.NotifyStuck = v; Save(); }),
                 new SettingsForm.Toggle(L.T("Quand Claude attend votre réponse", "When Claude is waiting for you"),
                     L.T("Autorisation ou question en attente (hook de Claude Code)", "Pending permission or question (Claude Code hook)"),
                     () => _settings.NotifyClaudeWaiting, v => { _settings.NotifyClaudeWaiting = v; Save(); }),
@@ -86,6 +90,14 @@ internal sealed partial class TrayApp
                         if (!_popup.SetHotkey(v))
                             MessageBox.Show(L.T("Ctrl+Alt+B est déjà utilisé par une autre application.", "Ctrl+Alt+B is already used by another application."), "BgWatch");
                     }),
+                new SettingsForm.Toggle(L.T("Regrouper par projet", "Group by project"),
+                    L.T("Un intitulé par projet quand plusieurs tournent en même temps", "One heading per project when several run at once"),
+                    () => _settings.GroupByProject, v => { _settings.GroupByProject = v; Save(); PushToList(); }),
+                new SettingsForm.Choice(L.T("Tâche « bloquée » après", "Flag a task as stuck after"),
+                    L.T("Sans CPU, disque ni nouvelle ligne (jamais pour un serveur)", "No CPU, disk or new line (never for a server)"),
+                    [L.T("Jamais", "Never"), "5 min", "10 min", "30 min"],
+                    () => Math.Max(0, Array.IndexOf(stuckVals, _settings.StuckMinutes)),
+                    i => { _settings.StuckMinutes = stuckVals[i]; Save(); PushToList(); }),
                 new SettingsForm.Choice(L.T("Tâches terminées affichées pendant", "Show finished tasks for"), null,
                     ["6 s", "30 s", "2 min"],
                     () => Math.Max(0, Array.IndexOf(lingerVals, _settings.FinishedLingerSeconds)),

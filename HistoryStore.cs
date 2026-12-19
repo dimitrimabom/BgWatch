@@ -33,7 +33,7 @@ internal static class HistoryStore
         {
             Directory.CreateDirectory(Dir);
             // On n'enregistre que l'utile : pas la progression ni les mesures de CPU / mémoire.
-            var slim = items.Take(MaxEntries).Select(j => j with { Progress = null, CpuPercent = 0, MemoryBytes = 0, IoBytesPerSec = 0 }).ToList();
+            var slim = items.Take(MaxEntries).Select(j => j with { Progress = null, CpuPercent = 0, MemoryBytes = 0, IoBytesPerSec = 0, IdleSince = null }).ToList();
             var tmp = FilePath + ".tmp";
             File.WriteAllText(tmp, JsonSerializer.Serialize(slim));
             File.Move(tmp, FilePath, overwrite: true);

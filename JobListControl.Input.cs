@@ -110,8 +110,17 @@ internal sealed partial class JobListControl : Control
                 menu.Items.Add(new ToolStripMenuItem(L.T("Me prévenir quand elle se termine", "Notify me when it finishes"), null,
                     (_, _) => WatchToggled?.Invoke(job)) { Checked = Watched.Contains(job.Key), CheckOnClick = true });
             menu.Items.Add(L.T("Copier la ligne de commande", "Copy command line"), null, (_, _) => Clipboard.SetText(job.CommandLine));
+            if (Fmt.IsRealFailure(job))
+                menu.Items.Add(L.T("Copier le rapport d'échec (pour Claude)", "Copy failure report (for Claude)"), null,
+                    (_, _) => Clipboard.SetText(JobActions.FailureReport(job)));
             if (job.LastLines is { Length: > 0 } ll)
                 menu.Items.Add(L.T("Copier les dernières lignes", "Copy last lines"), null, (_, _) => Clipboard.SetText(string.Join(Environment.NewLine, ll)));
+            if (JobActions.HasFolder(job))
+            {
+                string folder = job.Cwd!;
+                menu.Items.Add(L.T("Ouvrir le dossier", "Open folder"), null, (_, _) => JobActions.OpenFolder(folder));
+                menu.Items.Add(L.T("Ouvrir un terminal ici", "Open a terminal here"), null, (_, _) => JobActions.OpenTerminal(folder));
+            }
             if (job.State == JobState.Running && !job.IsBuiltin)
                 menu.Items.Add(L.T("Arrêter le processus…", "Stop process…"), null, (_, _) => Kill(job));
         }

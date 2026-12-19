@@ -86,6 +86,9 @@ internal sealed class Scanner
         // Pourcentage « faible » (un 45% isolé) : on n'y croit qu'après l'avoir vu changer une fois.
         public double? WeakSeen;
         public bool WeakConfirmed;
+        // Détection d'une tâche à l'arrêt (voir Stuck).
+        public DateTime? QuietSince, LastTick;
+        public string? OutputSig;
     }
 
     sealed class HostState
@@ -497,8 +500,16 @@ internal sealed class Scanner
         string[]? last = tail?.Lines.Take(Math.Min(tail.Lines.Length, tail.CursorIndex + 3))
             .Where(l => !string.IsNullOrWhiteSpace(l) && !ProgressParser.IsPrompt(l)).TakeLast(4).ToArray();
 
+        // Rien ne bouge : ni CPU, ni disque, ni nouvelle ligne. (Le pourcentage estimé avance seul : on l'ignore.)
+        string sig = string.Join("\n", last ?? []) + "|" + (p is { Estimated: false } ? p.Percent : null);
+        var now = DateTime.Now;
+        jt.QuietSince = Stuck.Track(jt.QuietSince, Stuck.IsQuiet(snap.CpuPercent, snap.IoBytesPerSec), sig != jt.OutputSig, now, jt.LastTick);
+        jt.OutputSig = sig;
+        jt.LastTick = now;
+
         snap = snap with
         {
+            IdleSince = jt.QuietSince,
             Progress = p,
             LastLines = last is { Length: > 0 } ? last : jt.Last?.LastLines,
             Label = jt.Label,

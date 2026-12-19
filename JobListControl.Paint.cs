@@ -60,6 +60,10 @@ internal sealed partial class JobListControl : Control
                     DrawCard(g, r, it.Job!, i == _hover);
                     break;
 
+                case Kind.Group:
+                    DrawGroup(g, r, _groups[it.Index]);
+                    break;
+
                 case Kind.Section:
                     TextRenderer.DrawText(g, L.T("Vient de se terminer", "Just finished"), _fSmall, r, Theme.Dim, One | TextFormatFlags.Left);
                     break;
@@ -161,12 +165,16 @@ internal sealed partial class JobListControl : Control
         }
         y += S(12);
 
-        string detail = (j.ServerUrl != null ? L.T("En écoute sur ", "Listening on ") + j.ServerUrl : null)
-            ?? j.Progress?.Line
-            ?? (j.IsBuiltin && !(j.FromClaude && !j.CommandLine.StartsWith('('))
-                ? L.T("Commande interne du shell", "Built-in shell command")
-                : j.CommandLine.Split('\n', 2)[0].Trim());
-        TextRenderer.DrawText(g, detail, _fText, new Rectangle(x, y, cw, S(20)), Theme.Sub, One | TextFormatFlags.Left);
+        bool stuck = j.IsStuck(StuckMinutes, DateTime.Now);
+        string detail = stuck
+            ? L.T($"Aucune activité depuis {Fmt.Duration(DateTime.Now - j.IdleSince!.Value)} — peut-être bloquée",
+                  $"No activity for {Fmt.Duration(DateTime.Now - j.IdleSince!.Value)} — maybe stuck")
+            : (j.ServerUrl != null ? L.T("En écoute sur ", "Listening on ") + j.ServerUrl : null)
+              ?? j.Progress?.Line
+              ?? (j.IsBuiltin && !(j.FromClaude && !j.CommandLine.StartsWith('('))
+                  ? L.T("Commande interne du shell", "Built-in shell command")
+                  : j.CommandLine.Split('\n', 2)[0].Trim());
+        TextRenderer.DrawText(g, detail, _fText, new Rectangle(x, y, cw, S(20)), stuck ? Theme.Warn : Theme.Sub, One | TextFormatFlags.Left);
         y += S(22);
 
         var parts = new List<string>();
@@ -181,6 +189,28 @@ internal sealed partial class JobListControl : Control
         if (j.ProcessCount > 1) parts.Add(L.T($"{j.ProcessCount} processus", $"{j.ProcessCount} processes"));
         parts.Add(j.ShellName);
         TextRenderer.DrawText(g, string.Join("  ·  ", parts), _fSmall, new Rectangle(x, y, cw, S(18)), Theme.Dim, One | TextFormatFlags.Left);
+    }
+
+    /// <summary>Intitulé d'un projet : son nom à gauche, son état global à droite (en cours, bloquées, échecs).</summary>
+    void DrawGroup(Graphics g, Rectangle r, ProjectGroup grp)
+    {
+        const TextFormatFlags One = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
+        var dot = grp.Failed > 0 ? Theme.Err : grp.Stuck > 0 ? Theme.Warn : Theme.Ok;
+        using (var b = new SolidBrush(dot)) g.FillEllipse(b, r.X + S(2), r.Y + r.Height / 2 - S(3), S(7), S(7));
+
+        var parts = new List<(string Text, Color Color)> { (L.T($"{grp.Jobs.Count} en cours", $"{grp.Jobs.Count} running"), Theme.Dim) };
+        if (grp.Stuck > 0) parts.Add((L.T(grp.Stuck == 1 ? "1 bloquée ?" : $"{grp.Stuck} bloquées ?", grp.Stuck == 1 ? "1 stuck?" : $"{grp.Stuck} stuck?"), Theme.Warn));
+        if (grp.Failed > 0) parts.Add((L.T(grp.Failed == 1 ? "1 échec" : $"{grp.Failed} échecs", grp.Failed == 1 ? "1 failure" : $"{grp.Failed} failures"), Theme.Err));
+        int rx = r.Right;
+        for (int i = parts.Count - 1; i >= 0; i--)
+        {
+            var size = TextRenderer.MeasureText(g, parts[i].Text, _fSmall, Size.Empty, TextFormatFlags.NoPadding);
+            rx -= size.Width;
+            TextRenderer.DrawText(g, parts[i].Text, _fSmall, new Rectangle(rx, r.Y, size.Width + S(2), r.Height), parts[i].Color, One | TextFormatFlags.NoPadding);
+            rx -= S(10);
+        }
+        string name = grp.Name.Length > 0 ? grp.Name : L.T("Sans projet", "No project");
+        TextRenderer.DrawText(g, name, _fTitle, new Rectangle(r.X + S(16), r.Y, Math.Max(S(40), rx - r.X - S(20)), r.Height), Theme.Sub, One | TextFormatFlags.Left);
     }
 
     void DrawGear(Graphics g, Rectangle r, bool hover)

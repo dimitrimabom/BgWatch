@@ -54,6 +54,18 @@ public sealed record JobSnapshot
     public string? CommandText => DisplayTitle == Title && !HasDescription ? null
         : (HasDescription ? CommandLine.Split('\n', 2)[0].Trim() : Title);
 
+    /// <summary>Depuis quand la commande ne fait plus rien (ni CPU, ni disque, ni nouvelle ligne) ; null = active.</summary>
+    public DateTime? IdleSince { get; init; }
+
+    /// <summary>Nom du dossier de travail (le « projet »), null si inconnu.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? ProjectName => string.IsNullOrWhiteSpace(Cwd) ? null
+        : Path.GetFileName(Cwd.TrimEnd('\\', '/')) is { Length: > 0 } n ? n : Cwd;
+
+    /// <summary>À l'arrêt depuis au moins <paramref name="minutes"/> (0 = détection coupée). Un serveur qui attend n'est jamais bloqué.</summary>
+    public bool IsStuck(int minutes, DateTime now) =>
+        minutes > 0 && State == JobState.Running && ServerUrl == null && IdleSince is DateTime t && (now - t).TotalMinutes >= minutes;
+
     public TimeSpan Duration => (EndedAt ?? DateTime.Now) - StartedAt;
 }
 

@@ -39,6 +39,11 @@ internal sealed class Settings
     public bool NotifyClaudeWaiting { get; set; } = true;
     /// <summary>Signaler les échecs même plus courts que la durée minimale des notifications.</summary>
     public bool NotifyFailuresAlways { get; set; } = true;
+    /// <summary>Panneau : tâches rangées par projet (quand au moins deux projets tournent).</summary>
+    public bool GroupByProject { get; set; } = true;
+    /// <summary>Minutes sans activité avant « peut-être bloquée » ; 0 = jamais.</summary>
+    public int StuckMinutes { get; set; } = 10;
+    public bool NotifyStuck { get; set; } = true;
     /// <summary>Abonnement Claude, pour l'estimation tant qu'aucun relevé réel n'existe.</summary>
     public string QuotaPlan { get; set; } = "Pro";
     /// <summary>La barre d'état (quota exact en terminal) a déjà été proposée aux utilisateurs du hook.</summary>

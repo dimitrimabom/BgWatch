@@ -43,6 +43,7 @@ internal sealed partial class TrayApp
             if (r.Finished.Count > 0) HistoryStore.Save(_today);
         }
         _watched.IntersectWith(_running.Select(j => j.Key));
+        CheckStuck();
         PushToList();
         if (_popup.Visible) _popup.Relayout();
         UpdateIcon();
