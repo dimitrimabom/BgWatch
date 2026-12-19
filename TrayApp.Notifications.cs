@@ -9,11 +9,31 @@ internal sealed partial class TrayApp
 
     void PushToList()
     {
+        _popup.List.GroupByProject = _settings.GroupByProject;
+        _popup.List.StuckMinutes = _settings.StuckMinutes;
         _popup.List.Running = _running;
         _popup.List.Finished = _finished.ToList();
         _popup.List.Today = _today.ToList();
         _popup.List.Watched = new HashSet<string>(_watched);
         if (_popup.Visible) _popup.Relayout();
+    }
+
+    readonly HashSet<string> _stuckNotified = new();
+
+    /// <summary>Une seule notification par tâche qui semble bloquée ; elle repart de zéro si la tâche se remet en route.</summary>
+    void CheckStuck()
+    {
+        var now = DateTime.Now;
+        _stuckNotified.IntersectWith(_running.Where(j => j.IdleSince != null).Select(j => j.Key));
+        if (!_settings.Notify || !_settings.NotifyStuck) return;
+        foreach (var j in _running)
+        {
+            if (!j.IsStuck(_settings.StuckMinutes, now) || !_stuckNotified.Add(j.Key)) continue;
+            Balloon(L.T("Peut-être bloquée : ", "Maybe stuck: ") + j.DisplayTitle,
+                L.T($"Aucune activité depuis {Fmt.Duration(now - j.IdleSince!.Value)}. Cliquez pour voir.",
+                    $"No activity for {Fmt.Duration(now - j.IdleSince!.Value)}. Click to see."),
+                ToolTipIcon.Warning, ShowPopup);
+        }
     }
 
     void NotifyWatched(JobSnapshot f)

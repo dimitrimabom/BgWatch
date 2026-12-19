@@ -48,7 +48,15 @@ internal sealed partial class JobListControl : Control
     int _hoverSub;
     public event Action? SettingsClicked;
 
-    enum Kind { Header, Waiting, Quota, Update, Warning, Empty, Card, Section, Row, TodayHeader, TodayRow }
+    /// <summary>Tâches rangées par projet (quand au moins deux projets tournent).</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool GroupByProject { get; set; } = true;
+    /// <summary>Minutes sans activité avant « peut-être bloquée » ; 0 = jamais.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public int StuckMinutes { get; set; } = 10;
+    List<ProjectGroup> _groups = new();
+
+    enum Kind { Header, Waiting, Quota, Update, Warning, Empty, Card, Group, Section, Row, TodayHeader, TodayRow }
     readonly record struct Item(Kind Kind, Rectangle Rect, JobSnapshot? Job, int Index = 0);
 
     readonly List<Item> _items = new();
@@ -130,11 +138,22 @@ internal sealed partial class JobListControl : Control
             _items.Add(new Item(Kind.Empty, new Rectangle(pad, y, w, S(64)), null));
             y += S(64) + S(8);
         }
-        foreach (var j in Running)
+        _groups = ProjectGroups.Build(Running, Finished, StuckMinutes, DateTime.Now);
+        bool grouped = GroupByProject && ProjectGroups.Worthwhile(_groups);
+        for (int gi = 0; gi < _groups.Count; gi++)
         {
-            int ch = S(96) + (j.CommandText != null ? S(18) : 0);
-            _items.Add(new Item(Kind.Card, new Rectangle(pad, y, w, ch), j));
-            y += ch + S(8);
+            if (grouped)
+            {
+                if (gi > 0) y += S(4);
+                _items.Add(new Item(Kind.Group, new Rectangle(pad, y, w, S(22)), null, gi));
+                y += S(22) + S(4);
+            }
+            foreach (var j in _groups[gi].Jobs)
+            {
+                int ch = S(96) + (j.CommandText != null ? S(18) : 0);
+                _items.Add(new Item(Kind.Card, new Rectangle(pad, y, w, ch), j));
+                y += ch + S(8);
+            }
         }
         if (Finished.Count > 0 && !_todayExpanded)
         {
