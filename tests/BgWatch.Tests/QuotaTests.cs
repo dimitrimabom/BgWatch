@@ -80,7 +80,7 @@ public class QuotaTests
         var r = QuotaEstimator.Compute(entries, [], T0);
         Assert.Null(r.FiveHour.Percent);
         Assert.Equal(1.5, r.FiveHour.LocalCost, 6);
-        Assert.Equal(T0.AddMinutes(-30).AddHours(5), r.FiveHour.ResetsAt);
+        Assert.Equal(T0.AddHours(-1).AddHours(5), r.FiveHour.ResetsAt);   // début arrondi à l'heure pile
     }
 
     [Fact]
@@ -114,6 +114,46 @@ public class QuotaTests
         Assert.Null(QuotaEstimator.Ratio(QuotaKind.FiveHour, [E(T0.AddHours(-1), 10)], [snap]));
         var snap2 = Snap(T0, 50, T0.AddHours(3), 10, T0.AddDays(5));
         Assert.Null(QuotaEstimator.Ratio(QuotaKind.FiveHour, [E(T0.AddHours(-1), 0.01)], [snap2]));
+    }
+
+    /// <summary>
+    /// Cas réel du 19/12/2026 : relevé à 12 % (5 h) et 2 % (semaine) alors que ce PC n'avait consommé que 0,51 $.
+    /// L'ancien calcul en tirait 23 %/$ et affichait ≈ 100 % pour 4,44 $ d'Opus, quand Claude disait 14 %.
+    /// </summary>
+    [Fact]
+    public void Reading_mostly_made_elsewhere_does_not_inflate_the_estimate()
+    {
+        var day = new DateTime(2026, 12, 19, 0, 0, 0, DateTimeKind.Utc);
+        var entries = new List<UsageEntry> { E(day.AddHours(5.5), 0.51) };
+        var morning = Snap(day.AddHours(7.72), 12, day.AddHours(10), 2, day.AddDays(7).AddHours(5));
+        entries.Add(E(day.AddHours(10.15), 2.0));
+        entries.Add(E(day.AddHours(10.45), 2.44));
+        var now = day.AddHours(10.5);
+
+        var r = QuotaEstimator.Compute(entries, [morning], now, plan: "Pro");
+        Assert.False(r.Calibrated);                                         // 0,51 $ : trop peu pour calibrer
+        Assert.Equal(4.44 * QuotaEstimator.DefaultRatio(QuotaKind.FiveHour, "Pro")!.Value, r.FiveHour.Percent!.Value, 6); // ≈ 20 %, pas 104 %
+        Assert.Equal(day.AddHours(15), r.FiveHour.ResetsAt);                // 16:00 heure de Paris, comme Claude (pas 16:09)
+        Assert.Null(r.FiveHour.MeasuredAt);                                 // le relevé du matin est d'une fenêtre terminée
+
+        // L'utilisateur recopie les vrais chiffres (14 %) : le calcul se recale aussitôt dessus.
+        var real = Snap(now, 14, day.AddHours(15), 9, day.AddDays(7).AddHours(5));
+        entries.Add(E(now.AddMinutes(20), 1));
+        var after = QuotaEstimator.Compute(entries, [morning, real], now.AddMinutes(30), plan: "Pro");
+        Assert.True(after.Calibrated);
+        Assert.Equal(14 / 4.44, QuotaEstimator.Ratio(QuotaKind.FiveHour, entries, [morning, real])!.Value, 6);
+        Assert.Equal(14 + 14 / 4.44, after.FiveHour.Percent!.Value, 6);
+    }
+
+    [Fact]
+    public void Ratio_weights_readings_by_their_consumption()
+    {
+        // 10 % pour 2 $ puis 40 % pour 20 $ : (10 + 40) / (2 + 20), pas la médiane des deux rapports (5 et 2).
+        var entries = new List<UsageEntry> { E(T0.AddHours(-1), 2) };
+        var a = Snap(T0, 10, T0.AddHours(4), 1, T0.AddDays(5));
+        entries.Add(E(T0.AddHours(5), 20));
+        var b = Snap(T0.AddHours(6), 40, T0.AddHours(9), 5, T0.AddDays(5));
+        Assert.Equal(50 / 22.0, QuotaEstimator.Ratio(QuotaKind.FiveHour, entries, [a, b])!.Value, 6);
     }
 
     [Fact]

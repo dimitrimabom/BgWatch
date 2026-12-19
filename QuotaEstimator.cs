@@ -45,8 +45,12 @@ internal static class QuotaEstimator
 {
     public const long HeavyContextTokens = 150_000;
     static readonly TimeSpan HeavyRecent = TimeSpan.FromMinutes(30);
-    /// <summary>En dessous, un relevé ne sert pas au calibrage (consommation surtout faite ailleurs que sur ce PC).</summary>
-    const double MinCalibrationCost = 0.05;
+    /// <summary>
+    /// En dessous (dollars équivalent API consommés sur ce PC dans la fenêtre), un relevé ne sert pas au calibrage :
+    /// son % vient alors surtout d'ailleurs (claude.ai, téléphone, chat de l'appli), et le rapport % / dollar serait
+    /// faussé. Cas réel : 12 % pour 0,51 $ → 23 %/$ au lieu d'environ 3, soit ≈ 100 % affiché pour 14 % réels.
+    /// </summary>
+    internal static double MinCalibrationCost(QuotaKind k) => k == QuotaKind.FiveHour ? 1 : 2;
     /// <summary>Le % hebdomadaire monte lentement : un relevé de 1 % suffit déjà à donner un ordre de grandeur.</summary>
     static double MinCalibrationPercent(QuotaKind k) => k == QuotaKind.FiveHour ? 3 : 1;
 
@@ -87,23 +91,29 @@ internal static class QuotaEstimator
     static double CostBetween(IReadOnlyList<UsageEntry> entries, DateTime fromUtc, DateTime toUtc, bool fromExclusive = false) =>
         entries.Where(e => (fromExclusive ? e.Utc > fromUtc : e.Utc >= fromUtc) && e.Utc <= toUtc).Sum(e => e.Cost);
 
-    /// <summary>Rapport « points de % par dollar », médiane des derniers relevés utilisables ; null si aucun.</summary>
+    /// <summary>
+    /// Rapport « points de % par dollar » des derniers relevés utilisables, pondéré par leur consommation
+    /// (Σ % / Σ $) : un relevé où ce PC a beaucoup consommé pèse plus qu'un relevé presque vide. Null si aucun.
+    /// </summary>
     internal static double? Ratio(QuotaKind kind, IReadOnlyList<UsageEntry> entries, IReadOnlyList<QuotaSnapshot> snapshots)
     {
-        var ratios = new List<double>();
+        var used = new List<(double pct, double cost)>();
         foreach (var s in snapshots)
         {
             var w = s.Windows.FirstOrDefault(x => x.Kind == Key(kind));
             if (w?.ResetsAt is not DateTime reset || w.Percent < MinCalibrationPercent(kind)) continue;
             DateTime start = reset - Length(kind);
             double cost = CostBetween(entries, start, s.TakenAt);
-            if (cost < MinCalibrationCost) continue;
-            ratios.Add(w.Percent / cost);
+            if (cost < MinCalibrationCost(kind)) continue;
+            used.Add((w.Percent, cost));
         }
-        if (ratios.Count == 0) return null;
-        var last = ratios.TakeLast(5).OrderBy(r => r).ToList();
-        return last[last.Count / 2];
+        if (used.Count == 0) return null;
+        var last = used.TakeLast(5).ToList();
+        return last.Sum(u => u.pct) / last.Sum(u => u.cost);
     }
+
+    /// <summary>Claude fait démarrer la fenêtre de 5 h à l'heure pile qui précède le premier message.</summary>
+    internal static DateTime FloorHour(DateTime t) => new(t.Year, t.Month, t.Day, t.Hour, 0, 0, t.Kind);
 
     static QuotaWindowState Window(QuotaKind kind, IReadOnlyList<UsageEntry> entries, List<QuotaSnapshot> snaps, DateTime now, string? plan)
     {
@@ -145,8 +155,9 @@ internal static class QuotaEstimator
             {
                 var first = entries.FirstOrDefault(e => e.Utc >= t && e.Utc <= now);
                 if (first == null) break;
-                var end = first.Utc + len;
-                if (end > now) { wStart = first.Utc; wEnd = end; break; }
+                var start = FloorHour(first.Utc);
+                var end = start + len;
+                if (end > now) { wStart = start; wEnd = end; break; }
                 t = end;
             }
         }
@@ -155,7 +166,8 @@ internal static class QuotaEstimator
         // mêleraient la semaine précédente. On montre alors la consommation, pas un pourcentage.
         if (kind == QuotaKind.SevenDay && anchor == null) ratio = null;
         double? p = ratio is double k ? k * cost : (cost == 0 && anchor != null ? 0 : null);
-        return new QuotaWindowState(kind, p, true, wEnd, latest?.TakenAt, cost,
+        // Le dernier relevé appartient à une fenêtre terminée : rien n'a été mesuré dans celle-ci.
+        return new QuotaWindowState(kind, p, true, wEnd, null, cost,
             p is double pp && wEnd is DateTime we ? LimitAt(pp, wStart, now, we) : null);
     }
 
