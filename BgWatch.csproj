@@ -28,4 +28,8 @@
     <InternalsVisibleTo Include="BgWatch.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="QRCoder" Version="1.10.0" />
+  </ItemGroup>
+
 </Project>

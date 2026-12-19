@@ -95,64 +95,6 @@ internal sealed partial class TrayApp
         if (!manual) Phone(r.Title, r.Counts, r.Failed > 0);   // sur le téléphone : les chiffres seulement
     }
 
-    // ── Téléphone (ntfy) ─────────────────────────────────────────────────────────────────────────────────
-
-    bool PhoneOn() => _settings.NtfyEnabled && _settings.NtfyTopic != null;
-
-    /// <summary>Lignes « Sur le téléphone » : activation, puis (une fois activé) sujet, test, absence et nouveau sujet.</summary>
-    IEnumerable<SettingsForm.Row> PhoneRows()
-    {
-        yield return new SettingsForm.Heading(L.T("Sur le téléphone (ntfy)", "On your phone (ntfy)"));
-        yield return new SettingsForm.Toggle(L.T("Envoyer aussi sur mon téléphone", "Also send to my phone"),
-            L.T("Titre, résultat et durée seulement, via ntfy.sh", "Title, result and duration only, via ntfy.sh"),
-            PhoneOn, v =>
-            {
-                if (v && !ConfirmPhone()) return;
-                _settings.NtfyEnabled = v;
-                if (v && !Ntfy.ValidTopic(_settings.NtfyTopic)) _settings.NtfyTopic = Ntfy.NewTopic();
-                _settings.Save();
-                SettingsForm.Open?.ReplaceSection(NotificationsIndex, NotificationsSection());
-            });
-        if (!PhoneOn()) yield break;
-        string url = Ntfy.SubscribeUrl(_settings.NtfyServer, _settings.NtfyTopic!);
-        yield return new SettingsForm.Button(_settings.NtfyTopic!,
-            L.T("Votre sujet : abonnez-vous-y dans l'appli ntfy", "Your topic: subscribe to it in the ntfy app"),
-            L.T("Copier", "Copy"), () => Clipboard.SetText(url));
-        yield return new SettingsForm.Button(L.T("Envoyer un essai", "Send a test"), null, L.T("Essayer", "Try"), async () =>
-        {
-            bool ok = await Ntfy.SendAsync(_settings.NtfyServer, _settings.NtfyTopic!, "BgWatch",
-                L.T("Les notifications arrivent bien sur ce téléphone.", "Notifications reach this phone."), false);
-            Balloon("BgWatch", ok ? L.T("Essai envoyé : il doit apparaître sur votre téléphone.", "Test sent: it should appear on your phone.")
-                : L.T("Envoi impossible : vérifiez la connexion à Internet.", "Could not send: check the Internet connection."),
-                ok ? ToolTipIcon.Info : ToolTipIcon.Warning);
-        });
-        yield return new SettingsForm.Toggle(L.T("Seulement quand je ne suis pas au PC", "Only when I'm away from the PC"),
-            L.T("Aucune action au clavier ou à la souris depuis 2 min", "No keyboard or mouse input for 2 min"),
-            () => _settings.NtfyOnlyAway, v => { _settings.NtfyOnlyAway = v; _settings.Save(); });
-        yield return new SettingsForm.Button(L.T("Nouveau sujet", "New topic"),
-            L.T("Si quelqu'un d'autre connaît le vôtre", "If someone else knows yours"), L.T("Changer", "Change"), () =>
-            {
-                if (MessageBox.Show(L.T("Changer de sujet ? Il faudra vous abonner au nouveau dans l'appli ntfy.",
-                        "Change topic? You will need to subscribe to the new one in the ntfy app."),
-                        "BgWatch", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-                _settings.NtfyTopic = Ntfy.NewTopic();
-                _settings.Save();
-                SettingsForm.Open?.ReplaceSection(NotificationsIndex, NotificationsSection());
-            });
-    }
-
-    /// <summary>Avant le premier envoi : ce qui part, et où.</summary>
-    static bool ConfirmPhone() => MessageBox.Show(L.T(
-            "BgWatch enverra au service ntfy (ntfy.sh) le titre, le résultat et la durée des tâches dont il vous prévient. "
-            + "Jamais la ligne de commande, le dossier ni la sortie.\n\n"
-            + "Installez l'appli ntfy sur votre téléphone, puis abonnez-vous au sujet que BgWatch va créer (bouton « Copier »). "
-            + "Qui connaît ce sujet peut lire ces notifications : gardez-le pour vous.\n\nActiver ?",
-            "BgWatch will send the ntfy service (ntfy.sh) the title, result and duration of the tasks it notifies you about. "
-            + "Never the command line, the folder or the output.\n\n"
-            + "Install the ntfy app on your phone, then subscribe to the topic BgWatch will create (\"Copy\" button). "
-            + "Anyone who knows this topic can read these notifications: keep it to yourself.\n\nTurn on?"),
-        "BgWatch", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes;
-
     // ── Règles par commande et par projet ─────────────────────────────────────────────────────────────
 
     internal static readonly string[] RuleChoices = [L.T("Toujours", "Always"), L.T("Jamais", "Never"), "> 5 min", "> 15 min", "✕"];
@@ -222,15 +164,20 @@ internal sealed partial class TrayApp
     }
 
     /// <summary>
-    /// Copie de la notification sur le téléphone (ntfy), si activé. <paramref name="force"/> : demandé explicitement
+    /// Copie de la notification sur le téléphone (appli Android sur le même Wi-Fi, et/ou ntfy), si activé. <paramref name="force"/> : demandé explicitement
     /// (« me prévenir quand elle se termine »), envoyé même quand l'utilisateur est au PC.
     /// </summary>
     void Phone(string title, string text, bool failed, bool force = false)
     {
-        if (!_settings.NtfyEnabled || _settings.NtfyTopic is not string topic) return;
+        bool app = _phoneLink != null, ntfy = _settings.NtfyEnabled && _settings.NtfyTopic != null;
+        if (!app && !ntfy) return;
         if (_settings.NtfyOnlyAway && !force && !Ntfy.UserAway()) return;
-        string server = _settings.NtfyServer;
-        _ = Task.Run(() => Ntfy.SendAsync(server, topic, title, text, failed));
+        _phoneLink?.Send(title, text, failed);
+        if (ntfy)
+        {
+            string server = _settings.NtfyServer, topic = _settings.NtfyTopic!;
+            _ = Task.Run(() => Ntfy.SendAsync(server, topic, title, text, failed));
+        }
     }
 
     void SetPinned(bool pinned)

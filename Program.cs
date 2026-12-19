@@ -150,10 +150,12 @@ internal static class Program
                     new SettingsForm.Toggle(L.T("Me notifier quand une tâche se termine", "Notify me"), null, () => !off, v => { }),
                     new SettingsForm.Choice(L.T("Seulement les tâches de plus de", "Only tasks longer than"), null, ["10 s", "30 s", "1 min", "5 min"], () => c, v => c = v) { Enabled = () => !off },
                     new SettingsForm.Choice(L.T("Bilan de la journée", "Daily summary"), L.T("Tâches, échecs, la plus longue", "Tasks, failures, the longest one"), [L.T("Jamais", "Never"), "17 h", "18 h", "19 h", "20 h"], () => 2, v => { }),
-                    new SettingsForm.Heading(L.T("Sur le téléphone (ntfy)", "On your phone (ntfy)")),
-                    new SettingsForm.Toggle(L.T("Envoyer aussi sur mon téléphone", "Also send to my phone"), L.T("Titre, résultat et durée seulement, via ntfy.sh", "Title, result and duration only, via ntfy.sh"), () => !off, v => { }),
-                    new SettingsForm.Button("bgwatch-k3v9x2m7q8w1r5t0p4zd", L.T("Votre sujet : abonnez-vous-y dans l'appli ntfy", "Your topic: subscribe to it in the ntfy app"), L.T("Copier", "Copy"), () => { }) { Visible = () => !off },
-                    new SettingsForm.Toggle(L.T("Seulement quand je ne suis pas au PC", "Only when I'm away from the PC"), L.T("Aucune action au clavier ou à la souris depuis 2 min", "No keyboard or mouse input for 2 min"), () => a, v => a = v) { Visible = () => !off },
+                    new SettingsForm.Heading(L.T("Sur le téléphone", "On your phone")),
+                    new SettingsForm.Toggle(L.T("Appli BgWatch pour Android", "BgWatch app for Android"), L.T("Sur le même Wi-Fi que ce PC, sans passer par Internet", "On the same Wi-Fi as this PC, never through the Internet"), () => !off, v => { }),
+                    new SettingsForm.Info(L.T("Téléphones connectés", "Connected phones"), () => "Pixel 7", () => null) { Visible = () => !off },
+                    new SettingsForm.Button(L.T("Associer un téléphone", "Pair a phone"), L.T("Installer l'appli, puis scanner le QR code", "Install the app, then scan the QR code"), L.T("Afficher", "Show"), () => { }) { Visible = () => !off },
+                    new SettingsForm.Toggle(L.T("Ou via ntfy (aussi hors Wi-Fi)", "Or through ntfy (also away from Wi-Fi)"), L.T("Appli ntfy, passe par le serveur ntfy.sh", "ntfy app, goes through the ntfy.sh server"), () => false, v => { }),
+                    new SettingsForm.Button(L.T("Envoyer un essai", "Send a test"), L.T("Part tout de suite, même si vous êtes au PC", "Sent right away, even if you are at the PC"), L.T("Essayer", "Try"), () => { }) { Visible = () => !off },
                     new SettingsForm.Heading(L.T("Règles par commande ou par projet (passent avant le reste)", "Rules per command or project (override the rest)")),
                     new SettingsForm.Choice("flutter build apk", TrayApp.RuleDesc(NotifyRules.Command), TrayApp.RuleChoices, () => 0, v => { }) { Enabled = () => !off },
                     new SettingsForm.Choice("site-vitrine", TrayApp.RuleDesc(NotifyRules.Project), TrayApp.RuleChoices, () => 1, v => { }) { Enabled = () => !off }]),
@@ -185,6 +187,22 @@ internal static class Program
             var origin = f.PointToScreen(Point.Empty);
             using var content = bmp.Clone(new Rectangle(origin.X - f.Left, origin.Y - f.Top, f.ClientSize.Width, f.ClientSize.Height), bmp.PixelFormat);
             content.Save(args[rs + 1]); // le contenu seul, sans la bordure de fenêtre
+            return;
+        }
+
+        // Diagnostic : BgWatch.exe --render-pair sortie.png → fenêtre d'association (lien d'exemple, clé factice).
+        int rp = Array.IndexOf(args, "--render-pair");
+        if (rp >= 0 && rp + 1 < args.Length)
+        {
+            Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+            var link = PhonePairing.Link("a1b2c3", "PC-DEMO", PhoneLink.DefaultPort, ["192.168.1.20"], new byte[32]);
+            using var f = new PairForm(PhonePairing.ApkUrl, link, () => args.Contains("--sample-off") ? [] : ["Pixel 7"], () => null);
+            _ = f.Handle;
+            using var bmp = new Bitmap(f.Width, f.Height);
+            f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.Size));
+            var origin = f.PointToScreen(Point.Empty);
+            using var content = bmp.Clone(new Rectangle(origin.X - f.Left, origin.Y - f.Top, f.ClientSize.Width, f.ClientSize.Height), bmp.PixelFormat);
+            content.Save(args[rp + 1]);
             return;
         }
 
