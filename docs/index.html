@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BgWatch — voyez ce qui tourne en arrière-plan | altplus</title>
-<meta name="description" content="BgWatch, une petite application Windows qui montre ce qui tourne dans vos terminaux et dans Claude Code, avec l'avancement. Développée par altplus.">
+<meta name="description" content="BgWatch, une petite application Windows qui montre ce qui tourne dans vos terminaux et dans Claude Code, avec l'avancement, et votre quota Claude et Antigravity. Développée par altplus.">
 <link rel="canonical" href="https://dimitrimabom.github.io/BgWatch/">
 <meta name="theme-color" content="#0b0d12">
 <link rel="icon" href="favicon.ico" sizes="any">
@@ -157,8 +157,8 @@ html[lang="fr"] h1 [lang-only="fr"],html[lang="en"] h1 [lang-only="en"]{display:
           <span lang-only="fr">Voyez ce qui tourne en arrière‑plan, et <span class="hl">où ça en est.</span></span>
           <span lang-only="en">See what is running in the background, and <span class="hl">how far it is.</span></span>
         </h1>
-        <p class="lead" lang-only="fr">BgWatch vit dans la barre des tâches de Windows. Il suit les commandes de vos terminaux et de Claude Code : ce qu'elles font, depuis quand, et leur avancement.</p>
-        <p class="lead" lang-only="en">BgWatch lives in the Windows taskbar. It follows the commands in your terminals and in Claude Code: what they do, for how long, and their progress.</p>
+        <p class="lead" lang-only="fr">BgWatch vit dans la barre des tâches de Windows. Il suit les commandes de vos terminaux et de Claude Code : ce qu'elles font, depuis quand, et leur avancement. Il garde aussi un œil sur votre quota Claude et Antigravity.</p>
+        <p class="lead" lang-only="en">BgWatch lives in the Windows taskbar. It follows the commands in your terminals and in Claude Code: what they do, for how long, and their progress. It also keeps an eye on your Claude and Antigravity quota.</p>
         <div class="actions">
           <a class="btn" id="dl64" href="https://github.com/dimitrimabom/BgWatch/releases/latest">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
@@ -171,7 +171,7 @@ html[lang="fr"] h1 [lang-only="fr"],html[lang="en"] h1 [lang-only="en"]{display:
       </div>
       <div class="stage">
         <img class="shot back" src="img/en/panel-dark.png" width="420" alt="" aria-hidden="true">
-        <img class="shot front" src="img/en/panel-light.png" width="420" alt="Panneau BgWatch en thème clair et en thème sombre : un clonage git à 46 %, une installation à 72 %, une compilation estimée à 64 %. / BgWatch panel in light and dark themes: a git clone, an install and a build.">
+        <img class="shot front" src="img/en/panel-light.png" width="420" alt="Panneau BgWatch en thème clair et en thème sombre : quota Claude et Antigravity, un clonage git à 46 %, une installation à 72 %, une compilation estimée à 64 %. / BgWatch panel in light and dark themes: Claude and Antigravity quota, a git clone, an install and a build.">
       </div>
     </div>
   </main>
@@ -218,14 +218,32 @@ html[lang="fr"] h1 [lang-only="fr"],html[lang="en"] h1 [lang-only="en"]{display:
         <div class="card" style="--v:55%">
           <div class="n"><i class="bar"></i></div>
           <h3 lang-only="fr">Claude Code aussi</h3><h3 lang-only="en">Claude Code too</h3>
-          <p lang-only="fr">Les commandes de Claude apparaissent avec leur projet. Un hook optionnel affiche la description que Claude leur donne.</p>
-          <p lang-only="en">Claude's commands show up with their project. An optional hook displays the description Claude gives them.</p>
+          <p lang-only="fr">Les commandes de Claude apparaissent avec leur projet. Un hook optionnel affiche la description que Claude leur donne et vous prévient quand une session attend votre réponse.</p>
+          <p lang-only="en">Claude's commands show up with their project. An optional hook displays the description Claude gives them and tells you when a session is waiting for your answer.</p>
+        </div>
+        <div class="card" style="--v:31%">
+          <div class="n"><i class="bar"></i></div>
+          <h3 lang-only="fr">Votre quota d'IA</h3><h3 lang-only="en">Your AI quota</h3>
+          <p lang-only="fr">Jauges 5 heures et semaine pour Claude et Antigravity (Gemini), estimées d'après leurs journaux sur votre PC et recalées sur les chiffres que vous saisissez. Alerte si la limite arrive avant la remise à zéro.</p>
+          <p lang-only="en">5-hour and weekly gauges for Claude and Antigravity (Gemini), estimated from their logs on your PC and calibrated on the figures you type in. An alert if the limit comes before the reset.</p>
         </div>
         <div class="card" style="--v:38%">
           <div class="n"><i class="bar"></i></div>
           <h3 lang-only="fr">Des alertes discrètes</h3><h3 lang-only="en">Quiet alerts</h3>
-          <p lang-only="fr">Une notification quand une longue tâche se termine, ou seulement pour celles que vous choisissez.</p>
-          <p lang-only="en">A notification when a long task finishes, or only for the ones you pick.</p>
+          <p lang-only="fr">Une notification quand une longue tâche se termine, ou seulement pour celles que vous choisissez. Une tâche sans activité depuis 10 minutes est signalée « peut-être bloquée ».</p>
+          <p lang-only="en">A notification when a long task finishes, or only for the ones you pick. A task with no activity for 10 minutes is flagged “maybe stuck”.</p>
+        </div>
+        <div class="card" style="--v:64%">
+          <div class="n"><i class="bar"></i></div>
+          <h3 lang-only="fr">Relancer en un clic</h3><h3 lang-only="en">Run it again</h3>
+          <p lang-only="fr">Clic droit sur une tâche terminée : relancer la même commande dans son dossier et son shell, ouvrir le dossier, ou copier un rapport d'échec prêt à coller dans Claude.</p>
+          <p lang-only="en">Right-click a finished task: run the same command again in its folder and shell, open the folder, or copy a failure report ready to paste into Claude.</p>
+        </div>
+        <div class="card" style="--v:46%">
+          <div class="n"><i class="bar"></i></div>
+          <h3 lang-only="fr">Rangé par projet</h3><h3 lang-only="en">Sorted by project</h3>
+          <p lang-only="fr">Plusieurs projets en même temps ? Les tâches se rangent sous chacun, avec son état. Un serveur de développement montre son adresse plutôt qu'une barre sans fin.</p>
+          <p lang-only="en">Several projects at once? Tasks line up under each one, with its state. A dev server shows its address instead of an endless bar.</p>
         </div>
         <div class="card" style="--v:80%">
           <div class="n"><i class="bar"></i></div>
@@ -236,8 +254,8 @@ html[lang="fr"] h1 [lang-only="fr"],html[lang="en"] h1 [lang-only="en"]{display:
         <div class="card" style="--v:100%">
           <div class="n"><i class="bar"></i></div>
           <h3 lang-only="fr">Toujours à jour</h3><h3 lang-only="en">Always up to date</h3>
-          <p lang-only="fr">Mises à jour automatiques depuis GitHub, empreinte vérifiée avant installation. Désactivables.</p>
-          <p lang-only="en">Automatic updates from GitHub, checksum verified before installing. Can be turned off.</p>
+          <p lang-only="fr">Mises à jour automatiques depuis GitHub, empreinte vérifiée avant installation. Désactivées, un bouton ⬇ apparaît dans le panneau quand une version attend.</p>
+          <p lang-only="en">Automatic updates from GitHub, checksum verified before installing. Turned off, a ⬇ button shows in the panel when a version is waiting.</p>
         </div>
       </div>
     </section>
@@ -245,22 +263,22 @@ html[lang="fr"] h1 [lang-only="fr"],html[lang="en"] h1 [lang-only="en"]{display:
     <section style="padding-top:20px">
       <h2 lang-only="fr">L'historique et les réglages.</h2>
       <h2 lang-only="en">History and settings.</h2>
-      <p class="sub" lang-only="fr">Retrouvez ce qui a échoué, et réglez BgWatch à votre main.</p>
-      <p class="sub" lang-only="en">Find what failed, and tune BgWatch your way.</p>
+      <p class="sub" lang-only="fr">Retrouvez ce qui a échoué en tapant quelques lettres, et réglez BgWatch sur une seule page.</p>
+      <p class="sub" lang-only="en">Find what failed by typing a few letters, and tune BgWatch on a single page.</p>
       <div class="two">
         <figure>
           <picture>
             <source media="(prefers-color-scheme: dark)" srcset="img/en/history-dark.png">
             <img class="shot" src="img/en/history-light.png" loading="lazy" width="420" alt="Historique des tâches terminées / History of finished tasks">
           </picture>
-          <figcaption><span lang-only="fr">L'historique, avec la dernière ligne des échecs</span><span lang-only="en">History, with the last line of failures</span></figcaption>
+          <figcaption><span lang-only="fr">L'historique : recherche, filtres Claude, Terminal et Échecs, dernière ligne des échecs</span><span lang-only="en">History: search, Claude, Terminal and Failures filters, last line of failures</span></figcaption>
         </figure>
         <figure>
           <picture>
             <source media="(prefers-color-scheme: dark)" srcset="img/en/settings-dark.png">
             <img class="shot" src="img/en/settings-light.png" loading="lazy" width="900" alt="Fenêtre de réglages / Settings window">
           </picture>
-          <figcaption><span lang-only="fr">Les réglages, par rubriques</span><span lang-only="en">Settings, by section</span></figcaption>
+          <figcaption><span lang-only="fr">Les réglages sur une page, ici le quota de chaque agent</span><span lang-only="en">Settings on one page, here each agent's quota</span></figcaption>
         </figure>
       </div>
     </section>
@@ -276,14 +294,16 @@ html[lang="fr"] h1 [lang-only="fr"],html[lang="en"] h1 [lang-only="en"]{display:
           <div lang-only="fr">
             <ul>
               <li><div><b>Ce que BgWatch lit :</b> les programmes en cours, leur ligne de commande et leur dossier, le texte affiché dans vos consoles et la sortie des commandes de Claude Code.</div></li>
-              <li><div><b>Ce qu'il enregistre, sur votre PC uniquement</b> (<code>%USERPROFILE%\.bgwatch</code>) : vos réglages, la durée des commandes, et l'historique des tâches terminées avec leur ligne de commande et leurs dernières lignes (7 jours par défaut, effaçable). Les mots de passe et jetons reconnus sont masqués (<code>••••</code>) avant d'être affichés ou enregistrés.</div></li>
+              <li><div><b>Pour le quota :</b> les journaux de Claude Code et d'Antigravity sur votre PC, dont il ne garde que l'heure, le modèle et le nombre de tokens de chaque réponse, <span class="no">jamais le texte de vos conversations</span>. Il ne lit pas vos identifiants et ne contacte ni Anthropic ni Google.</div></li>
+              <li><div><b>Ce qu'il enregistre, sur votre PC uniquement</b> (<code>%USERPROFILE%\.bgwatch</code>) : vos réglages, la durée des commandes, les relevés de quota que vous saisissez, et l'historique des tâches terminées avec leur ligne de commande et leurs dernières lignes (7 jours par défaut, effaçable). Les mots de passe et jetons reconnus sont masqués (<code>••••</code>) avant d'être affichés ou enregistrés.</div></li>
               <li><div><b>Ce qui passe par Internet :</b> la recherche de mises à jour sur GitHub et le téléchargement de l'installateur. <span class="no">Aucune commande n'est envoyée</span>, et il n'y a ni compte ni statistiques d'usage.</div></li>
             </ul>
           </div>
           <div lang-only="en">
             <ul>
               <li><div><b>What BgWatch reads:</b> running programs, their command line and folder, the text shown in your consoles and the output of Claude Code commands.</div></li>
-              <li><div><b>What it saves, on your PC only</b> (<code>%USERPROFILE%\.bgwatch</code>): your settings, command durations, and the history of finished tasks with their command line and last lines (7 days by default, can be cleared). Recognised passwords and tokens are masked (<code>••••</code>) before being displayed or saved.</div></li>
+              <li><div><b>For the quota:</b> Claude Code's and Antigravity's logs on your PC, keeping only the time, model and token counts of each reply, <span class="no">never the text of your conversations</span>. It does not read your credentials and contacts neither Anthropic nor Google.</div></li>
+              <li><div><b>What it saves, on your PC only</b> (<code>%USERPROFILE%\.bgwatch</code>): your settings, command durations, the quota readings you type in, and the history of finished tasks with their command line and last lines (7 days by default, can be cleared). Recognised passwords and tokens are masked (<code>••••</code>) before being displayed or saved.</div></li>
               <li><div><b>What goes over the Internet:</b> the update check on GitHub and the installer download. <span class="no">No command is ever sent</span>, and there is no account and no usage tracking.</div></li>
             </ul>
           </div>
@@ -311,8 +331,8 @@ html[lang="fr"] h1 [lang-only="fr"],html[lang="en"] h1 [lang-only="en"]{display:
 <script>
   var btn = document.getElementById('lang');
   var meta = {
-    fr: { title: 'BgWatch — voyez ce qui tourne en arrière-plan | altplus', desc: "BgWatch, une petite application Windows qui montre ce qui tourne dans vos terminaux et dans Claude Code, avec l'avancement. Développée par altplus." },
-    en: { title: 'BgWatch — see what is running in the background | altplus', desc: 'BgWatch, a small Windows app that shows what is running in your terminals and in Claude Code, with progress. Developed by altplus.' }
+    fr: { title: 'BgWatch — voyez ce qui tourne en arrière-plan | altplus', desc: "BgWatch, une petite application Windows qui montre ce qui tourne dans vos terminaux et dans Claude Code, avec l'avancement, et votre quota Claude et Antigravity. Développée par altplus." },
+    en: { title: 'BgWatch — see what is running in the background | altplus', desc: 'BgWatch, a small Windows app that shows what is running in your terminals and in Claude Code, with progress, and your Claude and Antigravity quota. Developed by altplus.' }
   };
   function setLang(l) {
     document.documentElement.lang = l; btn.querySelectorAll('span').forEach(function (x) { x.classList.toggle('on', x.dataset.l === l); });

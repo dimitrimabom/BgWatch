@@ -214,6 +214,7 @@ internal static class Program
                         new QuotaWindowState(QuotaKind.SevenDay, 31, true, now.AddDays(3), now.AddDays(-1), 2.2, null), null, "Free", true,
                         Provider: "Antigravity", ProviderId: "antigravity", HasFiveHour: false),
                 ];
+                if (sample) list.Running = list.Running.Where((_, i) => i != 2).ToList(); // capture de la page web : pas plus haute qu'avant
             }
             if (args.Contains("--sample-today"))
             {
