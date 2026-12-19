@@ -40,7 +40,7 @@ internal sealed partial class TrayApp
     /// <summary>Vérifie la dernière Release GitHub ; installe ou propose selon le réglage.</summary>
     async void CheckForUpdates(bool manual)
     {
-        if (manual) ShowPopup(); // tout se suit dans le panneau : bouton animé et message en haut
+        if (manual) OpenSettings(); // tout se suit dans les réglages, bloc « Mises à jour » en bas à gauche
         if (_updating) return;
         if (manual && _available is { } waiting && Updater.IsNewer(waiting)) { await InstallUpdate(waiting); return; }
         if (manual && _popup.List.UpdateState is { Kind: UpdateKind.Busy }) return; // recherche déjà en cours
@@ -67,7 +67,7 @@ internal sealed partial class TrayApp
             UpdateMenuItem();
             if (_settings.AutoUpdate || manual) await InstallUpdate(r);
             else Balloon(L.T($"Mise à jour {r.Version.ToString(3)} disponible", $"Update {r.Version.ToString(3)} available"),
-                    L.T("Cliquez ici pour l'installer.", "Click here to install it."), ToolTipIcon.Info, () => { ShowPopup(); _ = InstallUpdate(r); });
+                    L.T("Cliquez ici pour l'installer.", "Click here to install it."), ToolTipIcon.Info, () => { OpenSettings(); _ = InstallUpdate(r); });
         }
         catch (Exception ex)
         {
@@ -85,7 +85,7 @@ internal sealed partial class TrayApp
         {
             if (!_popup.Visible && SettingsForm.Open == null)
                 Balloon(L.T($"Mise à jour vers {v}…", $"Updating to {v}…"),
-                    L.T("Cliquez pour suivre l'installation.", "Click to follow the installation."), ToolTipIcon.Info, ShowPopup);
+                    L.T("Cliquez pour suivre l'installation.", "Click to follow the installation."), ToolTipIcon.Info, () => OpenSettings());
             SetUpdateStatus(new(L.T($"Téléchargement de la version {v}…", $"Downloading version {v}…"), 0, UpdateKind.Busy));
 
             var progress = new Progress<(long Read, long? Total)>(p =>

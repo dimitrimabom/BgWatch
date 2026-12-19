@@ -59,7 +59,7 @@ Silent install: `BgWatch-Setup-x.y.z.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTAR
 
 ## Updates
 
-Once a day, BgWatch checks the latest [release](../../releases), verifies the installer's SHA-256 checksum, installs it silently and restarts. You can turn this off in **Settings → System**. The **⬇** button at the top of the panel checks right away: a ring fills while the update downloads, and a blue dot means a new version is waiting.
+Once a day, BgWatch checks the latest [release](../../releases), verifies the installer's SHA-256 checksum, installs it silently and restarts. You can turn this off in **Settings → System**. When a new version is waiting, a **⬇** button appears at the top of the panel; it opens the settings, where the **Updates** box (bottom left, always visible) shows the download. You can also check from there, or right-click the icon → **Check for updates**.
 
 If Claude Code changes how it runs commands, BgWatch notices, looks for an update and otherwise offers to [report the problem](../../issues).
 
@@ -146,7 +146,7 @@ Installation silencieuse : `BgWatch-Setup-x.y.z.exe /VERYSILENT /SUPPRESSMSGBOXE
 
 ### Mises à jour
 
-Une fois par jour, BgWatch vérifie la dernière [version publiée](../../releases), contrôle l'empreinte SHA-256 de l'installateur, l'installe en silence et redémarre. Cela se désactive dans **Réglages → Système**. Le bouton **⬇** en haut du panneau vérifie tout de suite : un anneau se remplit pendant le téléchargement, et un point bleu signale une nouvelle version en attente.
+Une fois par jour, BgWatch vérifie la dernière [version publiée](../../releases), contrôle l'empreinte SHA-256 de l'installateur, l'installe en silence et redémarre. Cela se désactive dans **Réglages → Système**. Quand une nouvelle version attend, un bouton **⬇** apparaît en haut du panneau ; il ouvre les réglages, où le bloc **Mises à jour** (en bas à gauche, toujours visible) montre le téléchargement. On peut aussi y lancer une recherche, ou clic droit sur l'icône → **Rechercher les mises à jour**.
 
 Si Claude Code change sa façon de lancer les commandes, BgWatch le détecte, cherche une mise à jour et, sinon, propose de [signaler le problème](../../issues).
 

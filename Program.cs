@@ -152,14 +152,20 @@ internal static class Program
                     new SettingsForm.Choice(L.T("Historique conservé", "Keep history for"), null, [L.T("Aujourd'hui", "Today"), L.T("7 jours", "7 days"), L.T("30 jours", "30 days")], () => 1, v => { })]),
                 new(L.T("Système", "System"), "\uE770", [
                     new SettingsForm.Toggle(L.T("Lancer au démarrage de Windows", "Start with Windows"), null, () => a, v => a = v),
-                    new SettingsForm.Toggle(L.T("Mettre à jour automatiquement", "Update automatically"), L.T("Sinon, le bouton ⬇ du panneau signale la nouvelle version", "Otherwise the panel's ⬇ button shows the new version"), () => a, v => a = v)]),
+                    new SettingsForm.Toggle(L.T("Mettre à jour automatiquement", "Update automatically"), L.T("Sinon, un bouton ⬇ apparaît dans le panneau", "Otherwise a ⬇ button appears in the panel"), () => a, v => a = v)]),
                 new(L.T("Aide", "Help"), "\uE897", [
                     new SettingsForm.Button(L.T("Signaler un problème", "Report a problem"), L.T("Ouvre une issue GitHub, version déjà remplie", "Opens a GitHub issue, version prefilled"), L.T("Signaler", "Report"), () => { }),
                     new SettingsForm.Button(L.T("BgWatch sur GitHub", "BgWatch on GitHub"), L.T("Code source et documentation", "Source code and documentation"), L.T("Ouvrir", "Open"), () => { }),
                     new SettingsForm.Button(L.T("Nouveautés", "What's new"), L.T("Ce que change chaque version", "What each version changes"), L.T("Voir", "View"), () => { })]),
             };
             int sec = rs + 2 < args.Length && int.TryParse(args[rs + 2], out var n) ? n : 0;
-            using var f = new SettingsForm(sections, sec);
+            using var f = new SettingsForm(sections, sec)
+            {
+                UpdateState = () => args.Contains("--sample-update")
+                    ? new UpdateStatus(L.T("Téléchargement de la version 9.9.9", "Downloading version 9.9.9"), 45, UpdateKind.Busy, "19 Mo / 42 Mo") : null,
+                UpdateAvailable = () => args.Contains("--sample-available") || args.Contains("--sample-update") ? "9.9.9" : null,
+                UpdateClick = () => { },
+            };
             _ = f.Handle;
             using var bmp = new Bitmap(f.Width, f.Height); // fenêtre entière, barre de titre comprise
             f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.Size));

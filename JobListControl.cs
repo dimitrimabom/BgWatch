@@ -138,12 +138,7 @@ internal sealed partial class JobListControl : Control
             _items.Add(new Item(Kind.Quota, new Rectangle(pad, y, w, qh), null));
             y += qh + S(10);
         }
-        if (UpdateState != null)
-        {
-            int h = UpdateState.Detail != null ? S(76) : S(58);
-            _items.Add(new Item(Kind.Update, new Rectangle(pad, y, w, h), null));
-            y += h + S(10);
-        }
+        // La mise à jour se suit dans les réglages (2.7.3) : le panneau n'en garde que le bouton ⬇ de l'en-tête.
         if (Warning != null)
         {
             EnsureFonts();

@@ -21,6 +21,16 @@ Set-Location $PSScriptRoot
 
 function Step($m) { Write-Host "`n==> $m" -ForegroundColor Cyan }
 
+# git écrit sa progression sur stderr : Windows PowerShell 5.1 la prend pour une erreur et, avec 'Stop',
+# arrête le script au milieu (2.7.2 : commit envoyé, étiquette non). On juge sur le code de sortie.
+function Invoke-Git {
+    $old = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { & git @args 2>&1 | ForEach-Object { Write-Host "$_" } }
+    finally { $ErrorActionPreference = $old }
+    if ($LASTEXITCODE -ne 0) { throw "git $($args -join ' ') a échoué (code $LASTEXITCODE)." }
+}
+
 # Outils
 $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") |
     Where-Object { Test-Path $_ } | Select-Object -First 1
@@ -52,9 +62,8 @@ if ($Publish) {
         git tag -a "v$Version" --cleanup=verbatim -F $notesFile
         if ($LASTEXITCODE -ne 0) { throw "La création de l'étiquette a échoué : rien n'est envoyé." }
     } finally { Remove-Item $notesFile }
-    git push
-    git push origin "v$Version"
-    if ($LASTEXITCODE -ne 0) { throw "L'envoi de l'étiquette a échoué." }
+    Invoke-Git push
+    Invoke-Git push origin "v$Version"
     Write-Host "`nEnvoyé : GitHub compile et publie BgWatch $Version." -ForegroundColor Green
     Write-Host "Suivi : https://github.com/dimitrimabom/BgWatch/actions" -ForegroundColor Green
     return

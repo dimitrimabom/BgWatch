@@ -30,12 +30,13 @@ internal sealed partial class JobListControl : Control
                     // Bouton d'épingle à droite, le nombre de tâches juste avant.
                     _pinButton = new Rectangle(r.Right - S(30), r.Y - S(2), S(30), S(30));
                     _gearButton = new Rectangle(_pinButton.X - S(34), _pinButton.Y, S(30), S(30));
-                    _updateButton = new Rectangle(_gearButton.X - S(34), _pinButton.Y, S(30), S(30));
+                    // Le bouton ⬇ n'apparaît que lorsqu'une nouvelle version attend.
+                    _updateButton = UpdateAvailable != null ? new Rectangle(_gearButton.X - S(34), _pinButton.Y, S(30), S(30)) : Rectangle.Empty;
                     DrawPin(g, _pinButton, _pinButton.Contains(_mouse));
                     DrawGear(g, _gearButton, _gearButton.Contains(_mouse));
-                    DrawUpdateButton(g, _updateButton, _updateButton.Contains(_mouse));
+                    if (!_updateButton.IsEmpty) DrawUpdateButton(g, _updateButton, _updateButton.Contains(_mouse));
                     string cnt = Running.Count switch { 0 => "", 1 => L.T("1 en cours", "1 running"), var n => L.T($"{n} en cours", $"{n} running") };
-                    TextRenderer.DrawText(g, cnt, _fSmall, new Rectangle(r.X, r.Y, r.Width - S(108), r.Height), Theme.Sub, One | TextFormatFlags.Right);
+                    TextRenderer.DrawText(g, cnt, _fSmall, new Rectangle(r.X, r.Y, r.Width - S(_updateButton.IsEmpty ? 74 : 108), r.Height), Theme.Sub, One | TextFormatFlags.Right);
                     break;
 
                 case Kind.Waiting:
@@ -255,8 +256,8 @@ internal sealed partial class JobListControl : Control
     }
 
     /// <summary>
-    /// Bouton de mise à jour, toujours dans l'en-tête : flèche de téléchargement ; un point bleu quand une version
-    /// attend ; pendant la recherche ou le téléchargement, un anneau tourne (ou se remplit avec le pourcentage).
+    /// Bouton de mise à jour de l'en-tête, seulement quand une version attend : flèche et point bleu ; pendant le
+    /// téléchargement, un anneau se remplit (ou tourne). Le détail se suit dans les réglages.
     /// </summary>
     void DrawUpdateButton(Graphics g, Rectangle r, bool hover)
     {
