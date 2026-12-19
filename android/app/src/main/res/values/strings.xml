@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tagline">Your PC\'s notifications, over the same Wi-Fi</string>
+    <string name="not_paired">Not paired</string>
+    <string name="not_paired_sub">Scan the QR code shown by BgWatch on your PC</string>
+    <string name="status_connected">Connected to %1$s</string>
+    <string name="status_connected_sub">Task notifications arrive here</string>
+    <string name="status_searching">Looking for %1$s…</string>
+    <string name="status_searching_sub">Is BgWatch running on the PC, on the same Wi-Fi?</string>
+    <string name="status_no_wifi">Waiting for Wi-Fi</string>
+    <string name="status_no_wifi_sub">%1$s can only be reached over Wi-Fi</string>
+    <string name="section_pairing">Pairing</string>
+    <string name="scan_title">Scan the QR code</string>
+    <string name="scan_sub">On the PC: BgWatch settings → Notifications → Pair a phone</string>
+    <string name="scan">Scan</string>
+    <string name="paste_title">Pairing link</string>
+    <string name="paste_sub">If you copied the link instead</string>
+    <string name="paste">Paste</string>
+    <string name="unpair_title">Unpair</string>
+    <string name="unpair_sub">Stop receiving notifications from %1$s</string>
+    <string name="unpair">Unpair</string>
+    <string name="section_permissions">To do on this phone</string>
+    <string name="notif_title">Notifications</string>
+    <string name="notifications_off">Turned off for BgWatch</string>
+    <string name="battery_title">Background</string>
+    <string name="battery_hint">Otherwise Android may cut the connection when the phone sleeps</string>
+    <string name="allow">Allow</string>
+    <string name="unpair_confirm">Unpair from %1$s? You will need to scan the QR code again.</string>
+    <string name="yes">Yes</string>
+    <string name="no">No</string>
+    <string name="bad_link">This is not a BgWatch pairing code.</string>
+    <string name="paired">Paired with %1$s</string>
+    <string name="scan_failed">The QR code scanner is not available on this phone. Copy the link from the PC and use “Paste”.</string>
+    <string name="channel_tasks">Tasks</string>
+    <string name="channel_status">Connection to the PC</string>
+    <string name="footer">Nothing goes through the Internet: the PC and this phone talk directly, encrypted.</string>
+    <string name="version">BgWatch for Android %1$s</string>
+</resources>

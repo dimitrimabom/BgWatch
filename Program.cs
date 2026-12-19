@@ -190,13 +190,36 @@ internal static class Program
             return;
         }
 
-        // Diagnostic : BgWatch.exe --render-pair sortie.png → fenêtre d'association (lien d'exemple, clé factice).
+        // Diagnostic : BgWatch.exe --phone-test lien.txt → serveur local seul (clé jetable), fenêtre d'association,
+        // une notification d'essai toutes les 15 s vers les téléphones connectés. Le lien d'association est écrit dans lien.txt.
+        int pt = Array.IndexOf(args, "--phone-test");
+        if (pt >= 0 && pt + 1 < args.Length)
+        {
+            Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+            var key = PhoneCrypto.NewKey();
+            using var link = new PhoneLink(key, PhoneLink.DefaultPort, "e2e0e2e0");
+            link.Start();
+            string pairLink = PhonePairing.Link("e2e0e2e0", Environment.MachineName, PhoneLink.DefaultPort,
+                PhonePairing.LocalAddresses().Select(a => a.Address.ToString()), key);
+            File.WriteAllText(args[pt + 1], pairLink);
+            using var f = new PairForm(PhonePairing.ApkUrl, pairLink, () => link.Connected, () => link.Error);
+            link.Changed += () => { if (f.IsHandleCreated) f.BeginInvoke(f.Invalidate); };
+            int n = 0;
+            using var t = new System.Windows.Forms.Timer { Interval = 15000 };
+            t.Tick += (_, _) => { n++; link.Send(n % 2 == 0 ? "Échec : npm test" : "Terminé : flutter build apk", $"Essai {n} · durée 1 min 0{n % 10} s", n % 2 == 0); };
+            t.Start();
+            Application.Run(f);
+            return;
+        }
+
+        // Diagnostic : BgWatch.exe --render-pair sortie.png [--step2] → fenêtre d'association (lien d'exemple, clé factice).
         int rp = Array.IndexOf(args, "--render-pair");
         if (rp >= 0 && rp + 1 < args.Length)
         {
             Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
             var link = PhonePairing.Link("a1b2c3", "PC-DEMO", PhoneLink.DefaultPort, ["192.168.1.20"], new byte[32]);
             using var f = new PairForm(PhonePairing.ApkUrl, link, () => args.Contains("--sample-off") ? [] : ["Pixel 7"], () => null);
+            if (args.Contains("--step2")) f.Step = 1;
             _ = f.Handle;
             using var bmp = new Bitmap(f.Width, f.Height);
             f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.Size));

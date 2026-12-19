@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tagline">Les notifications de votre PC, par le même Wi-Fi</string>
+    <string name="not_paired">Pas encore associé</string>
+    <string name="not_paired_sub">Scannez le QR code affiché par BgWatch sur votre PC</string>
+    <string name="status_connected">Connecté à %1$s</string>
+    <string name="status_connected_sub">Les notifications des tâches arrivent ici</string>
+    <string name="status_searching">Recherche de %1$s…</string>
+    <string name="status_searching_sub">BgWatch tourne-t-il sur le PC, sur le même Wi-Fi ?</string>
+    <string name="status_no_wifi">En attente du Wi-Fi</string>
+    <string name="status_no_wifi_sub">%1$s n\'est joignable que par le Wi-Fi</string>
+    <string name="section_pairing">Association</string>
+    <string name="scan_title">Scanner le QR code</string>
+    <string name="scan_sub">Sur le PC : réglages de BgWatch → Notifications → Associer un téléphone</string>
+    <string name="scan">Scanner</string>
+    <string name="paste_title">Lien d\'association</string>
+    <string name="paste_sub">Si vous avez copié le lien à la place</string>
+    <string name="paste">Coller</string>
+    <string name="unpair_title">Dissocier</string>
+    <string name="unpair_sub">Ne plus recevoir les notifications de %1$s</string>
+    <string name="unpair">Dissocier</string>
+    <string name="section_permissions">À régler sur ce téléphone</string>
+    <string name="notif_title">Notifications</string>
+    <string name="notifications_off">Désactivées pour BgWatch</string>
+    <string name="battery_title">Arrière-plan</string>
+    <string name="battery_hint">Sinon, Android peut couper la connexion quand le téléphone est en veille</string>
+    <string name="allow">Autoriser</string>
+    <string name="unpair_confirm">Dissocier de %1$s ? Il faudra scanner à nouveau le QR code.</string>
+    <string name="yes">Oui</string>
+    <string name="no">Non</string>
+    <string name="bad_link">Ce n\'est pas un code d\'association BgWatch.</string>
+    <string name="paired">Associé à %1$s</string>
+    <string name="scan_failed">Le lecteur de QR code n\'est pas disponible sur ce téléphone. Copiez le lien depuis le PC et utilisez « Coller ».</string>
+    <string name="channel_tasks">Tâches</string>
+    <string name="channel_status">Connexion au PC</string>
+    <string name="footer">Rien ne passe par Internet : le PC et ce téléphone se parlent directement, de façon chiffrée.</string>
+    <string name="version">BgWatch pour Android %1$s</string>
+</resources>
