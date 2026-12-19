@@ -30,10 +30,12 @@ internal sealed partial class JobListControl : Control
                     // Bouton d'épingle à droite, le nombre de tâches juste avant.
                     _pinButton = new Rectangle(r.Right - S(30), r.Y - S(2), S(30), S(30));
                     _gearButton = new Rectangle(_pinButton.X - S(34), _pinButton.Y, S(30), S(30));
+                    _updateButton = new Rectangle(_gearButton.X - S(34), _pinButton.Y, S(30), S(30));
                     DrawPin(g, _pinButton, _pinButton.Contains(_mouse));
                     DrawGear(g, _gearButton, _gearButton.Contains(_mouse));
+                    DrawUpdateButton(g, _updateButton, _updateButton.Contains(_mouse));
                     string cnt = Running.Count switch { 0 => "", 1 => L.T("1 en cours", "1 running"), var n => L.T($"{n} en cours", $"{n} running") };
-                    TextRenderer.DrawText(g, cnt, _fSmall, new Rectangle(r.X, r.Y, r.Width - S(74), r.Height), Theme.Sub, One | TextFormatFlags.Right);
+                    TextRenderer.DrawText(g, cnt, _fSmall, new Rectangle(r.X, r.Y, r.Width - S(108), r.Height), Theme.Sub, One | TextFormatFlags.Right);
                     break;
 
                 case Kind.Waiting:
@@ -250,6 +252,43 @@ internal sealed partial class JobListControl : Control
         using var icons = new Font("Segoe MDL2 Assets", 10f);
         TextRenderer.DrawText(g, "\uE713", icons, r, Theme.Sub,
             TextFormatFlags.SingleLine | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+    }
+
+    /// <summary>
+    /// Bouton de mise à jour, toujours dans l'en-tête : flèche de téléchargement ; un point bleu quand une version
+    /// attend ; pendant la recherche ou le téléchargement, un anneau tourne (ou se remplit avec le pourcentage).
+    /// </summary>
+    void DrawUpdateButton(Graphics g, Rectangle r, bool hover)
+    {
+        var st = UpdateState;
+        bool busy = st?.Kind == UpdateKind.Busy;
+        if (hover && !busy)
+        {
+            using var p = Theme.RoundRect(r, S(6));
+            using var b = new SolidBrush(Theme.CardHover);
+            g.FillPath(b, p);
+        }
+        Color ink = busy || UpdateAvailable != null ? Theme.Accent : st?.Kind == UpdateKind.Error ? Theme.Err : Theme.Sub;
+        using var icons = new Font("Segoe MDL2 Assets", busy ? 8f : 10f);
+        TextRenderer.DrawText(g, "\uE896", icons, r, ink,
+            TextFormatFlags.SingleLine | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+        var old = g.SmoothingMode;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        if (busy)
+        {
+            var ring = Rectangle.Inflate(r, -S(4), -S(4));
+            using (var track = new Pen(Color.FromArgb(50, Theme.Accent), S(2))) g.DrawEllipse(track, ring);
+            using var arc = new Pen(Theme.Accent, S(2)) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round };
+            if (st!.Percent is double pct) g.DrawArc(arc, ring, -90, (float)Math.Clamp(pct * 3.6, 4, 360));
+            else g.DrawArc(arc, ring, Phase * 24 % 360, 90);
+        }
+        else if (UpdateAvailable != null)
+        {
+            int d = S(7);
+            using var dot = new SolidBrush(Theme.Accent);
+            g.FillEllipse(dot, r.Right - d - S(3), r.Y + S(3), d, d);
+        }
+        g.SmoothingMode = old;
     }
 
     void DrawPin(Graphics g, Rectangle r, bool hover)

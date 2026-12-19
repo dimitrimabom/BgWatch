@@ -46,6 +46,12 @@ internal sealed class Settings
     public bool NotifyStuck { get; set; } = true;
     /// <summary>Abonnement Claude, pour l'estimation tant qu'aucun relevé réel n'existe.</summary>
     public string QuotaPlan { get; set; } = "Pro";
+    /// <summary>Abonnement de chaque agent (clé : identifiant du fournisseur, ex. « claude »).</summary>
+    public Dictionary<string, string> QuotaPlans { get; set; } = new();
+
+    /// <summary>Abonnement d'un agent ; QuotaPlan (réglage unique des versions 2.5 à 2.7.1) sert de valeur par défaut.</summary>
+    public string PlanFor(string provider) => QuotaPlans.TryGetValue(provider, out var p) ? p : QuotaPlan;
+    public void SetPlan(string provider, string plan) => QuotaPlans[provider] = plan;
     /// <summary>La barre d'état (quota exact en terminal) a déjà été proposée aux utilisateurs du hook.</summary>
     public bool StatusLineOffered { get; set; }
     /// <summary>Format des réglages, pour adapter ceux des versions précédentes.</summary>

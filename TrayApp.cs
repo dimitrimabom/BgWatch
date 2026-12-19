@@ -29,25 +29,12 @@ internal sealed partial class TrayApp : ApplicationContext
         _popup = new PopupForm();
         _ = _popup.Handle; // crée la fenêtre pour pouvoir y poster depuis le thread du scanner
 
-        var menu = new ContextMenuStrip { Renderer = new DarkMenuRenderer(), ShowCheckMargin = true, ShowImageMargin = false };
-        menu.Items.Add(L.T("Ouvrir", "Open"), null, (_, _) => ShowPopup()).Font = new Font(menu.Font, FontStyle.Bold);
-        menu.Items.Add(new ToolStripSeparator());
+        var menu = BuildMenu(ShowPopup, () => OpenSettings(), () => CheckForUpdates(manual: true), ExitThread, out _menuUpdate);
 
         // Hook installé par une version précédente : on le met à jour (accents, n'écrit que si BgWatch tourne).
         if (ClaudeHooks.UpgradeIfOutdated()) Log.Info("hook Claude mis à jour");
         ClaudeStatusLine.UpgradeIfMoved();
-        // Le menu ne garde que l'essentiel : tout le reste est dans la fenêtre de réglages.
-        menu.Items.Add(L.T("Réglages…", "Settings…"), null, (_, _) => OpenSettings());
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(L.T("Rechercher les mises à jour", "Check for updates"), null, (_, _) => CheckForUpdates(manual: true));
-        menu.Items.Add(L.T("Signaler un problème…", "Report a problem…"), null, (_, _) => Updater.OpenUrl(AppInfo.NewIssueUrl()));
-        menu.Items.Add(L.T("BgWatch sur GitHub", "BgWatch on GitHub"), null, (_, _) => Updater.OpenUrl(AppInfo.RepoUrl));
-        menu.Items.Add($"BgWatch {AppInfo.VersionText} · {AppInfo.Company}", null, (_, _) => Updater.OpenUrl(AppInfo.CompanyUrl));
-
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(L.T("Quitter", "Quit"), null, (_, _) => ExitThread());
-        foreach (ToolStripItem i in menu.Items) i.ForeColor = Theme.Text;
-        KeepOpenOnToggle(menu);
+        UpdateMenuItem();
 
         _icon = new NotifyIcon { ContextMenuStrip = menu, Text = "BgWatch", Visible = true };
         _icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) TogglePopup(); };
@@ -60,6 +47,7 @@ internal sealed partial class TrayApp : ApplicationContext
         _popup.List.UpdateDismissed += () => SetUpdateStatus(null);
         _popup.List.PinToggled += () => SetPinned(!_settings.PanelPinned);
         _popup.List.SettingsClicked += () => OpenSettings();
+        _popup.List.UpdateClicked += () => CheckForUpdates(manual: true);
         _popup.PinnedOnTop = _settings.PinnedOnTop;
         Theme.Apply(_settings.Theme);
         _popup.ApplyTheme();
@@ -175,5 +163,36 @@ internal sealed partial class TrayApp : ApplicationContext
         SettingsForm.Open?.Close();
         _popup.Dispose();
         base.ExitThreadCore();
+    }
+
+    /// <summary>Menu de l'icône, court : ouvrir, réglages, mise à jour, aide (sous-menu), quitter. Le reste est dans les réglages.</summary>
+    internal static ContextMenuStrip BuildMenu(Action open, Action settings, Action update, Action quit, out ToolStripMenuItem updateItem)
+    {
+        var menu = new ContextMenuStrip { Renderer = new DarkMenuRenderer(), ShowCheckMargin = false, ShowImageMargin = false };
+        menu.Items.Add(L.T("Ouvrir le panneau", "Open the panel"), null, (_, _) => open()).Font = new Font(menu.Font, FontStyle.Bold);
+        menu.Items.Add(L.T("Réglages…", "Settings…"), null, (_, _) => settings());
+        menu.Items.Add(new ToolStripSeparator());
+        updateItem = new ToolStripMenuItem(L.T("Rechercher les mises à jour", "Check for updates"), null, (_, _) => update());
+        menu.Items.Add(updateItem);
+        var help = new ToolStripMenuItem(L.T("Aide", "Help"));
+        help.DropDownItems.Add(L.T("Nouveautés", "What's new"), null, (_, _) => Updater.OpenUrl(AppInfo.ReleasesUrl));
+        help.DropDownItems.Add(L.T("Signaler un problème…", "Report a problem…"), null, (_, _) => Updater.OpenUrl(AppInfo.NewIssueUrl()));
+        help.DropDownItems.Add(L.T("BgWatch sur GitHub", "BgWatch on GitHub"), null, (_, _) => Updater.OpenUrl(AppInfo.RepoUrl));
+        help.DropDownItems.Add(new ToolStripSeparator());
+        help.DropDownItems.Add($"BgWatch {AppInfo.VersionText} · " + L.T($"développé par {AppInfo.Company}", $"made by {AppInfo.Company}"), null, (_, _) => Updater.OpenUrl(AppInfo.CompanyUrl));
+        if (help.DropDown is ToolStripDropDownMenu hd) { hd.Renderer = menu.Renderer; hd.ShowImageMargin = false; }
+        foreach (ToolStripItem i in help.DropDownItems) Airy(i);
+        menu.Items.Add(help);
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(L.T("Quitter BgWatch", "Quit BgWatch"), null, (_, _) => quit());
+        foreach (ToolStripItem i in menu.Items) Airy(i);
+        return menu;
+
+        // Plus d'espace : marge à gauche et lignes un peu plus hautes, plus lisible que le menu Windows serré.
+        static void Airy(ToolStripItem i)
+        {
+            i.ForeColor = Theme.Text;
+            if (i is ToolStripMenuItem) i.Padding = new Padding(10, 5, 14, 5);
+        }
     }
 }
