@@ -446,8 +446,8 @@ internal sealed class Scanner
             .Where(w => w.Length > 0)
             .Select(w => Path.GetFileNameWithoutExtension(w.Replace('/', '\\')));
 
-    static string FirstLine(string s) => s.Split('\n', 2)[0].Trim();
-    static string Clip(string s) => s.Length > 90 ? s[..89] + "…" : s;
+    internal static string FirstLine(string s) => s.Split('\n', 2)[0].Trim();
+    internal static string Clip(string s) => s.Length > 90 ? s[..89] + "…" : s;
 
     /// <param name="startFileTime">Démarrage de la commande : son fichier .output est créé juste avant.</param>
     ConsoleTail? ClaudeTail(JobTrack jt, long startFileTime)
