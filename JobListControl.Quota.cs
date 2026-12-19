@@ -43,7 +43,8 @@ internal sealed partial class JobListControl : Control
         int x = r.X + S(14), cw = r.Width - S(28), y = r.Y + S(8);
         string title = q.Provider + (q.Plan != null ? " · " + q.Plan : "");
         TextRenderer.DrawText(g, title, _fTitle, new Rectangle(x, y, cw / 2, S(20)), Theme.Text, One | TextFormatFlags.Left);
-        DateTime? measured = q.FiveHour.MeasuredAt ?? q.SevenDay.MeasuredAt;
+        // L'heure du relevé ne s'affiche que s'il concerne la fenêtre de 5 h en cours (sinon c'est une estimation).
+        DateTime? measured = q.FiveHour.MeasuredAt;
         string note = q.FiveHour.Percent == null && q.SevenDay.Percent == null ? L.T("Cliquez pour saisir votre quota", "Click to enter your quota")
             : !q.Calibrated ? L.T("estimation approximative", "rough estimate")
             : measured is DateTime m ? L.T("relevé ", "measured ") + WhenText(m.ToLocalTime()) : L.T("estimation", "estimate");
