@@ -11,7 +11,46 @@ permissions:
   contents: write
 
 jobs:
+  # Appli Android (2.10+) : APK signée avec la clé du dépôt (secrets BGW_*), même numéro de version que BgWatch.
+  # Nom fixe « BgWatch-Android.apk » : la fenêtre d'association pointe vers releases/latest/download/BgWatch-Android.apk.
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: APK signée
+        working-directory: android
+        env:
+          BGW_KEYSTORE_B64: ${{ secrets.BGW_KEYSTORE }}
+          BGW_KEYSTORE_PASSWORD: ${{ secrets.BGW_KEYSTORE_PASSWORD }}
+          BGW_KEY_ALIAS: ${{ secrets.BGW_KEY_ALIAS }}
+          BGW_KEY_PASSWORD: ${{ secrets.BGW_KEY_PASSWORD }}
+        run: |
+          tag="${{ github.ref_name }}"
+          [[ "$tag" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || { echo "Étiquette invalide : $tag"; exit 1; }
+          version="${BASH_REMATCH[1]}"
+          [ -n "$BGW_KEYSTORE_B64" ] || { echo "Secret BGW_KEYSTORE absent : l'APK ne serait pas signée avec la clé de publication."; exit 1; }
+          export BGW_KEYSTORE="$RUNNER_TEMP/bgwatch-release.jks"
+          echo "$BGW_KEYSTORE_B64" | base64 -d > "$BGW_KEYSTORE"
+          chmod +x gradlew
+          ./gradlew assembleRelease -PbgwVersion="$version" --no-daemon --console=plain
+          rm -f "$BGW_KEYSTORE"
+          mkdir -p ../dist
+          cp app/build/outputs/apk/release/app-release.apk ../dist/BgWatch-Android.apk
+          cd ../dist && sha256sum BgWatch-Android.apk > BgWatch-Android.apk.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: dist/BgWatch-Android.apk*
+
   release:
+    needs: android
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
@@ -49,6 +88,11 @@ jobs:
         shell: pwsh
         run: .\release.ps1 -Version ${{ steps.v.outputs.version }}
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: android
+          path: dist
+
       - name: Release GitHub
         shell: pwsh
         env:
@@ -63,4 +107,5 @@ jobs:
           # 64 bits « BgWatch-Setup-* » (nom attendu par les versions <= 2.0.0) et 32 bits « BgWatch-x86-Setup-* ».
           gh release create $tag "dist/BgWatch-Setup-$v.exe" "dist/BgWatch-Setup-$v.exe.sha256" `
             "dist/BgWatch-x86-Setup-$v.exe" "dist/BgWatch-x86-Setup-$v.exe.sha256" `
+            "dist/BgWatch-Android.apk" "dist/BgWatch-Android.apk.sha256" `
             --title "BgWatch $v" --notes-file notes.md --verify-tag
