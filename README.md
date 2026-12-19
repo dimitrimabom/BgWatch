@@ -23,7 +23,7 @@ You start a download, a build or an install, then move on to something else. BgW
 - **Projects** — when several projects run at once, tasks are grouped under a heading showing the project's state (running, stuck, failed).
 - **Stuck tasks** — a command with no CPU, disk or new output for a while (10 minutes by default) is flagged “maybe stuck”, never a dev server.
 - **Shortcuts** — right-click a task → **Open folder**, **Open a terminal here**, or, on a failure, **Copy failure report** (ready to paste into Claude, secrets masked).
-- **History** — finished tasks are kept across restarts (7 days by default), with the last line of failures.
+- **History** — finished tasks are kept across restarts (7 days by default), with the last line of failures. It is sorted by day and by project, repeated commands are merged into one “×N” line, and a **Failures only** button filters it.
 - **Notifications** — for tasks longer than 30 seconds, or right-click a task → **Notify me when it finishes**.
 
 ## Install
@@ -110,7 +110,7 @@ Vous lancez un téléchargement, une compilation ou une installation, puis vous 
 - **Des projets** : quand plusieurs projets tournent en même temps, les tâches sont rangées sous un intitulé qui montre l'état du projet (en cours, bloquées, échecs).
 - **Les tâches bloquées** : une commande sans CPU, sans disque ni nouvelle ligne depuis un moment (10 minutes par défaut) est signalée « peut-être bloquée », jamais un serveur de développement.
 - **Des raccourcis** : clic droit sur une tâche → **Ouvrir le dossier**, **Ouvrir un terminal ici** ou, sur un échec, **Copier le rapport d'échec** (prêt à coller dans Claude, secrets masqués).
-- **Un historique** : les tâches terminées sont conservées d'un démarrage à l'autre (7 jours par défaut), avec la dernière ligne des échecs.
+- **Un historique** : les tâches terminées sont conservées d'un démarrage à l'autre (7 jours par défaut), avec la dernière ligne des échecs. Il est rangé par jour et par projet, les commandes répétées sont fusionnées en une ligne « ×N », et un bouton **Échecs seulement** le filtre.
 - **Des notifications** : pour les tâches de plus de 30 secondes, ou clic droit sur une tâche → **Me prévenir quand elle se termine**.
 
 ### Installer

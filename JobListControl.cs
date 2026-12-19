@@ -56,7 +56,13 @@ internal sealed partial class JobListControl : Control
     public int StuckMinutes { get; set; } = 10;
     List<ProjectGroup> _groups = new();
 
-    enum Kind { Header, Waiting, Quota, Update, Warning, Empty, Card, Group, Section, Row, TodayHeader, TodayRow }
+    // Historique rangé (voir HistoryView) : plié/déplié en cliquant ; « flipped » inverse l'état par défaut d'une clé.
+    List<HistEntry> _hist = new();
+    readonly HashSet<string> _histFlipped = new();
+    bool _failedOnly;
+    Rectangle _failFilter;
+
+    enum Kind { Header, Waiting, Quota, Update, Warning, Empty, Card, Group, Section, Row, TodayHeader, HistDay, HistProject, HistMerged, HistEmpty, TodayRow }
     readonly record struct Item(Kind Kind, Rectangle Rect, JobSnapshot? Job, int Index = 0);
 
     readonly List<Item> _items = new();
@@ -172,12 +178,37 @@ internal sealed partial class JobListControl : Control
             _items.Add(new Item(Kind.TodayHeader, new Rectangle(pad, y, w, S(32)), null));
             y += S(32) + S(6);
             if (_todayExpanded)
-                foreach (var j in Today)
+            {
+                _hist = HistoryView.Build(Today, _failedOnly, _histFlipped, DateTime.Now);
+                if (_hist.Count == 0)
                 {
-                    int h = HasErrorLines(j) ? S(58) : S(40);
-                    _items.Add(new Item(Kind.TodayRow, new Rectangle(pad, y, w, h), j));
-                    y += h + S(4);
+                    _items.Add(new Item(Kind.HistEmpty, new Rectangle(pad, y, w, S(36)), null));
+                    y += S(36) + S(4);
                 }
+                for (int hi = 0; hi < _hist.Count; hi++)
+                {
+                    var e = _hist[hi];
+                    switch (e.Kind)
+                    {
+                        case HistKind.Day:
+                            y += hi > 0 ? S(6) : 0;
+                            _items.Add(new Item(Kind.HistDay, new Rectangle(pad, y, w, S(24)), null, hi));
+                            y += S(24) + S(2);
+                            break;
+                        case HistKind.Project:
+                            _items.Add(new Item(Kind.HistProject, new Rectangle(pad, y, w, S(28)), null, hi));
+                            y += S(28) + S(3);
+                            break;
+                        default:
+                            int h = HasErrorLines(e.Job!) && e.Kind == HistKind.Row ? S(58) : S(40);
+                            int indent = e.Child ? S(16) : 0;
+                            _items.Add(new Item(e.Kind == HistKind.Merged ? Kind.HistMerged : Kind.TodayRow,
+                                new Rectangle(pad + indent, y, w - indent, h), e.Job, hi));
+                            y += h + S(4);
+                            break;
+                    }
+                }
+            }
         }
         _contentH = y + S(8);
         ClampScroll();

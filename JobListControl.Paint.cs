@@ -76,8 +76,25 @@ internal sealed partial class JobListControl : Control
                     DrawTodayHeader(g, r, i == _hover);
                     break;
 
+                case Kind.HistDay:
+                    DrawHistDay(g, r, _hist[it.Index]);
+                    break;
+
+                case Kind.HistProject:
+                    DrawHistProject(g, r, _hist[it.Index], i == _hover);
+                    break;
+
+                case Kind.HistEmpty:
+                    TextRenderer.DrawText(g, L.T("Aucun échec dans l'historique", "No failures in the history"), _fText, r, Theme.Dim,
+                        One | TextFormatFlags.HorizontalCenter);
+                    break;
+
+                case Kind.HistMerged:
+                    DrawRow(g, r, it.Job!, i == _hover, withTime: true, merged: _hist[it.Index]);
+                    break;
+
                 case Kind.TodayRow:
-                    DrawRow(g, r, it.Job!, i == _hover, withTime: true);
+                    DrawRow(g, r, it.Job!, i == _hover, withTime: true, child: _hist.Count > it.Index && _hist[it.Index].Child);
                     break;
             }
         }
@@ -324,7 +341,20 @@ internal sealed partial class JobListControl : Control
         string head = onlyToday ? L.T("Aujourd'hui", "Today") : L.T("Historique", "History");
         string text = L.T($"{head}  ·  {Today.Count} terminée{(Today.Count > 1 ? "s" : "")}", $"{head}  ·  {Today.Count} finished")
             + (failed > 0 ? L.T($"  ·  {failed} en échec", $"  ·  {failed} failed") : "");
-        TextRenderer.DrawText(g, text, _fText, new Rectangle(r.X + S(14), r.Y, r.Width - S(50), r.Height), failed > 0 ? Theme.Sub : Theme.Dim, One | TextFormatFlags.Left);
+        // Filtre « échecs seulement » : visible quand l'historique est ouvert et qu'il y a des échecs (ou que le filtre est actif).
+        int textRight = r.Right - S(36);
+        _failFilter = Rectangle.Empty;
+        if (_todayExpanded && (failed > 0 || _failedOnly))
+        {
+            string label = L.T("Échecs seulement", "Failures only");
+            var ls = TextRenderer.MeasureText(g, label, _fSmall, Size.Empty, TextFormatFlags.NoPadding);
+            _failFilter = new Rectangle(r.Right - S(36) - ls.Width - S(20), r.Y + S(5), ls.Width + S(16), r.Height - S(10));
+            using (var fp = Theme.RoundRect(_failFilter, S(6)))
+            using (var fb = new SolidBrush(_failedOnly ? Theme.Err : _failFilter.Contains(_mouse) ? Theme.CardHover : Theme.Card)) g.FillPath(fb, fp);
+            TextRenderer.DrawText(g, label, _fSmall, _failFilter, _failedOnly ? Theme.OnAccent : Theme.Sub, One | TextFormatFlags.HorizontalCenter);
+            textRight = _failFilter.X - S(6);
+        }
+        TextRenderer.DrawText(g, text, _fText, new Rectangle(r.X + S(14), r.Y, Math.Max(S(40), textRight - r.X - S(14)), r.Height), failed > 0 ? Theme.Sub : Theme.Dim, One | TextFormatFlags.Left);
         // Chevron
         using var pen = new Pen(Theme.Sub, S(2)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
         int cx = r.Right - S(22), cy = r.Y + r.Height / 2, k = S(4);
@@ -332,7 +362,43 @@ internal sealed partial class JobListControl : Control
         else g.DrawLines(pen, new[] { new Point(cx - k, cy - k / 2), new Point(cx, cy + k / 2), new Point(cx + k, cy - k / 2) });
     }
 
-    void DrawRow(Graphics g, Rectangle r, JobSnapshot j, bool hover, bool withTime = false)
+    /// <summary>Intitulé d'un jour de l'historique.</summary>
+    void DrawHistDay(Graphics g, Rectangle r, HistEntry e)
+    {
+        const TextFormatFlags One = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
+        string right = L.T($"{e.Count} tâche{(e.Count > 1 ? "s" : "")}", $"{e.Count} task{(e.Count > 1 ? "s" : "")}");
+        TextRenderer.DrawText(g, right, _fSmall, r, Theme.Dim, One | TextFormatFlags.Right);
+        TextRenderer.DrawText(g, e.Label, _fTitle, new Rectangle(r.X + S(2), r.Y, r.Width - S(90), r.Height), Theme.Text, One | TextFormatFlags.Left);
+    }
+
+    /// <summary>Intitulé d'un projet dans l'historique : plie/déplie ses tâches, avec le nombre d'échecs.</summary>
+    void DrawHistProject(Graphics g, Rectangle r, HistEntry e, bool hover)
+    {
+        const TextFormatFlags One = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
+        if (hover)
+        {
+            using var hp = Theme.RoundRect(r, S(6));
+            using var hb = new SolidBrush(Theme.CardHover);
+            g.FillPath(hb, hp);
+        }
+        using (var icons = new Font("Segoe MDL2 Assets", 8f))
+            TextRenderer.DrawText(g, e.Open ? "\uE70D" : "\uE76C", icons, new Rectangle(r.X + S(6), r.Y, S(16), r.Height), Theme.Sub,
+                TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
+        int rx = r.Right - S(8);
+        var parts = new List<(string, Color)> { (L.T($"{e.Count} tâche{(e.Count > 1 ? "s" : "")}", $"{e.Count} task{(e.Count > 1 ? "s" : "")}"), Theme.Dim) };
+        if (e.Failed > 0) parts.Add((L.T(e.Failed == 1 ? "1 échec" : $"{e.Failed} échecs", e.Failed == 1 ? "1 failure" : $"{e.Failed} failures"), Theme.Err));
+        for (int i = parts.Count - 1; i >= 0; i--)
+        {
+            var size = TextRenderer.MeasureText(g, parts[i].Item1, _fSmall, Size.Empty, TextFormatFlags.NoPadding);
+            rx -= size.Width;
+            TextRenderer.DrawText(g, parts[i].Item1, _fSmall, new Rectangle(rx, r.Y, size.Width + S(2), r.Height), parts[i].Item2, One | TextFormatFlags.NoPadding);
+            rx -= S(10);
+        }
+        string name = e.Label.Length > 0 ? e.Label : L.T("Sans projet", "No project");
+        TextRenderer.DrawText(g, name, _fTitle, new Rectangle(r.X + S(26), r.Y, Math.Max(S(40), rx - r.X - S(30)), r.Height), Theme.Sub, One | TextFormatFlags.Left);
+    }
+
+    void DrawRow(Graphics g, Rectangle r, JobSnapshot j, bool hover, bool withTime = false, HistEntry? merged = null, bool child = false)
     {
         const TextFormatFlags One = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
         using (var path = Theme.RoundRect(r, S(8)))
@@ -344,19 +410,22 @@ internal sealed partial class JobListControl : Control
             JobState.Failed => Fmt.IsInterrupted(j) ? Theme.Warn : Theme.Err,
             _ => Theme.Dim,
         };
+        if (merged is { Failed: > 0 } && color == Theme.Ok) color = Theme.Warn;   // dernier essai réussi, mais des échecs avant
         var line = new Rectangle(r.X, r.Y, r.Width, S(40));
         int d = S(8);
         using (var b = new SolidBrush(color)) g.FillEllipse(b, r.X + S(14), line.Y + (line.Height - d) / 2, d, d);
 
         string when = withTime ? WhenText(j.EndedAt ?? DateTime.Now) : Fmt.Ago(j.EndedAt ?? DateTime.Now);
         string right = $"{Fmt.Exit(j)}  ·  {Fmt.Duration(j.Duration)}  ·  {when}";
+        if (merged != null)   // ligne fusionnée : combien de fois, dont combien d'échecs ; le détail s'ouvre d'un clic
+            right = L.T($"×{merged.Count}", $"×{merged.Count}") + (merged.Failed > 0 ? L.T(merged.Failed == 1 ? "  ·  1 échec" : $"  ·  {merged.Failed} échecs", merged.Failed == 1 ? "  ·  1 failure" : $"  ·  {merged.Failed} failures") : "") + "  ·  " + L.T("dernier : ", "last: ") + right;
         var rs = TextRenderer.MeasureText(g, right, _fSmall, Size.Empty, TextFormatFlags.NoPadding);
         int x = r.X + S(32), cw = r.Width - S(46);
         TextRenderer.DrawText(g, j.DisplayTitle, _fText, new Rectangle(x, line.Y, cw - rs.Width - S(10), line.Height), Theme.Sub, One | TextFormatFlags.Left);
         TextRenderer.DrawText(g, right, _fSmall, new Rectangle(x, line.Y, cw, line.Height), color == Theme.Dim ? Theme.Dim : color, One | TextFormatFlags.Right);
 
         // Échec : la dernière ligne affichée par la commande, pour comprendre sans rouvrir le terminal.
-        if (withTime && HasErrorLines(j))
+        if (withTime && merged == null && HasErrorLines(j))
             TextRenderer.DrawText(g, j.LastLines![^1], _fSmall, new Rectangle(x, r.Y + S(34), cw, S(18)),
                 Color.FromArgb(200, Theme.Err), One | TextFormatFlags.Left);
     }
