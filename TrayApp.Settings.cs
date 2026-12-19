@@ -3,7 +3,8 @@ namespace BgWatch;
 internal sealed partial class TrayApp
 {
     // ── Réglages ─────────────────────────────────────────────────────────────────────────────────────
-    const int SystemSection = 3;
+    const int QuotaSection = 1;
+    const int SystemSection = 4;
 
     void OpenSettings(int? section = null)
     {
@@ -31,16 +32,6 @@ internal sealed partial class TrayApp
                 new SettingsForm.Toggle(L.T("Quota Claude", "Claude quota"),
                     L.T("Jauges 5 h et semaine, d'après les journaux de Claude Code", "5-hour and weekly gauges, from Claude Code's logs"),
                     () => _settings.ShowQuota, v => { _settings.ShowQuota = v; Save(); RefreshQuotaSoon(); }),
-                new SettingsForm.Choice(L.T("Abonnement Claude", "Claude plan"),
-                    L.T("Sert à estimer le quota avant le premier relevé exact", "Used to estimate the quota before the first exact reading"),
-                    QuotaPlans,
-                    () => Math.Max(0, Array.IndexOf(QuotaPlans, _settings.QuotaPlan)),
-                    i => { _settings.QuotaPlan = QuotaPlans[i]; Save(); RefreshQuotaSoon(); }),
-                new SettingsForm.Toggle(L.T("Quota exact en terminal (barre d'état)", "Exact quota in terminal (status line)"),
-                    ClaudeStatusLine.HasOther()
-                        ? L.T("Vous avez déjà votre propre barre d'état : elle est conservée", "You already have your own status line: it is kept")
-                        : L.T("Claude Code en terminal transmet le vrai % à BgWatch", "Claude Code in a terminal sends the real % to BgWatch"),
-                    ClaudeStatusLine.IsInstalled, ToggleStatusLine),
                 new SettingsForm.Toggle(L.T("Autres commandes non interactives", "Other non-interactive commands"),
                     L.T("Scripts lancés sans fenêtre de console", "Scripts started without a console window"),
                     () => _settings.IncludeNonInteractive, v => { _settings.IncludeNonInteractive = v; Save(); }),
@@ -54,6 +45,7 @@ internal sealed partial class TrayApp
                             _scanner.ClearHistory();
                     }),
             ]),
+            QuotaSettingsSection(),
             new(L.T("Notifications", "Notifications"), "\uEA8F",
             [
                 new SettingsForm.Toggle(L.T("Me notifier quand une tâche se termine", "Notify me when a task finishes"),
