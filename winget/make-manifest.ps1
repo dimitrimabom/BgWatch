@@ -95,6 +95,8 @@ Description: |-
   the command, how long it has been running and its progress (percentage, speed, time left) when the command prints it.
   Commands that show no progress get an estimate from previous runs. Known commands get an explicit label
   ("Installing torch", "Cloning repository BgWatch"); git, Docker and Flutter get tool-aware progress; dev servers show their address.
+  A searchable history keeps finished tasks, with the last lines of failures, and can run a command again.
+  It also estimates your Claude and Antigravity (Gemini) 5-hour and weekly quota from their local logs, never reading the text of conversations.
   Everything stays on your PC; the only network request checks GitHub for updates.
 Moniker: bgwatch
 Tags:
@@ -105,6 +107,7 @@ Tags:
 - background-tasks
 - taskbar
 - claude-code
+- ai-quota
 - developer-tools
 ReleaseNotesUrl: $repo/releases/tag/v$Version
 ManifestType: defaultLocale
