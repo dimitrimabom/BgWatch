@@ -16,6 +16,7 @@ internal sealed partial class JobListControl : Control
             if (_gearButton.Contains(e.Location)) SettingsClicked?.Invoke(); else PinToggled?.Invoke();
             return;
         }
+        if (h >= 0 && _items[h].Kind == Kind.Quota) { QuotaClicked?.Invoke(); return; }
         if (h >= 0 && _items[h].Kind == Kind.Update && UpdateState?.Kind != UpdateKind.Busy) { UpdateDismissed?.Invoke(); return; }
         if (h >= 0 && _items[h].Kind == Kind.TodayHeader)
         {
@@ -28,7 +29,7 @@ internal sealed partial class JobListControl : Control
     {
         p.Offset(0, _scrollY);
         for (int i = 0; i < _items.Count; i++)
-            if ((_items[i].Job != null || _items[i].Kind is Kind.TodayHeader or Kind.Header or Kind.Update) && _items[i].Rect.Contains(p))
+            if ((_items[i].Job != null || _items[i].Kind is Kind.TodayHeader or Kind.Header or Kind.Update or Kind.Quota) && _items[i].Rect.Contains(p))
             {
                 var drawn = new Point(p.X, p.Y - _scrollY);
                 if (_items[i].Kind == Kind.Header && !_pinButton.Contains(drawn) && !_gearButton.Contains(drawn)) continue;
@@ -60,13 +61,14 @@ internal sealed partial class JobListControl : Control
         _hoverSub = sub;
         _hover = h;
         string? tip = h >= 0 && _items[h].Job is { } hj ? TipText(hj.CommandLine)
+            : h >= 0 && _items[h].Kind == Kind.Quota ? QuotaTip()
             : h >= 0 && _items[h].Kind == Kind.Header && _gearButton.Contains(e.Location) ? L.T("Réglages", "Settings")
             : h >= 0 && _items[h].Kind == Kind.Header
                 ? (Pinned ? L.T("Désépingler : le panneau se fermera quand vous cliquerez ailleurs", "Unpin: the panel will close when you click elsewhere")
                           : L.T("Épingler : le panneau reste affiché", "Pin: keep the panel open"))
                 : null;
         ScheduleTip(h, tip);
-        Cursor = h >= 0 && (_items[h].Kind is Kind.TodayHeader or Kind.Header
+        Cursor = h >= 0 && (_items[h].Kind is Kind.TodayHeader or Kind.Header or Kind.Quota
                             || (_items[h].Kind == Kind.Update && UpdateState?.Kind != UpdateKind.Busy)) ? Cursors.Hand : Cursors.Default;
         Invalidate();
     }
@@ -98,7 +100,7 @@ internal sealed partial class JobListControl : Control
         int h = HitTest(e.Location);
         if (h < 0) return;
         var menu = new ContextMenuStrip { Renderer = new DarkMenuRenderer(), ShowImageMargin = false, ShowCheckMargin = true };
-        if (_items[h].Kind is Kind.Header or Kind.Update) { menu.Dispose(); return; }
+        if (_items[h].Kind is Kind.Header or Kind.Update or Kind.Quota) { menu.Dispose(); return; }
         if (_items[h].Kind == Kind.TodayHeader)
             menu.Items.Add(L.T("Effacer l'historique du jour", "Clear today's history"), null, (_, _) => ClearTodayRequested?.Invoke());
         else
