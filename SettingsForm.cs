@@ -13,6 +13,8 @@ internal sealed class SettingsForm : Form
     {
         /// <summary>Faux = option sans effet pour l'instant (dépend d'une autre) : grisée, sans réaction au clic.</summary>
         public Func<bool>? Enabled { get; init; }
+        /// <summary>Faux = ligne masquée (ex. aucune règle à montrer) : elle ne prend aucune place.</summary>
+        public Func<bool>? Visible { get; init; }
     }
     public sealed record Toggle(string Title, string? Desc, Func<bool> Get, Action<bool> Set) : Row(Title, Desc);
     public sealed record Choice(string Title, string? Desc, string[] Options, Func<int> Get, Action<int> Set) : Row(Title, Desc);
@@ -255,6 +257,7 @@ internal sealed class SettingsForm : Form
             y += S(SectionHead);
             foreach (var row in sec.Rows)
             {
+                if (row.Visible?.Invoke() == false) continue;
                 int h = RowHeight(row) - S(6);
                 var r = new Rectangle(x, y, w, h);
                 if (r.Bottom > 0 && r.Top < ClientSize.Height)
@@ -297,7 +300,15 @@ internal sealed class SettingsForm : Form
 
     Rectangle _pane;
 
-    int RowHeight(Row row) => (row is Heading ? S(30) : row.Desc != null ? S(62) : S(48)) + S(6);
+    int RowHeight(Row row) => row.Visible?.Invoke() == false ? 0 : (row is Heading ? S(30) : row.Desc != null ? S(62) : S(48)) + S(6);
+
+    /// <summary>Remplace les lignes d'une rubrique (ex. la liste des règles a changé) sans fermer la fenêtre.</summary>
+    public void ReplaceSection(int index, Section section)
+    {
+        _sections[index] = section;
+        _target = _scroll = Math.Clamp(_scroll, 0, MaxScroll);
+        Invalidate();
+    }
 
     int AddHit(Rectangle r, Action click)
     {

@@ -30,6 +30,11 @@ internal sealed partial class JobListControl : Control
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal bool TodayExpanded { get => _todayExpanded; set => _todayExpanded = value; }
     public event Action<JobSnapshot>? WatchToggled;
+    /// <summary>Règles de notification en vigueur (pour cocher le bon choix dans le menu d'une tâche).</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public IReadOnlyList<NotifyRule> NotifyRules { get; set; } = [];
+    /// <summary>Choix d'une règle depuis le menu d'une tâche : type, clé, mode (null = retirer la règle).</summary>
+    public event Action<string, string, NotifyMode?>? NotifyRuleChosen;
     public event Action? ClearTodayRequested;
     /// <summary>Le contenu a changé de hauteur (historique déplié/replié) : le panneau doit se redimensionner.</summary>
     public event Action? LayoutChanged;

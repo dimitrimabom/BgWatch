@@ -42,6 +42,8 @@ internal sealed partial class TrayApp : ApplicationContext
         _icon.BalloonTipClosed += (_, _) => _balloonAction = null;
         _popup.List.ReportClicked += () => Updater.OpenUrl(ClaudeCompat.IssueUrl(_compat, _claudeVersion));
         _popup.List.WatchToggled += j => { if (!_watched.Add(j.Key)) _watched.Remove(j.Key); PushToList(); };
+        _popup.List.NotifyRuleChosen += (kind, key, mode) => SetNotifyRule(kind, key, mode);
+        _popup.List.NotifyRules = _settings.NotifyRules;
         _popup.List.ClearTodayRequested += () => { _today.Clear(); HistoryStore.Clear(); PushToList(); };
         _popup.List.LayoutChanged += () => _popup.Relayout();
         _popup.List.UpdateDismissed += () => SetUpdateStatus(null);

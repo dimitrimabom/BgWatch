@@ -148,7 +148,15 @@ internal static class Program
                     new SettingsForm.Choice(L.T("Abonnement", "Plan"), L.T("AI Pro et AI Ultra : 5 h et semaine ; sinon la semaine", "AI Pro and AI Ultra: 5 h and week; otherwise week only"), AntigravityQuotaProvider.Plans, () => 0, v => { })]),
                 new(L.T("Notifications", "Notifications"), "\uEA8F", [
                     new SettingsForm.Toggle(L.T("Me notifier quand une tâche se termine", "Notify me"), null, () => !off, v => { }),
-                    new SettingsForm.Choice(L.T("Seulement les tâches de plus de", "Only tasks longer than"), null, ["10 s", "30 s", "1 min", "5 min"], () => c, v => c = v) { Enabled = () => !off }]),
+                    new SettingsForm.Choice(L.T("Seulement les tâches de plus de", "Only tasks longer than"), null, ["10 s", "30 s", "1 min", "5 min"], () => c, v => c = v) { Enabled = () => !off },
+                    new SettingsForm.Choice(L.T("Bilan de la journée", "Daily summary"), L.T("Tâches, échecs, la plus longue", "Tasks, failures, the longest one"), [L.T("Jamais", "Never"), "17 h", "18 h", "19 h", "20 h"], () => 2, v => { }),
+                    new SettingsForm.Heading(L.T("Sur le téléphone (ntfy)", "On your phone (ntfy)")),
+                    new SettingsForm.Toggle(L.T("Envoyer aussi sur mon téléphone", "Also send to my phone"), L.T("Titre, résultat et durée seulement, via ntfy.sh", "Title, result and duration only, via ntfy.sh"), () => !off, v => { }),
+                    new SettingsForm.Button("bgwatch-k3v9x2m7q8w1r5t0p4zd", L.T("Votre sujet : abonnez-vous-y dans l'appli ntfy", "Your topic: subscribe to it in the ntfy app"), L.T("Copier", "Copy"), () => { }) { Visible = () => !off },
+                    new SettingsForm.Toggle(L.T("Seulement quand je ne suis pas au PC", "Only when I'm away from the PC"), L.T("Aucune action au clavier ou à la souris depuis 2 min", "No keyboard or mouse input for 2 min"), () => a, v => a = v) { Visible = () => !off },
+                    new SettingsForm.Heading(L.T("Règles par commande ou par projet (passent avant le reste)", "Rules per command or project (override the rest)")),
+                    new SettingsForm.Choice("flutter build apk", TrayApp.RuleDesc(NotifyRules.Command), TrayApp.RuleChoices, () => 0, v => { }) { Enabled = () => !off },
+                    new SettingsForm.Choice("site-vitrine", TrayApp.RuleDesc(NotifyRules.Project), TrayApp.RuleChoices, () => 1, v => { }) { Enabled = () => !off }]),
                 new(L.T("Panneau", "Panel"), "\uE8A1", [
                     new SettingsForm.Choice(L.T("Thème", "Theme"), null, [L.T("Comme Windows", "Like Windows"), L.T("Sombre", "Dark"), L.T("Clair", "Light")], () => t, v => t = v),
                     new SettingsForm.Toggle(L.T("Panneau épinglé au-dessus des autres fenêtres", "Pinned panel on top"), L.T("Sinon, il reste ouvert mais peut passer derrière", "Otherwise it can go behind"), () => a, v => a = v),
