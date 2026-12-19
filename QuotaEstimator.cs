@@ -33,8 +33,10 @@ internal sealed record QuotaWindowState(QuotaKind Kind, double? Percent, bool Es
 internal sealed record HeavySession(string SessionId, string? Project, long ContextTokens, DateTime LastUtc);
 
 /// <summary>Calibrated : faux = conversion % / dollars tirée des valeurs par défaut de l'abonnement, pas encore de relevé réel.</summary>
-/// <summary>Provider : nom du fournisseur affiché sur la carte.</summary>
-internal sealed record QuotaReport(QuotaWindowState FiveHour, QuotaWindowState SevenDay, HeavySession? Heavy, string? Plan, bool HasLogs, bool Calibrated = true, string Provider = "Claude");
+/// <summary>Provider : nom du fournisseur affiché sur la carte ; ProviderId : son identifiant (« claude », « antigravity »).</summary>
+/// <summary>HasFiveHour : faux pour un abonnement sans fenêtre de 5 h (Antigravity gratuit ou AI Plus : semaine seulement).</summary>
+internal sealed record QuotaReport(QuotaWindowState FiveHour, QuotaWindowState SevenDay, HeavySession? Heavy, string? Plan, bool HasLogs,
+    bool Calibrated = true, string Provider = "Claude", string ProviderId = "claude", bool HasFiveHour = true);
 
 /// <summary>
 /// Estimation du quota Claude sans accès direct au chiffre : la consommation lue dans les journaux est convertie en
@@ -57,18 +59,23 @@ internal static class QuotaEstimator
     public static TimeSpan Length(QuotaKind k) => k == QuotaKind.FiveHour ? TimeSpan.FromHours(5) : TimeSpan.FromDays(7);
     public static string Key(QuotaKind k) => k == QuotaKind.FiveHour ? "five_hour" : "seven_day";
 
-    public static QuotaReport Compute(IReadOnlyList<UsageEntry> entries, IReadOnlyList<QuotaSnapshot> snapshots, DateTime nowUtc, bool hasLogs = true, string? plan = null)
+    /// <param name="provider">Seuls les relevés de ce fournisseur comptent.</param>
+    /// <param name="defaults">Rapport % / dollar sans relevé ; null = celui de Claude (<see cref="DefaultRatio"/>).</param>
+    public static QuotaReport Compute(IReadOnlyList<UsageEntry> entries, IReadOnlyList<QuotaSnapshot> snapshots, DateTime nowUtc, bool hasLogs = true, string? plan = null,
+        string provider = "claude", Func<QuotaKind, string?, double?>? defaults = null)
     {
-        var claude = snapshots.Where(s => s.Provider == "claude").OrderBy(s => s.TakenAt).ToList();
-        plan = claude.LastOrDefault(s => s.Plan != null)?.Plan ?? plan;
-        bool calibrated = Ratio(QuotaKind.FiveHour, entries, claude) != null || Ratio(QuotaKind.SevenDay, entries, claude) != null;
+        var mine = snapshots.Where(s => s.Provider == provider).OrderBy(s => s.TakenAt).ToList();
+        plan = mine.LastOrDefault(s => s.Plan != null)?.Plan ?? plan;
+        defaults ??= DefaultRatio;
+        bool calibrated = Ratio(QuotaKind.FiveHour, entries, mine) != null || Ratio(QuotaKind.SevenDay, entries, mine) != null;
         return new QuotaReport(
-            Window(QuotaKind.FiveHour, entries, claude, nowUtc, plan),
-            Window(QuotaKind.SevenDay, entries, claude, nowUtc, plan),
+            Window(QuotaKind.FiveHour, entries, mine, nowUtc, defaults(QuotaKind.FiveHour, plan)),
+            Window(QuotaKind.SevenDay, entries, mine, nowUtc, defaults(QuotaKind.SevenDay, plan)),
             Heavy(entries, nowUtc),
             plan,
             hasLogs,
-            calibrated);
+            calibrated,
+            ProviderId: provider);
     }
 
     /// <summary>
@@ -115,9 +122,9 @@ internal static class QuotaEstimator
     /// <summary>Claude fait démarrer la fenêtre de 5 h à l'heure pile qui précède le premier message.</summary>
     internal static DateTime FloorHour(DateTime t) => new(t.Year, t.Month, t.Day, t.Hour, 0, 0, t.Kind);
 
-    static QuotaWindowState Window(QuotaKind kind, IReadOnlyList<UsageEntry> entries, List<QuotaSnapshot> snaps, DateTime now, string? plan)
+    static QuotaWindowState Window(QuotaKind kind, IReadOnlyList<UsageEntry> entries, List<QuotaSnapshot> snaps, DateTime now, double? fallback)
     {
-        double? ratio = Ratio(kind, entries, snaps) ?? DefaultRatio(kind, plan);
+        double? ratio = Ratio(kind, entries, snaps) ?? fallback;
         var latest = snaps.LastOrDefault(s => s.Windows.Any(w => w.Kind == Key(kind)));
         var reading = latest?.Windows.First(w => w.Kind == Key(kind));
         var len = Length(kind);

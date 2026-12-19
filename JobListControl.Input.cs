@@ -33,7 +33,7 @@ internal sealed partial class JobListControl : Control
             else PinToggled?.Invoke();
             return;
         }
-        if (h >= 0 && _items[h].Kind == Kind.Quota) { QuotaClicked?.Invoke(); return; }
+        if (h >= 0 && _items[h].Kind == Kind.Quota) { QuotaClicked?.Invoke(Quotas[_items[h].Index].ProviderId); return; }
         if (h >= 0 && _items[h].Kind == Kind.Update && UpdateState?.Kind != UpdateKind.Busy) { UpdateDismissed?.Invoke(); return; }
         if (h >= 0 && _items[h].Kind is Kind.HistProject or Kind.HistMerged)
         {
@@ -92,7 +92,7 @@ internal sealed partial class JobListControl : Control
         _hoverSub = sub;
         _hover = h;
         string? tip = h >= 0 && _items[h].Job is { } hj ? TipText(hj.CommandLine)
-            : h >= 0 && _items[h].Kind == Kind.Quota ? QuotaTip()
+            : h >= 0 && _items[h].Kind == Kind.Quota ? QuotaTip(Quotas[_items[h].Index])
             : h >= 0 && _items[h].Kind == Kind.Header && _gearButton.Contains(e.Location) ? L.T("Réglages", "Settings")
             : h >= 0 && _items[h].Kind == Kind.Header && _updateButton.Contains(e.Location) ? UpdateTip()
             : h >= 0 && _items[h].Kind == Kind.Header

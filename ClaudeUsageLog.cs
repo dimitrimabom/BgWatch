@@ -7,24 +7,29 @@ namespace BgWatch;
 internal sealed record UsageEntry(string Id, DateTime Utc, string SessionId, string? Project, string Model, double Cost, long ContextTokens);
 
 /// <summary>
-/// Lit la consommation de Claude Code dans ses journaux (<c>~/.claude/projects/**/*.jsonl</c>), sans jamais lire le texte
-/// des conversations : seulement l'horodatage, le modèle, le dossier et les compteurs de tokens de chaque réponse.
-/// Lecture incrémentale : chaque fichier est repris là où il s'était arrêté.
+/// Lecture incrémentale de journaux JSONL : chaque fichier est repris là où il s'était arrêté, seules les lignes
+/// complètes sont lues, et l'on ne garde que les réponses des derniers jours. Partagé par Claude et Antigravity.
 /// </summary>
-internal sealed class ClaudeUsageLog
+internal abstract class JsonlUsageLog
 {
-    readonly string _root;
+    protected readonly string Root;
     readonly TimeSpan _keep;
     readonly Dictionary<string, long> _offsets = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, UsageEntry> _entries = new();
 
-    public ClaudeUsageLog(string? root = null, TimeSpan? keep = null)
+    protected JsonlUsageLog(string root, TimeSpan? keep)
     {
-        _root = root ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "projects");
+        Root = root;
         _keep = keep ?? TimeSpan.FromDays(8);
     }
 
-    public bool Exists => Directory.Exists(_root);
+    public bool Exists => Directory.Exists(Root);
+
+    /// <summary>Fichiers à lire sous <see cref="Root"/>.</summary>
+    protected abstract IEnumerable<string> Files();
+
+    /// <summary>Une ligne de journal ; <paramref name="path"/> sert d'identifiant de conversation si besoin.</summary>
+    protected abstract UsageEntry? Parse(ReadOnlySpan<byte> line, string path);
 
     /// <summary>Lit ce qui a été ajouté depuis le dernier appel et renvoie les réponses des derniers jours.</summary>
     public IReadOnlyList<UsageEntry> Refresh(DateTime utcNow)
@@ -32,7 +37,7 @@ internal sealed class ClaudeUsageLog
         if (!Exists) return [];
         DateTime since = utcNow - _keep;
         IEnumerable<string> files;
-        try { files = Directory.EnumerateFiles(_root, "*.jsonl", SearchOption.AllDirectories).ToList(); }
+        try { files = Files().ToList(); }
         catch (Exception ex) { Log.Error(ex); return Snapshot(since); }
 
         foreach (var f in files)
@@ -71,7 +76,8 @@ internal sealed class ClaudeUsageLog
             {
                 if (buf[i] != (byte)'\n') continue;
                 line.Write(buf, start, i - start);
-                ParseLine(line.GetBuffer().AsSpan(0, (int)line.Length));
+                // Une même réponse peut être écrite sur plusieurs lignes : la dernière gagne.
+                if (Parse(line.GetBuffer().AsSpan(0, (int)line.Length), path) is UsageEntry e) _entries[e.Id] = e;
                 line.SetLength(0);
                 start = i + 1;
                 lastComplete = pos + i + 1;
@@ -82,15 +88,30 @@ internal sealed class ClaudeUsageLog
         _offsets[path] = lastComplete;
     }
 
+    protected static string? Str(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    protected static long Num(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out long n) ? n : 0;
+}
+
+/// <summary>
+/// Lit la consommation de Claude Code dans ses journaux (<c>~/.claude/projects/**/*.jsonl</c>), sans jamais lire le texte
+/// des conversations : seulement l'horodatage, le modèle, le dossier et les compteurs de tokens de chaque réponse.
+/// </summary>
+internal sealed class ClaudeUsageLog : JsonlUsageLog
+{
+    public ClaudeUsageLog(string? root = null, TimeSpan? keep = null)
+        : base(root ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "projects"), keep) { }
+
+    protected override IEnumerable<string> Files() => Directory.EnumerateFiles(Root, "*.jsonl", SearchOption.AllDirectories);
+
     static readonly byte[] UsageKey = Encoding.UTF8.GetBytes("\"usage\"");
     static readonly byte[] AssistantKey = Encoding.UTF8.GetBytes("\"assistant\"");
 
-    void ParseLine(ReadOnlySpan<byte> line)
-    {
+    protected override UsageEntry? Parse(ReadOnlySpan<byte> line, string path) =>
         // Filtre rapide avant d'analyser le JSON : la plupart des lignes ne sont pas des réponses.
-        if (line.IndexOf(UsageKey) < 0 || line.IndexOf(AssistantKey) < 0) return;
-        if (TryParse(line) is UsageEntry e) _entries[e.Id] = e; // une même réponse est écrite sur plusieurs lignes : la dernière gagne
-    }
+        line.IndexOf(UsageKey) < 0 || line.IndexOf(AssistantKey) < 0 ? null : TryParse(line);
 
     /// <summary>Extrait une réponse d'une ligne de journal ; null si la ligne n'en est pas une.</summary>
     internal static UsageEntry? TryParse(ReadOnlySpan<byte> line)
@@ -122,10 +143,4 @@ internal sealed class ClaudeUsageLog
         }
         catch (JsonException) { return null; }
     }
-
-    static string? Str(JsonElement e, string name) =>
-        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-
-    static long Num(JsonElement e, string name) =>
-        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out long n) ? n : 0;
 }

@@ -140,7 +140,12 @@ internal static class Program
                     new SettingsForm.Heading("Claude"),
                     new SettingsForm.Info(L.T("Selon BgWatch", "According to BgWatch"), () => L.T("Estimation à corriger ci-dessous", "Estimate: correct it below"), () => "5 h ≈ 23 %  ·  " + L.T("semaine", "week") + " ≈ 6 %"),
                     new SettingsForm.Stepper(L.T("Session (5 h) : % utilisé", "Session (5 h): % used"), L.T("Maj+clic sur − ou + : pas plus grand", "Shift+click: bigger steps"), () => "14 %", (d, big) => { }),
-                    new SettingsForm.Choice(L.T("Abonnement", "Plan"), L.T("Base des estimations", "Basis for estimates"), ["Free", "Pro", "Max 5x", "Max 20x", "Team", "Enterprise"], () => 1, v => { })]),
+                    new SettingsForm.Choice(L.T("Abonnement", "Plan"), L.T("Base des estimations", "Basis for estimates"), ["Free", "Pro", "Max 5x", "Max 20x", "Team", "Enterprise"], () => 1, v => { }),
+                    new SettingsForm.Heading("Antigravity (Gemini)"),
+                    new SettingsForm.Info(L.T("Selon BgWatch", "According to BgWatch"), () => L.T("Saisissez un relevé pour avoir un %", "Enter a reading to get a %"), () => L.T("semaine", "week") + " —"),
+                    new SettingsForm.Stepper(L.T("Session (5 h) : % restant", "Session (5 h): % left"), null, () => "100 %", (d, big) => { }) { Enabled = () => false },
+                    new SettingsForm.Stepper(L.T("Semaine : % restant", "Week: % left"), null, () => "80 %", (d, big) => { }),
+                    new SettingsForm.Choice(L.T("Abonnement", "Plan"), L.T("AI Pro et AI Ultra : 5 h et semaine ; sinon la semaine", "AI Pro and AI Ultra: 5 h and week; otherwise week only"), AntigravityQuotaProvider.Plans, () => 0, v => { })]),
                 new(L.T("Notifications", "Notifications"), "\uEA8F", [
                     new SettingsForm.Toggle(L.T("Me notifier quand une tâche se termine", "Notify me"), null, () => !off, v => { }),
                     new SettingsForm.Choice(L.T("Seulement les tâches de plus de", "Only tasks longer than"), null, ["10 s", "30 s", "1 min", "5 min"], () => c, v => c = v) { Enabled = () => !off }]),
@@ -197,6 +202,19 @@ internal static class Program
                 list.Pinned = true;
             }
             if (args.Contains("--sample-available")) list.UpdateAvailable = "9.9.9";
+            if (args.Contains("--sample-quota"))
+            {
+                // Deux agents : Claude (5 h + semaine, relevé) et Antigravity gratuit (semaine seulement, estimé).
+                var now = DateTime.UtcNow;
+                list.Quotas =
+                [
+                    new QuotaReport(new QuotaWindowState(QuotaKind.FiveHour, 23, true, now.AddHours(2), now.AddMinutes(-40), 1.4, null),
+                        new QuotaWindowState(QuotaKind.SevenDay, 9, true, now.AddDays(4), now.AddMinutes(-40), 6.1, null), null, "Pro", true),
+                    new QuotaReport(new QuotaWindowState(QuotaKind.FiveHour, null, true, null, null, 0, null),
+                        new QuotaWindowState(QuotaKind.SevenDay, 31, true, now.AddDays(3), now.AddDays(-1), 2.2, null), null, "Free", true,
+                        Provider: "Antigravity", ProviderId: "antigravity", HasFiveHour: false),
+                ];
+            }
             if (args.Contains("--sample-today"))
             {
                 // Rendu de test : un historique du jour d'exemple, déplié.

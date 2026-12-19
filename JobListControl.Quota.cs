@@ -1,13 +1,13 @@
 namespace BgWatch;
 
-/// <summary>Carte du quota Claude, sous l'en-tête du panneau.</summary>
+/// <summary>Cartes de quota (une par agent : Claude, Antigravity…), sous l'en-tête du panneau.</summary>
 internal sealed partial class JobListControl : Control
 {
-    /// <summary>Quota Claude ; null = carte masquée (réglage désactivé ou Claude Code absent).</summary>
+    /// <summary>Un quota par agent installé ; vide = pas de carte (réglage désactivé ou aucun agent).</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
-    public QuotaReport? Quota { get; set; }
-    /// <summary>Clic sur la carte : saisir le vrai chiffre affiché par Claude.</summary>
-    public event Action? QuotaClicked;
+    public IReadOnlyList<QuotaReport> Quotas { get; set; } = [];
+    /// <summary>Clic sur une carte (identifiant de l'agent) : saisir le vrai chiffre.</summary>
+    public event Action<string>? QuotaClicked;
 
     /// <summary>Sessions Claude qui attendent une réponse de l'utilisateur.</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
@@ -29,14 +29,13 @@ internal sealed partial class JobListControl : Control
         TextRenderer.DrawText(g, TrayApp.WaitingText(a), _fSmall, new Rectangle(x, r.Y + S(29), cw, S(18)), Theme.Sub, One | TextFormatFlags.Left);
     }
 
-    int QuotaHeight() => S(80) + (Quota?.Heavy != null ? S(22) : 0);
+    int QuotaHeight(QuotaReport q) => S(80) + (q.Heavy != null ? S(22) : 0);
 
     static bool Calibrated(QuotaReport q) => q.Calibrated && (q.FiveHour.Percent != null || q.SevenDay.Percent != null);
 
-    void DrawQuota(Graphics g, Rectangle r, bool hover)
+    void DrawQuota(Graphics g, Rectangle r, QuotaReport q, bool hover)
     {
         const TextFormatFlags One = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
-        var q = Quota!;
         using (var path = Theme.RoundRect(r, S(8)))
         using (var b = new SolidBrush(hover ? Theme.CardHover : Theme.Card)) g.FillPath(b, path);
 
@@ -44,7 +43,7 @@ internal sealed partial class JobListControl : Control
         string title = q.Provider + (q.Plan != null ? " · " + q.Plan : "");
         TextRenderer.DrawText(g, title, _fTitle, new Rectangle(x, y, cw / 2, S(20)), Theme.Text, One | TextFormatFlags.Left);
         // L'heure du relevé ne s'affiche que s'il concerne la fenêtre de 5 h en cours (sinon c'est une estimation).
-        DateTime? measured = q.FiveHour.MeasuredAt;
+        DateTime? measured = q.HasFiveHour ? q.FiveHour.MeasuredAt : q.SevenDay.MeasuredAt;
         string note = q.FiveHour.Percent == null && q.SevenDay.Percent == null ? L.T("Cliquez pour saisir votre quota", "Click to enter your quota")
             : !q.Calibrated ? L.T("estimation approximative", "rough estimate")
             : measured is DateTime m ? L.T("relevé ", "measured ") + WhenText(m.ToLocalTime()) : L.T("estimation", "estimate");
@@ -52,8 +51,12 @@ internal sealed partial class JobListControl : Control
         y += S(26);
 
         int gap = S(16), half = (cw - gap) / 2;
-        DrawGauge(g, new Rectangle(x, y, half, S(40)), L.T("5 heures", "5 hours"), q.FiveHour);
-        DrawGauge(g, new Rectangle(x + half + gap, y, half, S(40)), L.T("Semaine", "Week"), q.SevenDay);
+        if (q.HasFiveHour)
+        {
+            DrawGauge(g, new Rectangle(x, y, half, S(40)), L.T("5 heures", "5 hours"), q.FiveHour);
+            DrawGauge(g, new Rectangle(x + half + gap, y, half, S(40)), L.T("Semaine", "Week"), q.SevenDay);
+        }
+        else DrawGauge(g, new Rectangle(x, y, cw, S(40)), L.T("Semaine", "Week"), q.SevenDay); // gratuit, AI Plus : pas de fenêtre de 5 h
         y += S(44);
 
         if (q.Heavy is HeavySession h)
@@ -100,9 +103,9 @@ internal sealed partial class JobListControl : Control
 
     internal static string CostText(double usd) => "≈ " + usd.ToString(usd < 10 ? "0.00" : "0", L.Culture) + " $";
 
-    string QuotaTip()
+    string QuotaTip(QuotaReport q)
     {
-        var q = Quota!;
+        if (q.ProviderId == "antigravity") return AntigravityTip(q);
         var lines = new List<string>
         {
             L.T("Quota de votre abonnement Claude (claude.ai, appli et Claude Code ensemble).",
@@ -116,6 +119,23 @@ internal sealed partial class JobListControl : Control
                 "\"≈\": last reading + Claude Code usage on this PC since then.\nUsage on claude.ai or your phone only shows at the next reading. Click to enter one."));
         lines.Add(L.T($"Sur ce PC : {CostText(q.FiveHour.LocalCost)} sur 5 h, {CostText(q.SevenDay.LocalCost)} sur 7 jours (équivalent API).",
             $"On this PC: {CostText(q.FiveHour.LocalCost)} over 5 h, {CostText(q.SevenDay.LocalCost)} over 7 days (API equivalent)."));
+        return string.Join("\n", lines);
+    }
+
+    string AntigravityTip(QuotaReport q)
+    {
+        var lines = new List<string>
+        {
+            L.T("Quota d'Antigravity (modèles Gemini), d'après ses conversations sur ce PC.",
+                "Antigravity's quota (Gemini models), from its conversations on this PC."),
+            Calibrated(q)
+                ? L.T("« ≈ » : dernier relevé + consommation d'Antigravity sur ce PC depuis. Cliquez pour en saisir un nouveau.",
+                      "\"≈\": last reading + Antigravity usage on this PC since then. Click to enter a new one.")
+                : L.T("Google ne publie pas la taille des quotas : cliquez et recopiez ce qu'affiche Antigravity\n(sélecteur de modèle → View Usage, groupe Gemini). BgWatch se cale dessus.",
+                      "Google does not publish quota sizes: click and copy what Antigravity shows\n(model picker → View Usage, Gemini group). BgWatch calibrates on it."),
+            L.T($"Sur ce PC : {CostText(q.SevenDay.LocalCost)} sur 7 jours (équivalent API, tarif Gemini Pro).",
+                $"On this PC: {CostText(q.SevenDay.LocalCost)} over 7 days (API equivalent, Gemini Pro pricing)."),
+        };
         return string.Join("\n", lines);
     }
 }

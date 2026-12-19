@@ -132,10 +132,10 @@ internal sealed partial class JobListControl : Control
             y += S(54) + S(8);
         }
         if (Waiting.Count > 0) y += S(2);
-        if (Quota != null)
+        for (int qi = 0; qi < Quotas.Count; qi++)
         {
-            int qh = QuotaHeight();
-            _items.Add(new Item(Kind.Quota, new Rectangle(pad, y, w, qh), null));
+            int qh = QuotaHeight(Quotas[qi]);
+            _items.Add(new Item(Kind.Quota, new Rectangle(pad, y, w, qh), null, qi));
             y += qh + S(10);
         }
         // La mise à jour se suit dans les réglages (2.7.3) : le panneau n'en garde que le bouton ⬇ de l'en-tête.
