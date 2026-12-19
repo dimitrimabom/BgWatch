@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
+PackageIdentifier: altplus.BgWatch
+PackageVersion: 2.4.1
+MinimumOSVersion: 10.0.0.0
+InstallerType: inno
+Scope: user
+InstallModes:
+- interactive
+- silent
+- silentWithProgress
+UpgradeBehavior: install
+Dependencies:
+  PackageDependencies:
+  - PackageIdentifier: Microsoft.DotNet.DesktopRuntime.10
+ProductCode: '{6F2E4C1A-8B3D-4E7F-9A21-5C0D7B8E9F14}_is1'
+AppsAndFeaturesEntries:
+- DisplayName: BgWatch
+  Publisher: altplus
+  ProductCode: '{6F2E4C1A-8B3D-4E7F-9A21-5C0D7B8E9F14}_is1'
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/dimitrimabom/BgWatch/releases/download/v2.4.1/BgWatch-Setup-2.4.1.exe
+  InstallerSha256: 3098BDBF87EFE7083B652CB2F6B1FDE74711CAF2FF1932D7BCA32255590726EB
+- Architecture: x86
+  InstallerUrl: https://github.com/dimitrimabom/BgWatch/releases/download/v2.4.1/BgWatch-x86-Setup-2.4.1.exe
+  InstallerSha256: 31B741064684718834DE2C3EB7DF74A2509758F0A49E0F220C35EB3A15791DB4
+ManifestType: installer
+ManifestVersion: 1.28.0
