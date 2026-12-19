@@ -57,12 +57,15 @@ internal static class HistoryView
         return list;
     }
 
-    public static string DayLabel(DateTime day, DateTime now)
+    /// <summary>« fr » : langue imposée (les tests ne dépendent ainsi pas de la langue de la machine).</summary>
+    public static string DayLabel(DateTime day, DateTime now, bool? fr = null)
     {
+        bool f = fr ?? L.Fr;
         int diff = (now.Date - day.Date).Days;
-        if (diff == 0) return L.T("Aujourd'hui", "Today");
-        if (diff == 1) return L.T("Hier", "Yesterday");
-        string s = day.ToString(day.Year == now.Year ? "dddd d MMMM" : "d MMMM yyyy", L.Culture);
-        return s.Length > 0 ? char.ToUpper(s[0], L.Culture) + s[1..] : s;
+        if (diff == 0) return f ? "Aujourd'hui" : "Today";
+        if (diff == 1) return f ? "Hier" : "Yesterday";
+        var culture = System.Globalization.CultureInfo.GetCultureInfo(f ? "fr-FR" : "en-US");
+        string s = day.ToString(day.Year == now.Year ? "dddd d MMMM" : "d MMMM yyyy", culture);
+        return s.Length > 0 ? char.ToUpper(s[0], culture) + s[1..] : s;
     }
 }

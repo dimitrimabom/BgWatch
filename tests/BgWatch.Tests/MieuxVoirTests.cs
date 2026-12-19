@@ -133,6 +133,6 @@ public class MieuxVoirTests
     {
         var text = JobActions.FailureReport(Job("1", null, JobState.Failed, exit: 2), @"C:\Users\rina");
         Assert.Contains("```", text);
-        Assert.DoesNotContain("Dossier", text);                      // pas de dossier connu : la ligne n'apparaît pas
+        Assert.DoesNotContain("Dossier", text); Assert.DoesNotContain("Folder", text);                      // pas de dossier connu : la ligne n'apparaît pas
     }
 }

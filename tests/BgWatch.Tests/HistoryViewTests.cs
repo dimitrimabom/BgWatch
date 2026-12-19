@@ -43,7 +43,7 @@ public class HistoryViewTests
     public void Past_days_get_a_day_heading_and_start_collapsed()
     {
         var e = Build([Job("1", "a", @"C:\x\api", Now.AddMinutes(-1)), Job("2", "b", @"C:\x\web", Now.AddDays(-1))]);
-        Assert.Equal(["Aujourd'hui", "Hier"], e.Where(x => x.Kind == HistKind.Day).Select(x => x.Label).ToArray());
+        Assert.Equal(["d|20261219", "d|20261218"], e.Where(x => x.Kind == HistKind.Day).Select(x => x.Key).ToArray());
         var yesterday = e.Single(x => x.Kind == HistKind.Project && x.Label == "web");
         Assert.False(yesterday.Open);
         Assert.DoesNotContain(e, x => x.Kind == HistKind.Row && x.Job!.Key == "2");   // replié : ses tâches ne sont pas listées
@@ -90,8 +90,10 @@ public class HistoryViewTests
     [Fact]
     public void Day_labels()
     {
-        Assert.Equal("Aujourd'hui", HistoryView.DayLabel(Now, Now));
-        Assert.Equal("Hier", HistoryView.DayLabel(Now.AddDays(-1), Now));
-        Assert.Equal("Lundi 14 décembre", HistoryView.DayLabel(new DateTime(2026, 12, 14), Now));
+        Assert.Equal("Aujourd'hui", HistoryView.DayLabel(Now, Now, fr: true));
+        Assert.Equal("Hier", HistoryView.DayLabel(Now.AddDays(-1), Now, fr: true));
+        Assert.Equal("Lundi 14 décembre", HistoryView.DayLabel(new DateTime(2026, 12, 14), Now, fr: true));
+        Assert.Equal("Today", HistoryView.DayLabel(Now, Now, fr: false));
+        Assert.Equal("Monday 14 December", HistoryView.DayLabel(new DateTime(2026, 12, 14), Now, fr: false));
     }
 }
