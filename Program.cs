@@ -7,6 +7,9 @@ internal static class Program
     [STAThread]
     static void Main(string[] args)
     {
+        // Barre d'état de Claude Code : appelée à chaque rafraîchissement, doit répondre vite et sans interface.
+        if (args.Length == 1 && args[0] == ClaudeStatusLine.Arg) { ClaudeStatusLine.Run(); return; }
+
         // Diagnostic : BgWatch.exe --dump sortie.json [--all]  → écrit ce qui est détecté, sans interface.
         int dump = Array.IndexOf(args, "--dump");
         if (dump >= 0 && dump + 1 < args.Length)
@@ -53,6 +56,7 @@ internal static class Program
         if (args.Contains("--remove-claude-hook"))
         {
             try { ClaudeHooks.Uninstall(); } catch (Exception ex) { Log.Error(ex); }
+            try { ClaudeStatusLine.Uninstall(); } catch (Exception ex) { Log.Error(ex); }
             return;
         }
 

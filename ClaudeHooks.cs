@@ -96,7 +96,7 @@ internal static class ClaudeHooks
         entry?["hooks"] is JsonArray hs && hs.Any(h => h?["command"]?.GetValue<string>()?.Contains(Marker) == true);
 
     /// <summary>null si le fichier n'existe pas ; exception si ce n'est pas du JSON valide (on n'écrase jamais un fichier illisible).</summary>
-    static JsonObject? Load()
+    internal static JsonObject? Load()
     {
         if (!File.Exists(SettingsPath)) return null;
         var text = File.ReadAllText(SettingsPath);
@@ -105,7 +105,7 @@ internal static class ClaudeHooks
                ?? throw new InvalidDataException("settings.json");
     }
 
-    static void Save(JsonObject root)
+    internal static void Save(JsonObject root)
     {
         Directory.CreateDirectory(ClaudeDir);
         var tmp = SettingsPath + ".bgwatch-tmp";
@@ -113,7 +113,7 @@ internal static class ClaudeHooks
         File.Move(tmp, SettingsPath, overwrite: true);
     }
 
-    static void Backup()
+    internal static void Backup()
     {
         if (File.Exists(SettingsPath)) File.Copy(SettingsPath, SettingsPath + ".bgwatch-backup", overwrite: true);
     }

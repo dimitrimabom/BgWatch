@@ -171,4 +171,29 @@ public class QuotaTests
         Assert.Equal(50, list.Count);
         Assert.True(list.Zip(list.Skip(1)).All(p => p.First.TakenAt < p.Second.TakenAt));
     }
+
+    [Fact]
+    public void Status_line_json_gives_exact_reading()
+    {
+        const string json = """{"rate_limits":{"five_hour":{"used_percentage":23.5,"resets_at":1797674400},"seven_day":{"used_percentage":4,"resets_at":"2026-12-26T05:00:00Z"}}}""";
+        var s = ClaudeStatusLine.Parse(json, T0)!;
+        Assert.Equal("statusline", s.Source);
+        Assert.Equal(23.5, s.Windows[0].Percent);
+        Assert.Equal(new DateTime(2026, 12, 19, 10, 0, 0, DateTimeKind.Utc), s.Windows[0].ResetsAt);
+        Assert.Equal(new DateTime(2026, 12, 26, 5, 0, 0, DateTimeKind.Utc), s.Windows[1].ResetsAt);
+        Assert.Null(ClaudeStatusLine.Parse("""{"model":{"id":"x"}}""", T0));
+    }
+
+    [Fact]
+    public void Plan_gives_rough_estimate_before_any_reading()
+    {
+        var entries = new[] { E(T0.AddMinutes(-30), 2) };
+        var pro = QuotaEstimator.Compute(entries, [], T0, plan: "Pro");
+        Assert.False(pro.Calibrated);
+        Assert.Equal(2 * QuotaEstimator.DefaultRatio(QuotaKind.FiveHour, "Pro")!.Value, pro.FiveHour.Percent!.Value, 6);
+        var max = QuotaEstimator.Compute(entries, [], T0, plan: "Max 20x");
+        Assert.Equal(pro.FiveHour.Percent!.Value / 20, max.FiveHour.Percent!.Value, 6);
+        Assert.Null(QuotaEstimator.Compute(entries, [], T0).FiveHour.Percent);
+        Assert.Null(pro.SevenDay.Percent); // semaine : remise à zéro inconnue
+    }
 }

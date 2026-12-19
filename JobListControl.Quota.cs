@@ -11,7 +11,7 @@ internal sealed partial class JobListControl : Control
 
     int QuotaHeight() => S(80) + (Quota?.Heavy != null ? S(22) : 0);
 
-    static bool Calibrated(QuotaReport q) => q.FiveHour.Percent != null || q.SevenDay.Percent != null;
+    static bool Calibrated(QuotaReport q) => q.Calibrated && (q.FiveHour.Percent != null || q.SevenDay.Percent != null);
 
     void DrawQuota(Graphics g, Rectangle r, bool hover)
     {
@@ -24,7 +24,8 @@ internal sealed partial class JobListControl : Control
         string title = "Claude" + (q.Plan != null ? " · " + q.Plan : "");
         TextRenderer.DrawText(g, title, _fTitle, new Rectangle(x, y, cw / 2, S(20)), Theme.Text, One | TextFormatFlags.Left);
         DateTime? measured = q.FiveHour.MeasuredAt ?? q.SevenDay.MeasuredAt;
-        string note = !Calibrated(q) ? L.T("Cliquez pour saisir votre quota", "Click to enter your quota")
+        string note = q.FiveHour.Percent == null && q.SevenDay.Percent == null ? L.T("Cliquez pour saisir votre quota", "Click to enter your quota")
+            : !q.Calibrated ? L.T("estimation approximative", "rough estimate")
             : measured is DateTime m ? L.T("relevé ", "measured ") + WhenText(m.ToLocalTime()) : L.T("estimation", "estimate");
         TextRenderer.DrawText(g, note, _fSmall, new Rectangle(x + cw / 3, y, cw - cw / 3, S(20)), Theme.Dim, One | TextFormatFlags.Right);
         y += S(26);
@@ -87,8 +88,8 @@ internal sealed partial class JobListControl : Control
                 "Your Claude plan's quota (claude.ai, app and Claude Code together)."),
         };
         if (!Calibrated(q))
-            lines.Add(L.T("Claude ne publie pas ce chiffre : cliquez pour recopier celui de l'appli\n(Réglages → Utilisation). BgWatch suit ensuite la consommation de ce PC.",
-                "Claude does not publish this figure: click to copy it from the app\n(Settings → Usage). BgWatch then follows this PC's usage."));
+            lines.Add(L.T("Estimation d'après la consommation de ce PC et votre abonnement. Pour un chiffre juste,\ncliquez et recopiez celui de l'appli Claude (Réglages → Utilisation) : BgWatch se cale dessus.\nEn terminal, Claude Code le transmet tout seul (Réglages → Suivi).",
+                "Estimated from this PC's usage and your plan. For an accurate figure, click and copy\nthe one from the Claude app (Settings → Usage): BgWatch calibrates on it.\nIn a terminal, Claude Code sends it automatically (Settings → Tracking)."));
         else
             lines.Add(L.T("« ≈ » : dernier relevé + consommation de Claude Code sur ce PC depuis.\nL'usage sur claude.ai ou le téléphone n'apparaît qu'au relevé suivant. Cliquez pour en saisir un.",
                 "\"≈\": last reading + Claude Code usage on this PC since then.\nUsage on claude.ai or your phone only shows at the next reading. Click to enter one."));

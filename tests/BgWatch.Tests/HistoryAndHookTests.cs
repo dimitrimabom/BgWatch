@@ -53,6 +53,26 @@ public class ClaudeHooksTests : IDisposable
     }
 
     [Fact]
+    public void Status_line_is_installed_only_when_none_exists()
+    {
+        var path = Path.Combine(_dir, "settings.json");
+        File.WriteAllText(path, """{ "model": "opus" }""");
+        Assert.True(ClaudeStatusLine.Install());
+        Assert.True(ClaudeStatusLine.IsInstalled());
+        Assert.Contains("--statusline", File.ReadAllText(path));
+        Assert.Contains("opus", File.ReadAllText(path));
+        ClaudeStatusLine.Uninstall();
+        Assert.False(ClaudeStatusLine.IsInstalled());
+        Assert.DoesNotContain("statusLine", File.ReadAllText(path));
+
+        File.WriteAllText(path, """{ "statusLine": { "type": "command", "command": "~/.claude/mine.sh" } }""");
+        Assert.True(ClaudeStatusLine.HasOther());
+        Assert.False(ClaudeStatusLine.Install());
+        ClaudeStatusLine.Uninstall();
+        Assert.Contains("mine.sh", File.ReadAllText(path));
+    }
+
+    [Fact]
     public void Install_keeps_existing_settings_and_uninstall_restores_them()
     {
         var path = Path.Combine(_dir, "settings.json");

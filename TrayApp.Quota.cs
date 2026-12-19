@@ -9,12 +9,52 @@ internal sealed partial class TrayApp
     readonly HashSet<string> _heavyNotified = new();
     readonly HashSet<string> _limitNotified = new();
     readonly AutoResetEvent _quotaWake = new(false);
+    static readonly string[] QuotaPlans = ["Pro", "Max 5x", "Max 20x", "Team", "Enterprise", "Free"];
 
     void StartQuota()
     {
         var t = new Thread(QuotaLoop) { IsBackground = true, Name = "BgWatch quota", Priority = ThreadPriority.BelowNormal };
         t.Start();
         _popup.List.QuotaClicked += OpenQuotaInput;
+        OfferStatusLineOnce();
+    }
+
+    /// <summary>
+    /// Utilisateurs qui avaient déjà accepté le hook avant la 2.5 : on leur propose une fois la barre d'état
+    /// (les nouveaux l'acceptent avec le hook, dans le même message).
+    /// </summary>
+    void OfferStatusLineOnce()
+    {
+        if (_settings.StatusLineOffered || !ClaudeHooks.IsInstalled() || ClaudeStatusLine.IsInstalled()) return;
+        _settings.StatusLineOffered = true;
+        _settings.Save();
+        if (ClaudeStatusLine.HasOther()) return;
+        _popup.BeginInvoke(() =>
+        {
+            var msg = L.T(
+                "Nouveau : BgWatch affiche votre quota Claude.\n\nPour le chiffre exact quand vous utilisez Claude Code en terminal, BgWatch peut se brancher sur sa barre d'état (" + ClaudeHooks.SettingsPath + "). Sans cela, il l'estime d'après la consommation de ce PC.\n\nUne copie de vos réglages est gardée à côté (settings.json.bgwatch-backup).\n\nBrancher la barre d'état ?",
+                "New: BgWatch shows your Claude quota.\n\nFor the exact figure when you use Claude Code in a terminal, BgWatch can plug into its status line (" + ClaudeHooks.SettingsPath + "). Otherwise it estimates it from this PC's usage.\n\nA copy of your settings is kept next to it (settings.json.bgwatch-backup).\n\nPlug in the status line?");
+            if (MessageBox.Show(msg, "BgWatch", MessageBoxButtons.YesNo, MessageBoxIcon.Information) != DialogResult.Yes) return;
+            try { ClaudeStatusLine.Install(); RefreshQuotaSoon(); }
+            catch (Exception ex) { Log.Error(ex); }
+        });
+    }
+
+    void ToggleStatusLine(bool on)
+    {
+        try
+        {
+            if (!on) { ClaudeStatusLine.Uninstall(); return; }
+            if (!ClaudeStatusLine.Install())
+                MessageBox.Show(L.T("Vous avez déjà votre propre barre d'état Claude Code : BgWatch ne la remplace pas.",
+                    "You already have your own Claude Code status line: BgWatch does not replace it."), "BgWatch");
+            RefreshQuotaSoon();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex);
+            MessageBox.Show(L.T("Impossible de modifier les réglages de Claude : ", "Could not change Claude settings: ") + ex.Message, "BgWatch");
+        }
     }
 
     void QuotaLoop()
@@ -27,7 +67,7 @@ internal sealed partial class TrayApp
                 {
                     var snaps = QuotaSnapshots.Load();
                     var entries = _usageLog.Refresh(DateTime.UtcNow);
-                    var report = QuotaEstimator.Compute(entries, snaps, DateTime.UtcNow);
+                    var report = QuotaEstimator.Compute(entries, snaps, DateTime.UtcNow, plan: _settings.QuotaPlan);
                     if (!_stop && _popup.IsHandleCreated) _popup.BeginInvoke(() => ApplyQuota(report, snaps));
                 }
                 else if (!_stop && _popup.IsHandleCreated) _popup.BeginInvoke(() => ApplyQuota(null, _quotaSnaps));
@@ -77,6 +117,7 @@ internal sealed partial class TrayApp
     {
         using var f = new QuotaInputForm(_quota);
         if (f.ShowDialog() != DialogResult.OK || f.Result is not QuotaSnapshot s) return;
+        if (s.Plan != null) { _settings.QuotaPlan = s.Plan; _settings.Save(); }
         var list = QuotaSnapshots.Load();
         QuotaSnapshots.Add(list, s);
         QuotaSnapshots.Save(list);
