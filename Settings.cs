@@ -63,7 +63,12 @@ internal sealed class Settings
     public bool NtfyEnabled { get; set; }
     public string NtfyServer { get; set; } = Ntfy.DefaultServer;
     public string? NtfyTopic { get; set; }
-    /// <summary>N'envoyer sur le téléphone que si personne n'a touché le PC depuis 2 minutes.</summary>
+    /// <summary>Appli Android sur le même Wi-Fi (2.10) : désactivée par défaut ; clé et identifiant créés à l'activation.</summary>
+    public bool PhoneEnabled { get; set; }
+    public string? PhoneKey { get; set; }
+    public string? PhoneId { get; set; }
+    public int PhonePort { get; set; } = PhoneLink.DefaultPort;
+    /// <summary>N'envoyer sur le téléphone (appli ou ntfy) que si personne n'a touché le PC depuis 2 minutes.</summary>
     public bool NtfyOnlyAway { get; set; } = true;
     /// <summary>La barre d'état (quota exact en terminal) a déjà été proposée aux utilisateurs du hook.</summary>
     public bool StatusLineOffered { get; set; }

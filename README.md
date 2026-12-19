@@ -24,7 +24,7 @@ You start a download, a build or an install, then move on to something else. BgW
 - **Stuck tasks** — a command with no CPU, disk or new output for a while (10 minutes by default) is flagged “maybe stuck”, never a dev server.
 - **Shortcuts** — right-click a task → **Open folder**, **Open a terminal here**, or, on a failure, **Copy failure report** (ready to paste into Claude, secrets masked). On a finished task, **Run again…** shows the exact command, then runs it in its original folder and shell (cmd, PowerShell or Git Bash), in a new window.
 - **History** — finished tasks are kept across restarts (7 days by default), with the last line of failures. It is sorted by day and by project, repeated commands are merged into one “×N” line. A search box finds a task by its name, command, project or shell, and the **Claude**, **Terminal** and **Failures** buttons filter it.
-- **Notifications** — for tasks longer than 30 seconds, or right-click a task → **Notify me when it finishes**. Rules per command or per project (always, never, only past 5 or 15 min) from the same menu → **Notifications**, a daily summary at the hour you pick, and, if you want, a copy on your phone through [ntfy](https://ntfy.sh) (off by default).
+- **Notifications** — for tasks longer than 30 seconds, or right-click a task → **Notify me when it finishes**. Rules per command or per project (always, never, only past 5 or 15 min) from the same menu → **Notifications**, a daily summary at the hour you pick, and, if you want, a copy on your phone: with the BgWatch app for Android on the same Wi-Fi, or through [ntfy](https://ntfy.sh) anywhere (both off by default).
 
 ## Install
 
@@ -35,6 +35,10 @@ You start a download, a build or an install, then move on to something else. BgW
 Windows 10 or 11. BgWatch installs without admin rights. It uses the .NET 10 Desktop Runtime: if it is missing, the installer downloads it from Microsoft (about 60 MB) and Windows asks for permission once.
 
 Silent install: `BgWatch-Setup-x.y.z.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART`
+
+### Android app (optional)
+
+To get notifications on your phone without going through the Internet: in **Settings → Notifications**, turn on **BgWatch app for Android**. A window shows a QR code to download `BgWatch-Android.apk` with the phone's camera (Android 8 or later; allow the install if Android asks), then a second one to scan in the app. The phone must be on the same Wi-Fi as the PC. The first time, Windows asks whether BgWatch may use the network: allow **private networks**.
 
 ## Use
 
@@ -57,7 +61,8 @@ Silent install: `BgWatch-Setup-x.y.z.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTAR
 - **What it saves, on your PC only** (`%USERPROFILE%\.bgwatch`): your settings, command durations, and the history of finished tasks with their command line and last lines.
 - **Passwords and tokens** in recognised forms (`--password x`, `TOKEN=x`, `Authorization: …`, `https://user:secret@…`, GitHub, OpenAI or AWS tokens…) are replaced with `••••` before anything is displayed or saved. A secret passed with nothing announcing it cannot be detected. Right-click the history header to clear it.
 - **What goes over the Internet:** only the update check and installer download from GitHub, plus the .NET download from Microsoft if it is missing at install time. Nothing you run is sent, and there is no account and no usage tracking.
-- **Phone notifications (off by default):** if you turn them on in **Settings → Notifications**, BgWatch sends [ntfy](https://ntfy.sh) the title shown in the panel, the result and the duration of the tasks it notifies you about (and the counts of the daily summary). Never the command line, the folder, the output or your quota. They go through the public ntfy.sh server (or your own, set `NtfyServer` in `settings.json`) to a random topic made on your PC: anyone who knows that topic name can read them, so keep it to yourself and use **New topic** if it leaks.
+- **Android app (off by default):** when you turn it on, BgWatch listens on your local network (TCP port 47821) and announces itself there every 5 seconds (UDP port 47822, only the PC's random identifier and port). Only a phone that scanned the pairing QR code can connect: that code holds a key made on your PC, and every message is encrypted with it (AES-256-GCM). The phone receives the same text as with ntfy below, directly from the PC: nothing goes through the Internet or any server. **Unpair all phones** makes a new key. The app has no account, no tracking and no Internet access beyond your Wi-Fi; its QR scanner comes from Google Play services and needs no camera permission.
+- **ntfy (off by default):** if you turn it on in **Settings → Notifications**, BgWatch sends [ntfy](https://ntfy.sh) the title shown in the panel, the result and the duration of the tasks it notifies you about (and the counts of the daily summary). Never the command line, the folder, the output or your quota. They go through the public ntfy.sh server (or your own, set `NtfyServer` in `settings.json`) to a random topic made on your PC: anyone who knows that topic name can read them, so keep it to yourself and use **New topic** if it leaks.
 
 ## Updates
 
@@ -83,7 +88,9 @@ dotnet test tests\BgWatch.Tests
 .\release.ps1 -Version x.y.z
 ```
 
-This builds both installers into `dist\` and sends nothing. To publish, add `-Publish -Notes "What's new"`: it tags `vx.y.z` and pushes it, and [GitHub Actions](.github/workflows/release.yml) tests, builds and creates the release.
+This builds both installers into `dist\` and sends nothing. To publish, add `-Publish -Notes "What's new"`: it tags `vx.y.z` and pushes it, and [GitHub Actions](.github/workflows/release.yml) tests, builds and creates the release, with the signed Android app.
+
+The Android app (Kotlin) is in `android\`: `cd android; .\gradlew assembleDebug` with the Android SDK and JDK 17 or later.
 
 ---
 
@@ -113,7 +120,7 @@ Vous lancez un téléchargement, une compilation ou une installation, puis vous 
 - **Les tâches bloquées** : une commande sans CPU, sans disque ni nouvelle ligne depuis un moment (10 minutes par défaut) est signalée « peut-être bloquée », jamais un serveur de développement.
 - **Des raccourcis** : clic droit sur une tâche → **Ouvrir le dossier**, **Ouvrir un terminal ici** ou, sur un échec, **Copier le rapport d'échec** (prêt à coller dans Claude, secrets masqués). Sur une tâche terminée, **Relancer…** montre la commande exacte, puis l'exécute dans son dossier et son shell d'origine (cmd, PowerShell ou Git Bash), dans une nouvelle fenêtre.
 - **Un historique** : les tâches terminées sont conservées d'un démarrage à l'autre (7 jours par défaut), avec la dernière ligne des échecs. Il est rangé par jour et par projet, les commandes répétées sont fusionnées en une ligne « ×N ». Un champ de recherche retrouve une tâche par son nom, sa commande, son projet ou son shell, et les boutons **Claude**, **Terminal** et **Échecs** le filtrent.
-- **Des notifications** : pour les tâches de plus de 30 secondes, ou clic droit sur une tâche → **Me prévenir quand elle se termine**. Des règles par commande ou par projet (toujours, jamais, seulement au-delà de 5 ou 15 min) depuis le même menu → **Notifications**, un bilan de la journée à l'heure choisie et, si vous le voulez, une copie sur le téléphone via [ntfy](https://ntfy.sh) (désactivée par défaut).
+- **Des notifications** : pour les tâches de plus de 30 secondes, ou clic droit sur une tâche → **Me prévenir quand elle se termine**. Des règles par commande ou par projet (toujours, jamais, seulement au-delà de 5 ou 15 min) depuis le même menu → **Notifications**, un bilan de la journée à l'heure choisie et, si vous le voulez, une copie sur le téléphone : avec l'appli BgWatch pour Android sur le même Wi-Fi, ou via [ntfy](https://ntfy.sh) partout (les deux désactivées par défaut).
 
 ### Installer
 
@@ -124,6 +131,10 @@ Vous lancez un téléchargement, une compilation ou une installation, puis vous 
 Windows 10 ou 11. BgWatch s'installe sans droits administrateur. Il utilise le .NET 10 Desktop Runtime : s'il manque, l'installateur le télécharge chez Microsoft (environ 60 Mo) et Windows demande une autorisation, une seule fois.
 
 Installation silencieuse : `BgWatch-Setup-x.y.z.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART`
+
+#### Appli Android (optionnelle)
+
+Pour recevoir les notifications sur le téléphone sans passer par Internet : dans **Réglages → Notifications**, activez **Appli BgWatch pour Android**. Une fenêtre affiche un QR code à scanner avec l'appareil photo pour télécharger `BgWatch-Android.apk` (Android 8 ou plus récent ; autorisez l'installation si Android le demande), puis un second à scanner dans l'appli. Le téléphone doit être sur le même Wi-Fi que le PC. La première fois, Windows demande si BgWatch peut utiliser le réseau : autorisez les **réseaux privés**.
 
 ### Utilisation
 
@@ -146,7 +157,8 @@ Installation silencieuse : `BgWatch-Setup-x.y.z.exe /VERYSILENT /SUPPRESSMSGBOXE
 - **Ce qu'il enregistre, sur votre PC uniquement** (`%USERPROFILE%\.bgwatch`) : vos réglages, la durée des commandes, et l'historique des tâches terminées avec leur ligne de commande et leurs dernières lignes.
 - **Les mots de passe et jetons** de forme reconnue (`--password x`, `TOKEN=x`, `Authorization: …`, `https://nom:secret@…`, jetons GitHub, OpenAI ou AWS…) sont remplacés par `••••` avant d'être affichés ou enregistrés. Un secret passé sans rien qui l'annonce ne peut pas être reconnu. Clic droit sur l'en-tête de l'historique pour l'effacer.
 - **Ce qui passe par Internet :** seulement la recherche de mises à jour et le téléchargement de l'installateur, sur GitHub, plus celui de .NET chez Microsoft s'il manque à l'installation. Rien de ce que vous exécutez n'est envoyé, et il n'y a ni compte ni statistiques d'usage.
-- **Notifications sur le téléphone (désactivées par défaut) :** si vous les activez dans **Réglages → Notifications**, BgWatch envoie à [ntfy](https://ntfy.sh) le titre affiché dans le panneau, le résultat et la durée des tâches dont il vous prévient (et les chiffres du bilan de la journée). Jamais la ligne de commande, le dossier, la sortie ni votre quota. Elles passent par le serveur public ntfy.sh (ou le vôtre : `NtfyServer` dans `settings.json`) vers un sujet tiré au hasard sur votre PC : qui connaît ce nom de sujet peut les lire, gardez-le pour vous et utilisez **Nouveau sujet** s'il a fuité.
+- **Appli Android (désactivée par défaut) :** une fois activée, BgWatch écoute sur votre réseau local (port TCP 47821) et s'y annonce toutes les 5 secondes (port UDP 47822, seulement l'identifiant tiré au hasard du PC et son port). Seul un téléphone qui a scanné le QR code d'association peut se connecter : ce code contient une clé créée sur votre PC, et chaque message est chiffré avec elle (AES-256-GCM). Le téléphone reçoit le même texte qu'avec ntfy ci-dessous, directement depuis le PC : rien ne passe par Internet ni par un serveur. **Dissocier tous les téléphones** crée une nouvelle clé. L'appli n'a ni compte ni suivi et ne sort pas de votre Wi-Fi ; son lecteur de QR code vient des services Google Play et ne demande pas l'accès à l'appareil photo.
+- **ntfy (désactivé par défaut) :** si vous l'activez dans **Réglages → Notifications**, BgWatch envoie à [ntfy](https://ntfy.sh) le titre affiché dans le panneau, le résultat et la durée des tâches dont il vous prévient (et les chiffres du bilan de la journée). Jamais la ligne de commande, le dossier, la sortie ni votre quota. Elles passent par le serveur public ntfy.sh (ou le vôtre : `NtfyServer` dans `settings.json`) vers un sujet tiré au hasard sur votre PC : qui connaît ce nom de sujet peut les lire, gardez-le pour vous et utilisez **Nouveau sujet** s'il a fuité.
 
 ### Mises à jour
 
@@ -172,7 +184,9 @@ dotnet test tests\BgWatch.Tests
 .\release.ps1 -Version x.y.z
 ```
 
-Cela fabrique les deux installateurs dans `dist\` sans rien envoyer. Pour publier, ajoutez `-Publish -Notes "Nouveautés"` : l'étiquette `vx.y.z` est créée et envoyée, puis [GitHub Actions](.github/workflows/release.yml) teste, compile et crée la version.
+Cela fabrique les deux installateurs dans `dist\` sans rien envoyer. Pour publier, ajoutez `-Publish -Notes "Nouveautés"` : l'étiquette `vx.y.z` est créée et envoyée, puis [GitHub Actions](.github/workflows/release.yml) teste, compile et crée la version, avec l'appli Android signée.
+
+L'appli Android (Kotlin) est dans `android\` : `cd android; .\gradlew assembleDebug` avec le SDK Android et un JDK 17 ou plus récent.
 
 ---
 
