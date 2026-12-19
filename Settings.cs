@@ -53,6 +53,18 @@ internal sealed class Settings
     public string PlanFor(string provider, string? fallback = null) =>
         QuotaPlans.TryGetValue(provider, out var p) ? p : provider == "claude" ? QuotaPlan : fallback ?? QuotaPlan;
     public void SetPlan(string provider, string plan) => QuotaPlans[provider] = plan;
+
+    /// <summary>Règles de notification par commande ou par projet (2.9) ; vide = le réglage général décide.</summary>
+    public List<NotifyRule> NotifyRules { get; set; } = new();
+    /// <summary>Heure du bilan de la journée (0 = jamais) et dernier jour où il a été montré (« 2026-12-19 »).</summary>
+    public int DailySummaryHour { get; set; }
+    public string? DailySummaryShown { get; set; }
+    /// <summary>Notifications sur le téléphone via ntfy : désactivées par défaut, sujet tiré au hasard à l'activation.</summary>
+    public bool NtfyEnabled { get; set; }
+    public string NtfyServer { get; set; } = Ntfy.DefaultServer;
+    public string? NtfyTopic { get; set; }
+    /// <summary>N'envoyer sur le téléphone que si personne n'a touché le PC depuis 2 minutes.</summary>
+    public bool NtfyOnlyAway { get; set; } = true;
     /// <summary>La barre d'état (quota exact en terminal) a déjà été proposée aux utilisateurs du hook.</summary>
     public bool StatusLineOffered { get; set; }
     /// <summary>Format des réglages, pour adapter ceux des versions précédentes.</summary>
@@ -73,6 +85,10 @@ internal sealed class Settings
                 : new Settings { SettingsVersion = CurrentSettingsVersion };
         }
         catch (Exception ex) { Log.Error(ex); s = new Settings { SettingsVersion = CurrentSettingsVersion }; }
+        // Fichier modifié à la main : valeurs absentes ou hors limites ramenées à un état sûr.
+        s.NotifyRules = (s.NotifyRules ?? new()).Where(r => r is { Match.Length: > 0 } && r.Kind is BgWatch.NotifyRules.Command or BgWatch.NotifyRules.Project).ToList();
+        if (!Ntfy.ValidServer(s.NtfyServer)) s.NtfyServer = Ntfy.DefaultServer;
+        if (!DaySummary.Hours.Contains(s.DailySummaryHour)) s.DailySummaryHour = 0;
 
         if (s.SettingsVersion < 2)
         {

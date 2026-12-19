@@ -148,6 +148,7 @@ internal sealed partial class JobListControl : Control
             if (job.State == JobState.Running)
                 menu.Items.Add(new ToolStripMenuItem(L.T("Me prévenir quand elle se termine", "Notify me when it finishes"), null,
                     (_, _) => WatchToggled?.Invoke(job)) { Checked = Watched.Contains(job.Key), CheckOnClick = true });
+            if (RulesMenu(job, menu.Renderer) is ToolStripMenuItem rules) menu.Items.Add(rules);
             menu.Items.Add(L.T("Copier la ligne de commande", "Copy command line"), null, (_, _) => Clipboard.SetText(job.CommandLine));
             if (Fmt.IsRealFailure(job))
                 menu.Items.Add(L.T("Copier le rapport d'échec (pour Claude)", "Copy failure report (for Claude)"), null,
@@ -170,6 +171,37 @@ internal sealed partial class JobListControl : Control
     }
 
     static readonly Lazy<string?> GitBash = new(JobActions.FindGitBash);
+
+    /// <summary>
+    /// Sous-menu « Notifications » d'une tâche : une règle pour sa commande et une pour son projet
+    /// (réglage général, toujours, jamais, seulement au-delà de 5 min). Null si la tâche n'a ni l'une ni l'autre clé.
+    /// </summary>
+    ToolStripMenuItem? RulesMenu(JobSnapshot job, ToolStripRenderer renderer)
+    {
+        var root = new ToolStripMenuItem(L.T("Notifications", "Notifications"));
+        root.DropDown.Renderer = renderer;
+        foreach (var kind in new[] { BgWatch.NotifyRules.Command, BgWatch.NotifyRules.Project })
+        {
+            if (BgWatch.NotifyRules.KeyFor(kind, job) is not string key) continue;
+            var current = BgWatch.NotifyRules.Get(NotifyRules, kind, key);
+            var sub = new ToolStripMenuItem(kind == BgWatch.NotifyRules.Command
+                ? L.T($"Pour « {key} »", $"For \"{key}\"") : L.T($"Pour le projet {key}", $"For project {key}"));
+            sub.DropDown.Renderer = renderer;
+            void Add(string text, NotifyMode? mode, bool on)
+            {
+                var it = new ToolStripMenuItem(text, null, (_, _) => NotifyRuleChosen?.Invoke(kind, key, mode)) { Checked = on, ForeColor = Theme.Text };
+                sub.DropDownItems.Add(it);
+            }
+            Add(L.T("Réglage général", "General setting"), null, current == null);
+            Add(L.T("Toujours me prévenir", "Always notify me"), NotifyMode.Always, current?.Mode == NotifyMode.Always);
+            Add(L.T("Ne jamais me prévenir", "Never notify me"), NotifyMode.Never, current?.Mode == NotifyMode.Never);
+            Add(L.T("Seulement si plus de 5 min", "Only if longer than 5 min"), NotifyMode.Long, current?.Mode == NotifyMode.Long);
+            sub.ForeColor = Theme.Text;
+            root.DropDownItems.Add(sub);
+        }
+        root.ForeColor = Theme.Text;
+        return root.DropDownItems.Count > 0 ? root : null;
+    }
 
     /// <summary>Toujours une confirmation : la commande est montrée en entier avant d'être exécutée.</summary>
     static void ConfirmRerun(RerunPlan plan)

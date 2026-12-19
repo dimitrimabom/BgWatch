@@ -24,7 +24,7 @@ You start a download, a build or an install, then move on to something else. BgW
 - **Stuck tasks** — a command with no CPU, disk or new output for a while (10 minutes by default) is flagged “maybe stuck”, never a dev server.
 - **Shortcuts** — right-click a task → **Open folder**, **Open a terminal here**, or, on a failure, **Copy failure report** (ready to paste into Claude, secrets masked). On a finished task, **Run again…** shows the exact command, then runs it in its original folder and shell (cmd, PowerShell or Git Bash), in a new window.
 - **History** — finished tasks are kept across restarts (7 days by default), with the last line of failures. It is sorted by day and by project, repeated commands are merged into one “×N” line. A search box finds a task by its name, command, project or shell, and the **Claude**, **Terminal** and **Failures** buttons filter it.
-- **Notifications** — for tasks longer than 30 seconds, or right-click a task → **Notify me when it finishes**.
+- **Notifications** — for tasks longer than 30 seconds, or right-click a task → **Notify me when it finishes**. Rules per command or per project (always, never, only past 5 or 15 min) from the same menu → **Notifications**, a daily summary at the hour you pick, and, if you want, a copy on your phone through [ntfy](https://ntfy.sh) (off by default).
 
 ## Install
 
@@ -43,7 +43,7 @@ Silent install: `BgWatch-Setup-x.y.z.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTAR
 | Click the icon next to the clock, or press **Ctrl+Alt+B** | The panel with running tasks |
 | **Pin** button in the panel | The panel stays open, above other windows |
 | **Gear** button, or right-click the icon → **Settings…** | One scrolling page: tracking, quota (per agent), notifications, panel and system |
-| Right-click a task | Copy its command line or last lines, get notified, stop the process |
+| Right-click a task | Copy its command line or last lines, get notified, set a notification rule for its command or project, stop the process |
 
 ### Precise titles for Claude (optional)
 
@@ -57,6 +57,7 @@ Silent install: `BgWatch-Setup-x.y.z.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTAR
 - **What it saves, on your PC only** (`%USERPROFILE%\.bgwatch`): your settings, command durations, and the history of finished tasks with their command line and last lines.
 - **Passwords and tokens** in recognised forms (`--password x`, `TOKEN=x`, `Authorization: …`, `https://user:secret@…`, GitHub, OpenAI or AWS tokens…) are replaced with `••••` before anything is displayed or saved. A secret passed with nothing announcing it cannot be detected. Right-click the history header to clear it.
 - **What goes over the Internet:** only the update check and installer download from GitHub, plus the .NET download from Microsoft if it is missing at install time. Nothing you run is sent, and there is no account and no usage tracking.
+- **Phone notifications (off by default):** if you turn them on in **Settings → Notifications**, BgWatch sends [ntfy](https://ntfy.sh) the title shown in the panel, the result and the duration of the tasks it notifies you about (and the counts of the daily summary). Never the command line, the folder, the output or your quota. They go through the public ntfy.sh server (or your own, set `NtfyServer` in `settings.json`) to a random topic made on your PC: anyone who knows that topic name can read them, so keep it to yourself and use **New topic** if it leaks.
 
 ## Updates
 
@@ -112,7 +113,7 @@ Vous lancez un téléchargement, une compilation ou une installation, puis vous 
 - **Les tâches bloquées** : une commande sans CPU, sans disque ni nouvelle ligne depuis un moment (10 minutes par défaut) est signalée « peut-être bloquée », jamais un serveur de développement.
 - **Des raccourcis** : clic droit sur une tâche → **Ouvrir le dossier**, **Ouvrir un terminal ici** ou, sur un échec, **Copier le rapport d'échec** (prêt à coller dans Claude, secrets masqués). Sur une tâche terminée, **Relancer…** montre la commande exacte, puis l'exécute dans son dossier et son shell d'origine (cmd, PowerShell ou Git Bash), dans une nouvelle fenêtre.
 - **Un historique** : les tâches terminées sont conservées d'un démarrage à l'autre (7 jours par défaut), avec la dernière ligne des échecs. Il est rangé par jour et par projet, les commandes répétées sont fusionnées en une ligne « ×N ». Un champ de recherche retrouve une tâche par son nom, sa commande, son projet ou son shell, et les boutons **Claude**, **Terminal** et **Échecs** le filtrent.
-- **Des notifications** : pour les tâches de plus de 30 secondes, ou clic droit sur une tâche → **Me prévenir quand elle se termine**.
+- **Des notifications** : pour les tâches de plus de 30 secondes, ou clic droit sur une tâche → **Me prévenir quand elle se termine**. Des règles par commande ou par projet (toujours, jamais, seulement au-delà de 5 ou 15 min) depuis le même menu → **Notifications**, un bilan de la journée à l'heure choisie et, si vous le voulez, une copie sur le téléphone via [ntfy](https://ntfy.sh) (désactivée par défaut).
 
 ### Installer
 
@@ -131,7 +132,7 @@ Installation silencieuse : `BgWatch-Setup-x.y.z.exe /VERYSILENT /SUPPRESSMSGBOXE
 | Clic sur l'icône près de l'horloge, ou **Ctrl+Alt+B** | Le panneau des tâches en cours |
 | Bouton **épingle** du panneau | Le panneau reste ouvert, au-dessus des autres fenêtres |
 | **Roue dentée**, ou clic droit sur l'icône → **Réglages…** | Une seule page qui défile : suivi, quota (par agent), notifications, panneau et système |
-| Clic droit sur une tâche | Copier sa commande ou ses dernières lignes, être prévenu, arrêter le processus |
+| Clic droit sur une tâche | Copier sa commande ou ses dernières lignes, être prévenu, régler les notifications de sa commande ou de son projet, arrêter le processus |
 
 #### Titres précis pour Claude (optionnel)
 
@@ -145,6 +146,7 @@ Installation silencieuse : `BgWatch-Setup-x.y.z.exe /VERYSILENT /SUPPRESSMSGBOXE
 - **Ce qu'il enregistre, sur votre PC uniquement** (`%USERPROFILE%\.bgwatch`) : vos réglages, la durée des commandes, et l'historique des tâches terminées avec leur ligne de commande et leurs dernières lignes.
 - **Les mots de passe et jetons** de forme reconnue (`--password x`, `TOKEN=x`, `Authorization: …`, `https://nom:secret@…`, jetons GitHub, OpenAI ou AWS…) sont remplacés par `••••` avant d'être affichés ou enregistrés. Un secret passé sans rien qui l'annonce ne peut pas être reconnu. Clic droit sur l'en-tête de l'historique pour l'effacer.
 - **Ce qui passe par Internet :** seulement la recherche de mises à jour et le téléchargement de l'installateur, sur GitHub, plus celui de .NET chez Microsoft s'il manque à l'installation. Rien de ce que vous exécutez n'est envoyé, et il n'y a ni compte ni statistiques d'usage.
+- **Notifications sur le téléphone (désactivées par défaut) :** si vous les activez dans **Réglages → Notifications**, BgWatch envoie à [ntfy](https://ntfy.sh) le titre affiché dans le panneau, le résultat et la durée des tâches dont il vous prévient (et les chiffres du bilan de la journée). Jamais la ligne de commande, le dossier, la sortie ni votre quota. Elles passent par le serveur public ntfy.sh (ou le vôtre : `NtfyServer` dans `settings.json`) vers un sujet tiré au hasard sur votre PC : qui connaît ce nom de sujet peut les lire, gardez-le pour vous et utilisez **Nouveau sujet** s'il a fuité.
 
 ### Mises à jour
 

@@ -44,6 +44,7 @@ internal sealed partial class TrayApp
         }
         _watched.IntersectWith(_running.Select(j => j.Key));
         CheckStuck();
+        CheckDaySummary();
         PushToList();
         if (_popup.Visible) _popup.Relayout();
         UpdateIcon();

@@ -247,8 +247,8 @@ html[lang="fr"] h1 [lang-only="fr"],html[lang="en"] h1 [lang-only="en"]{display:
         <div class="card" style="--v:38%">
           <div class="n"><i class="bar"></i></div>
           <h3 lang-only="fr">Des alertes discrètes</h3><h3 lang-only="en">Quiet alerts</h3>
-          <p lang-only="fr">Une notification quand une longue tâche se termine, ou seulement pour celles que vous choisissez. Une tâche sans activité depuis 10 minutes est signalée « peut-être bloquée ».</p>
-          <p lang-only="en">A notification when a long task finishes, or only for the ones you pick. A task with no activity for 10 minutes is flagged “maybe stuck”.</p>
+          <p lang-only="fr">Une notification quand une longue tâche se termine, avec des règles par commande ou par projet. Un bilan en fin de journée, une alerte « peut-être bloquée », et une copie sur votre téléphone si vous le voulez.</p>
+          <p lang-only="en">A notification when a long task finishes, with rules per command or project. A summary at the end of the day, a “maybe stuck” alert, and a copy on your phone if you want.</p>
         </div>
         <div class="card" style="--v:64%">
           <div class="n"><i class="bar"></i></div>
@@ -314,6 +314,7 @@ html[lang="fr"] h1 [lang-only="fr"],html[lang="en"] h1 [lang-only="en"]{display:
               <li><div><b>Pour le quota :</b> les journaux de Claude Code et d'Antigravity sur votre PC, dont il ne garde que l'heure, le modèle et le nombre de tokens de chaque réponse, <span class="no">jamais le texte de vos conversations</span>. Il ne lit pas vos identifiants et ne contacte ni Anthropic ni Google.</div></li>
               <li><div><b>Ce qu'il enregistre, sur votre PC uniquement</b> (<code>%USERPROFILE%\.bgwatch</code>) : vos réglages, la durée des commandes, les relevés de quota que vous saisissez, et l'historique des tâches terminées avec leur ligne de commande et leurs dernières lignes (7 jours par défaut, effaçable). Les mots de passe et jetons reconnus sont masqués (<code>••••</code>) avant d'être affichés ou enregistrés.</div></li>
               <li><div><b>Ce qui passe par Internet :</b> la recherche de mises à jour sur GitHub et le téléchargement de l'installateur. <span class="no">Aucune commande n'est envoyée</span>, et il n'y a ni compte ni statistiques d'usage.</div></li>
+              <li><div><b>Sur votre téléphone, si vous le voulez :</b> désactivé par défaut. Activé, BgWatch envoie à <a href="https://ntfy.sh" target="_blank" rel="noopener">ntfy</a> le titre de la tâche, son résultat et sa durée, <span class="no">jamais la commande, le dossier ni la sortie</span>, vers un sujet tiré au hasard sur votre PC.</div></li>
             </ul>
           </div>
           <div lang-only="en">
@@ -322,6 +323,7 @@ html[lang="fr"] h1 [lang-only="fr"],html[lang="en"] h1 [lang-only="en"]{display:
               <li><div><b>For the quota:</b> Claude Code's and Antigravity's logs on your PC, keeping only the time, model and token counts of each reply, <span class="no">never the text of your conversations</span>. It does not read your credentials and contacts neither Anthropic nor Google.</div></li>
               <li><div><b>What it saves, on your PC only</b> (<code>%USERPROFILE%\.bgwatch</code>): your settings, command durations, the quota readings you type in, and the history of finished tasks with their command line and last lines (7 days by default, can be cleared). Recognised passwords and tokens are masked (<code>••••</code>) before being displayed or saved.</div></li>
               <li><div><b>What goes over the Internet:</b> the update check on GitHub and the installer download. <span class="no">No command is ever sent</span>, and there is no account and no usage tracking.</div></li>
+              <li><div><b>On your phone, if you want:</b> off by default. Once on, BgWatch sends <a href="https://ntfy.sh" target="_blank" rel="noopener">ntfy</a> the task's title, result and duration, <span class="no">never the command, the folder or the output</span>, to a random topic made on your PC.</div></li>
             </ul>
           </div>
         </div>

@@ -4,6 +4,58 @@ internal sealed partial class TrayApp
 {
     // ── Réglages ─────────────────────────────────────────────────────────────────────────────────────
     const int QuotaSection = 1;
+    const int NotificationsIndex = 2;
+
+    /// <summary>Rubrique « Notifications » : réglage général, puis les règles par commande et par projet.</summary>
+    SettingsForm.Section NotificationsSection()
+    {
+        void Save() => _settings.Save();
+        bool Notifying() => _settings.Notify;
+        string[] secs = [L.T("10 s", "10 s"), L.T("30 s", "30 s"), L.T("1 min", "1 min"), L.T("5 min", "5 min")];
+        int[] secVals = [10, 30, 60, 300];
+        int[] stuckVals = [0, 5, 10, 30];
+        return new(L.T("Notifications", "Notifications"), "\uEA8F",
+        [
+            new SettingsForm.Toggle(L.T("Me notifier quand une tâche se termine", "Notify me when a task finishes"),
+                L.T("Au plus une notification toutes les 30 s", "At most one notification every 30 s"),
+                () => _settings.Notify, v => { _settings.Notify = v; Save(); }),
+            new SettingsForm.Choice(L.T("Seulement les tâches de plus de", "Only tasks longer than"), null, secs,
+                () => Math.Max(0, Array.IndexOf(secVals, _settings.NotifyMinSeconds)),
+                i => { _settings.NotifyMinSeconds = secVals[i]; Save(); }) { Enabled = Notifying },
+            new SettingsForm.Toggle(L.T("Toujours signaler les échecs", "Always report failures"),
+                L.T("Même ceux qui échouent en quelques secondes", "Even those that fail within seconds"),
+                () => _settings.NotifyFailuresAlways, v => { _settings.NotifyFailuresAlways = v; Save(); }) { Enabled = Notifying },
+            new SettingsForm.Toggle(L.T("Quand une tâche semble bloquée", "When a task seems stuck"),
+                L.T("Plus d'activité depuis le délai ci-dessous", "No activity for the delay below"),
+                () => _settings.NotifyStuck, v => { _settings.NotifyStuck = v; Save(); }) { Enabled = Notifying },
+            new SettingsForm.Choice(L.T("Tâche « bloquée » après", "Flag a task as stuck after"),
+                L.T("Sans CPU, disque ni nouvelle ligne (jamais pour un serveur)", "No CPU, disk or new line (never for a server)"),
+                [L.T("Jamais", "Never"), "5 min", "10 min", "30 min"],
+                () => Math.Max(0, Array.IndexOf(stuckVals, _settings.StuckMinutes)),
+                i => { _settings.StuckMinutes = stuckVals[i]; Save(); PushToList(); }),
+            new SettingsForm.Toggle(L.T("Quand Claude attend votre réponse", "When Claude is waiting for you"),
+                L.T("Autorisation ou question en attente (hook de Claude Code)", "Pending permission or question (Claude Code hook)"),
+                () => _settings.NotifyClaudeWaiting, v => { _settings.NotifyClaudeWaiting = v; Save(); }),
+            new SettingsForm.Toggle(L.T("Aussi pour les commandes de Claude", "Also for Claude's commands"),
+                L.T("Claude affiche déjà lui-même le résultat", "Claude already shows the result itself"),
+                () => _settings.NotifyClaude, v => { _settings.NotifyClaude = v; Save(); }) { Enabled = Notifying },
+            new SettingsForm.Choice(L.T("Bilan de la journée", "Daily summary"),
+                L.T("Tâches, échecs, la plus longue", "Tasks, failures, the longest one"),
+                [L.T("Jamais", "Never"), "17 h", "18 h", "19 h", "20 h"],
+                () => Math.Max(0, Array.IndexOf(DaySummary.Hours, _settings.DailySummaryHour)),
+                i =>
+                {
+                    _settings.DailySummaryHour = DaySummary.Hours[i];
+                    // Heure déjà passée : le premier bilan viendra demain, pas tout de suite.
+                    if (i > 0 && DateTime.Now.Hour >= DaySummary.Hours[i]) _settings.DailySummaryShown = DateTime.Now.ToString("yyyy-MM-dd");
+                    Save();
+                }),
+            new SettingsForm.Button(L.T("Bilan d'aujourd'hui", "Today's summary"), null,
+                L.T("Voir", "Show"), () => ShowDaySummary(DateTime.Now, manual: true)),
+            .. PhoneRows(),
+            .. NotifyRuleRows(),
+        ]);
+    }
 
     void OpenSettings(int? section = null)
     {
@@ -13,12 +65,8 @@ internal sealed partial class TrayApp
             return;
         }
         void Save() => _settings.Save();
-        bool Notifying() => _settings.Notify;
-        string[] secs = [L.T("10 s", "10 s"), L.T("30 s", "30 s"), L.T("1 min", "1 min"), L.T("5 min", "5 min")];
-        int[] secVals = [10, 30, 60, 300];
         int[] lingerVals = [6, 30, 120];
         int[] dayVals = [1, 7, 30];
-        int[] stuckVals = [0, 5, 10, 30];
 
         var sections = new SettingsForm.Section[]
         {
@@ -44,32 +92,7 @@ internal sealed partial class TrayApp
                     }),
             ]),
             QuotaSettingsSection(),
-            new(L.T("Notifications", "Notifications"), "\uEA8F",
-            [
-                new SettingsForm.Toggle(L.T("Me notifier quand une tâche se termine", "Notify me when a task finishes"),
-                    L.T("Au plus une notification toutes les 30 s", "At most one notification every 30 s"),
-                    () => _settings.Notify, v => { _settings.Notify = v; Save(); }),
-                new SettingsForm.Choice(L.T("Seulement les tâches de plus de", "Only tasks longer than"), null, secs,
-                    () => Math.Max(0, Array.IndexOf(secVals, _settings.NotifyMinSeconds)),
-                    i => { _settings.NotifyMinSeconds = secVals[i]; Save(); }) { Enabled = Notifying },
-                new SettingsForm.Toggle(L.T("Toujours signaler les échecs", "Always report failures"),
-                    L.T("Même ceux qui échouent en quelques secondes", "Even those that fail within seconds"),
-                    () => _settings.NotifyFailuresAlways, v => { _settings.NotifyFailuresAlways = v; Save(); }) { Enabled = Notifying },
-                new SettingsForm.Toggle(L.T("Quand une tâche semble bloquée", "When a task seems stuck"),
-                    L.T("Plus d'activité depuis le délai ci-dessous", "No activity for the delay below"),
-                    () => _settings.NotifyStuck, v => { _settings.NotifyStuck = v; Save(); }) { Enabled = Notifying },
-                new SettingsForm.Choice(L.T("Tâche « bloquée » après", "Flag a task as stuck after"),
-                    L.T("Sans CPU, disque ni nouvelle ligne (jamais pour un serveur)", "No CPU, disk or new line (never for a server)"),
-                    [L.T("Jamais", "Never"), "5 min", "10 min", "30 min"],
-                    () => Math.Max(0, Array.IndexOf(stuckVals, _settings.StuckMinutes)),
-                    i => { _settings.StuckMinutes = stuckVals[i]; Save(); PushToList(); }),
-                new SettingsForm.Toggle(L.T("Quand Claude attend votre réponse", "When Claude is waiting for you"),
-                    L.T("Autorisation ou question en attente (hook de Claude Code)", "Pending permission or question (Claude Code hook)"),
-                    () => _settings.NotifyClaudeWaiting, v => { _settings.NotifyClaudeWaiting = v; Save(); }),
-                new SettingsForm.Toggle(L.T("Aussi pour les commandes de Claude", "Also for Claude's commands"),
-                    L.T("Claude affiche déjà lui-même le résultat", "Claude already shows the result itself"),
-                    () => _settings.NotifyClaude, v => { _settings.NotifyClaude = v; Save(); }) { Enabled = Notifying },
-            ]),
+            NotificationsSection(),
             new(L.T("Panneau", "Panel"), "\uE8A1",
             [
                 new SettingsForm.Choice(L.T("Thème", "Theme"), null,
