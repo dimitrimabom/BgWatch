@@ -7,6 +7,16 @@ internal enum HistKind { Day, Project, Merged, Row }
 /// <param name="Count">Nombre de tâches (projet) ou de répétitions (ligne fusionnée).</param>
 /// <param name="Open">Intitulé déplié / ligne fusionnée dépliée.</param>
 /// <param name="Child">Ligne détaillée sous une ligne fusionnée dépliée.</param>
+/// <summary>D'où vient une tâche : tout, lancée par Claude, ou tapée dans un terminal.</summary>
+internal enum HistSource { All, Claude, Terminal }
+
+/// <summary>Filtres de l'historique. Query : mots à retrouver tous (majuscules et accents ignorés).</summary>
+internal sealed record HistFilter(bool FailedOnly = false, HistSource Source = HistSource.All, string Query = "")
+{
+    public bool Narrowing => Source != HistSource.All || Query.Trim().Length > 0;
+    public bool IsEmpty => !FailedOnly && !Narrowing;
+}
+
 internal sealed record HistEntry(HistKind Kind, string Key, string Label, JobSnapshot? Job, int Count, int Failed, bool Open, bool Child = false);
 
 /// <summary>
@@ -16,10 +26,14 @@ internal sealed record HistEntry(HistKind Kind, string Key, string Label, JobSna
 /// </summary>
 internal static class HistoryView
 {
-    public static List<HistEntry> Build(IReadOnlyList<JobSnapshot> jobs, bool failedOnly, ISet<string> flipped, DateTime now)
+    public static List<HistEntry> Build(IReadOnlyList<JobSnapshot> jobs, bool failedOnly, ISet<string> flipped, DateTime now) =>
+        Build(jobs, new HistFilter(failedOnly), flipped, now);
+
+    /// <summary>Avec une recherche ou un filtre de source, tout est déplié : les résultats ne restent pas cachés dans un jour replié.</summary>
+    public static List<HistEntry> Build(IReadOnlyList<JobSnapshot> jobs, HistFilter filter, ISet<string> flipped, DateTime now)
     {
         var list = new List<HistEntry>();
-        var src = jobs.Where(j => !failedOnly || Fmt.IsRealFailure(j))
+        var src = jobs.Where(j => Matches(j, filter))
                       .OrderByDescending(j => j.EndedAt ?? j.StartedAt).ToList();
         var days = src.GroupBy(j => (j.EndedAt ?? j.StartedAt).Date).ToList();
         bool showDays = days.Count > 1 || days.Any(d => d.Key != now.Date);
@@ -36,7 +50,7 @@ internal static class HistoryView
             foreach (var proj in projects)
             {
                 string pkey = $"p|{day.Key:yyyyMMdd}|{proj.Key.ToLowerInvariant()}";
-                bool open = !headers || (today ^ flipped.Contains(pkey));
+                bool open = !headers || filter.Narrowing || (today ^ flipped.Contains(pkey));
                 if (headers)
                     list.Add(new HistEntry(HistKind.Project, pkey, proj.Key, null, proj.Count(), proj.Count(Fmt.IsRealFailure), open));
                 if (!open) continue;
@@ -56,6 +70,23 @@ internal static class HistoryView
         }
         return list;
     }
+
+    static readonly System.Globalization.CompareInfo Cmp = System.Globalization.CultureInfo.InvariantCulture.CompareInfo;
+    const System.Globalization.CompareOptions Loose = System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace;
+
+    public static bool Matches(JobSnapshot j, HistFilter f)
+    {
+        if (f.FailedOnly && !Fmt.IsRealFailure(j)) return false;
+        if (f.Source == HistSource.Claude && !IsClaude(j)) return false;
+        if (f.Source == HistSource.Terminal && IsClaude(j)) return false;
+        var words = f.Query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0) return true;
+        string hay = string.Join('\n', j.DisplayTitle, j.Title, j.CommandLine, j.ProjectName ?? "", j.ShellName, Fmt.Exit(j));
+        return words.All(w => Cmp.IndexOf(hay, w, Loose) >= 0);
+    }
+
+    /// <summary>Lancée par Claude : directement, ou retrouvée par le hook (shell « Claude · projet »).</summary>
+    public static bool IsClaude(JobSnapshot j) => j.FromClaude || j.ShellName.StartsWith("Claude", StringComparison.Ordinal);
 
     /// <summary>« fr » : langue imposée (les tests ne dépendent ainsi pas de la langue de la machine).</summary>
     public static string DayLabel(DateTime day, DateTime now, bool? fr = null)

@@ -332,6 +332,7 @@ internal sealed class Scanner
         string? historyKey = DurationHistory.KeyFor(title);
         string labelCommand = title;
         bool described = false;
+        string? shellExe = null;
         if (!jt.CwdRead) { jt.CwdRead = true; jt.Cwd = Native.GetCurrentDirectory(c.Pid) ?? Native.GetCurrentDirectory(host.Pid); }
         if (claude)
         {
@@ -347,6 +348,7 @@ internal sealed class Scanner
                 title = Clip(ev.Description ?? FirstLine(ev.Command));
                 commandLine = ev.Command;
                 labelCommand = ev.Command;
+                shellExe = host.Name;
                 described = ev.Description != null;
                 if (ev.Cwd != null) jt.Cwd = ev.Cwd;
                 if (ev.Project is string proj) shellName = "Claude · " + proj;
@@ -377,6 +379,7 @@ internal sealed class Scanner
             HistoryKey = historyKey,
             LabelCommand = labelCommand,
             HasDescription = described,
+            ShellExe = shellExe,
             Cwd = jt.Cwd,
             CommandLine = commandLine,
             ExeName = c.Name,
@@ -545,6 +548,7 @@ internal sealed class Scanner
             HistoryKey = ev != null ? DurationHistory.KeyFor(FirstLine(ev.Command)) : null,
             LabelCommand = ev?.Command,
             HasDescription = ev?.Description != null,
+            ShellExe = ev != null ? he.Name : null,
             Cwd = ev?.Cwd,
             CommandLine = ev?.Command ?? L.T("(commande lancée par Claude, texte non visible de l'extérieur)", "(command run by Claude, text not visible from outside)"),
             ExeName = he.Name,
@@ -604,6 +608,7 @@ internal sealed class Scanner
             Title = title.Length > 90 ? title[..89] + "…" : title,
             HistoryKey = DurationHistory.KeyFor(hs.Title),
             LabelCommand = hs.Title,
+            ShellExe = hs.Title != null ? he.Name : null,
             Cwd = jt.CwdRead ? jt.Cwd : (jt.CwdRead = true, jt.Cwd = Native.GetCurrentDirectory(he.Pid)).Item2,
             CommandLine = hs.Title ?? L.T("(commande interne du shell)", "(built-in shell command)"),
             ExeName = he.Name,

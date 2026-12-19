@@ -59,10 +59,13 @@ internal sealed partial class JobListControl : Control
     // Historique rangé (voir HistoryView) : plié/déplié en cliquant ; « flipped » inverse l'état par défaut d'une clé.
     List<HistEntry> _hist = new();
     readonly HashSet<string> _histFlipped = new();
-    bool _failedOnly;
-    Rectangle _failFilter;
+    HistFilter _filter = new();
+    /// <summary>Puces de filtre (coordonnées dessinées) : Claude, Terminal, Échecs.</summary>
+    Rectangle _chipClaude, _chipTerminal, _chipFailed, _searchBox;
+    /// <summary>Vrai champ de saisie (collage, sélection, IME), posé sur la ligne de filtres dessinée.</summary>
+    readonly TextBox _search = new() { BorderStyle = BorderStyle.None, Visible = false, TabStop = false };
 
-    enum Kind { Header, Waiting, Quota, Update, Warning, Empty, Card, Group, Section, Row, TodayHeader, HistDay, HistProject, HistMerged, HistEmpty, TodayRow }
+    enum Kind { Header, Waiting, Quota, Update, Warning, Empty, Card, Group, Section, Row, TodayHeader, HistFilter, HistDay, HistProject, HistMerged, HistEmpty, TodayRow }
     readonly record struct Item(Kind Kind, Rectangle Rect, JobSnapshot? Job, int Index = 0);
 
     readonly List<Item> _items = new();
@@ -77,6 +80,11 @@ internal sealed partial class JobListControl : Control
     {
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
         BackColor = Theme.Bg;
+        _search.PlaceholderText = L.T("Rechercher", "Search");
+        _search.TextChanged += (_, _) => { _filter = _filter with { Query = _search.Text }; _scrollY = Math.Min(_scrollY, FilterTop); LayoutChanged?.Invoke(); };
+        _search.GotFocus += (_, _) => Invalidate();
+        _search.LostFocus += (_, _) => Invalidate();
+        Controls.Add(_search);
         _tipTimer.Tick += (_, _) => { _tipTimer.Stop(); ShowTipNow(); };
         // Infobulle sombre et compacte, assortie au panneau (au lieu du grand rectangle blanc de Windows).
         _tip.Popup += (_, e) =>
@@ -179,7 +187,9 @@ internal sealed partial class JobListControl : Control
             y += S(32) + S(6);
             if (_todayExpanded)
             {
-                _hist = HistoryView.Build(Today, _failedOnly, _histFlipped, DateTime.Now);
+                _items.Add(new Item(Kind.HistFilter, new Rectangle(pad, y, w, S(32)), null));
+                y += S(32) + S(8);
+                _hist = HistoryView.Build(Today, _filter, _histFlipped, DateTime.Now);
                 if (_hist.Count == 0)
                 {
                     _items.Add(new Item(Kind.HistEmpty, new Rectangle(pad, y, w, S(36)), null));
@@ -217,6 +227,24 @@ internal sealed partial class JobListControl : Control
 
     int MaxScroll => Math.Max(0, _contentH - Height);
 
+    /// <summary>Haut de la ligne de filtres : en tapant, la liste ne défile pas plus bas (le champ reste visible).</summary>
+    int FilterTop => _items.FirstOrDefault(i => i.Kind == Kind.HistFilter).Rect.Y is int y and > 0 ? Math.Max(0, y - S(8)) : int.MaxValue;
+
+    /// <summary>Texte de la recherche (rendu de test).</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal string SearchText { get => _search.Text; set => _search.Text = value; }
+
+    /// <summary>Met le curseur dans la recherche (rendu de test).</summary>
+    internal void FocusSearch() => _search.Focus();
+
+    /// <summary>Échap dans la recherche : efface d'abord la recherche, sans fermer le panneau.</summary>
+    public bool ConsumeEscape()
+    {
+        if (!_search.Focused || _search.TextLength == 0) return false;
+        _search.Clear();
+        return true;
+    }
+
     public void ClampScroll() => _scrollY = Math.Clamp(_scrollY, 0, MaxScroll);
 
     protected override void Dispose(bool disposing)
@@ -224,6 +252,7 @@ internal sealed partial class JobListControl : Control
         if (disposing)
         {
             _tip.Dispose();
+            _search.Dispose();
             _tipTimer.Dispose();
             _fHeader?.Dispose(); _fTitle?.Dispose(); _fText?.Dispose(); _fSmall?.Dispose();
         }

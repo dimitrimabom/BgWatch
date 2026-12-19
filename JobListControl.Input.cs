@@ -10,11 +10,20 @@ internal sealed partial class JobListControl : Control
         base.OnMouseClick(e);
         if (e.Button != MouseButtons.Left) return;
         if (Warning != null && _reportButton.Contains(e.Location)) { ReportClicked?.Invoke(); return; }
-        if (_todayExpanded && Today.Count > 0 && !_failFilter.IsEmpty && _failFilter.Contains(e.Location))
+        if (_todayExpanded && Today.Count > 0)
         {
-            _failedOnly = !_failedOnly;
-            LayoutChanged?.Invoke();
-            return;
+            HistFilter? next = _chipFailed.Contains(e.Location) ? _filter with { FailedOnly = !_filter.FailedOnly }
+                : _chipClaude.Contains(e.Location) ? _filter with { Source = _filter.Source == HistSource.Claude ? HistSource.All : HistSource.Claude }
+                : _chipTerminal.Contains(e.Location) ? _filter with { Source = _filter.Source == HistSource.Terminal ? HistSource.All : HistSource.Terminal }
+                : null;
+            if (_searchBox.Contains(e.Location) && _search.Visible) { _search.Focus(); return; }
+            if (next != null)
+            {
+                _filter = next;
+                _scrollY = Math.Min(_scrollY, FilterTop);
+                LayoutChanged?.Invoke();
+                return;
+            }
         }
         int h = HitTest(e.Location);
         if (h >= 0 && _items[h].Kind == Kind.Header)
@@ -67,6 +76,9 @@ internal sealed partial class JobListControl : Control
     {
         base.OnMouseMove(e);
         _mouse = e.Location;
+        bool onChip = _chipFailed.Contains(e.Location) || _chipClaude.Contains(e.Location) || _chipTerminal.Contains(e.Location);
+        if (onChip != _overChip) { _overChip = onChip; Cursor = onChip ? Cursors.Hand : Cursors.Default; Invalidate(); }
+        if (_searchBox.Contains(e.Location)) Cursor = Cursors.IBeam;
         int h = HitTest(e.Location);
         // Dans l'en-tête, passer de l'épingle à la roue dentée change d'élément survolé.
         int sub = h >= 0 && _items[h].Kind == Kind.Header ? (_gearButton.Contains(e.Location) ? 2 : 1) : 0;
@@ -81,10 +93,12 @@ internal sealed partial class JobListControl : Control
                           : L.T("Épingler : le panneau reste affiché", "Pin: keep the panel open"))
                 : null;
         ScheduleTip(h, tip);
-        Cursor = h >= 0 && (_items[h].Kind is Kind.TodayHeader or Kind.Header or Kind.Quota or Kind.HistProject or Kind.HistMerged
+        Cursor = _searchBox.Contains(e.Location) ? Cursors.IBeam : onChip || h >= 0 && (_items[h].Kind is Kind.TodayHeader or Kind.Header or Kind.Quota or Kind.HistProject or Kind.HistMerged
                             || (_items[h].Kind == Kind.Update && UpdateState?.Kind != UpdateKind.Busy)) ? Cursors.Hand : Cursors.Default;
         Invalidate();
     }
+
+    bool _overChip;
 
     protected override void OnMouseLeave(EventArgs e)
     {
@@ -113,12 +127,17 @@ internal sealed partial class JobListControl : Control
         int h = HitTest(e.Location);
         if (h < 0) return;
         var menu = new ContextMenuStrip { Renderer = new DarkMenuRenderer(), ShowImageMargin = false, ShowCheckMargin = true };
-        if (_items[h].Kind is Kind.Header or Kind.Update or Kind.Quota or Kind.HistProject or Kind.HistDay or Kind.HistEmpty) { menu.Dispose(); return; }
+        if (_items[h].Kind is Kind.Header or Kind.Update or Kind.Quota or Kind.HistProject or Kind.HistDay or Kind.HistEmpty or Kind.HistFilter) { menu.Dispose(); return; }
         if (_items[h].Kind == Kind.TodayHeader)
             menu.Items.Add(L.T("Effacer l'historique du jour", "Clear today's history"), null, (_, _) => ClearTodayRequested?.Invoke());
         else
         {
             var job = _items[h].Job!;
+            if (JobActions.Rerun(job, GitBash.Value) is RerunPlan plan)
+            {
+                menu.Items.Add(new ToolStripMenuItem(L.T("Relancer…", "Run again…"), null, (_, _) => ConfirmRerun(plan)));
+                menu.Items.Add(new ToolStripSeparator());
+            }
             if (job.State == JobState.Running)
                 menu.Items.Add(new ToolStripMenuItem(L.T("Me prévenir quand elle se termine", "Notify me when it finishes"), null,
                     (_, _) => WatchToggled?.Invoke(job)) { Checked = Watched.Contains(job.Key), CheckOnClick = true });
@@ -141,6 +160,19 @@ internal sealed partial class JobListControl : Control
         TrayApp.KeepOpenOnToggle(menu);
         menu.Closed += (_, _) => BeginInvoke(menu.Dispose);
         menu.Show(this, e.Location);
+    }
+
+    static readonly Lazy<string?> GitBash = new(JobActions.FindGitBash);
+
+    /// <summary>Toujours une confirmation : la commande est montrée en entier avant d'être exécutée.</summary>
+    static void ConfirmRerun(RerunPlan plan)
+    {
+        string cmd = plan.Command.Length > 600 ? plan.Command[..600] + "…" : plan.Command;
+        var res = MessageBox.Show(
+            L.T($"Relancer cette commande dans une nouvelle fenêtre ?\n\n{cmd}\n\nDossier : {plan.Folder}",
+                $"Run this command again in a new window?\n\n{cmd}\n\nFolder: {plan.Folder}"),
+            "BgWatch", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+        if (res == DialogResult.Yes) JobActions.Start(plan);
     }
 
     static void Kill(JobSnapshot job)

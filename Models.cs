@@ -47,6 +47,11 @@ public sealed record JobSnapshot
     public string? LabelCommand { get; init; }
     /// <summary>Le titre est la description donnée par Claude (hook) : déjà explicite.</summary>
     public bool HasDescription { get; init; }
+    /// <summary>
+    /// Shell qui a interprété <see cref="CommandLine"/> tel quel (« bash.exe », « powershell.exe »…) : commande tapée ou
+    /// transmise par le hook. Null : CommandLine est la ligne de commande d'un processus (ou une commande inconnue).
+    /// </summary>
+    public string? ShellExe { get; init; }
 
     /// <summary>Ce que le panneau affiche en titre : la description de Claude, sinon l'étiquette, sinon la commande.</summary>
     public string DisplayTitle => HasDescription ? Title : Label ?? Title;
