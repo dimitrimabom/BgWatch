@@ -19,6 +19,29 @@ internal sealed class HookInbox
     public static string Dir => Path.Combine(Settings.Dir, "hooks");
 
     readonly List<Event> _events = new();
+    readonly List<ClaudeAttention> _attention = new();
+    readonly HashSet<string> _activeSessions = new();
+
+    /// <summary>Sessions qui attendent l'utilisateur, reçues depuis le dernier appel.</summary>
+    public List<ClaudeAttention> TakeAttention() { var l = _attention.ToList(); _attention.Clear(); return l; }
+
+    /// <summary>Sessions qui ont lancé un outil depuis le dernier appel : elles n'attendent plus.</summary>
+    public List<string> TakeActiveSessions() { var l = _activeSessions.ToList(); _activeSessions.Clear(); return l; }
+
+    /// <summary>Lit un évènement de notification ; null s'il ne signifie pas « Claude attend l'utilisateur ».</summary>
+    internal static ClaudeAttention? ParseNotification(JsonElement root, DateTime timeUtc)
+    {
+        if (!root.TryGetProperty("hook_event_name", out var ev) || ev.GetString() != "Notification") return null;
+        string type = root.TryGetProperty("notification_type", out var t) ? t.GetString() ?? "" : "";
+        string message = root.TryGetProperty("message", out var m) ? m.GetString() ?? "" : "";
+        bool waiting = type.Length > 0
+            ? ClaudeHooks.NotificationMatcher.Split('|').Contains(type)
+            : message.Contains("permission", StringComparison.OrdinalIgnoreCase); // anciennes versions : pas de type
+        if (!waiting) return null;
+        string session = root.TryGetProperty("session_id", out var s) ? s.GetString() ?? "" : "";
+        string? cwd = root.TryGetProperty("cwd", out var c) ? c.GetString() : null;
+        return new ClaudeAttention(session, cwd, message, type, timeUtc);
+    }
     readonly Dictionary<string, (Event Event, DateTime Used)> _assigned = new();
     // Gardés plus longtemps et jamais consommés : une même commande de Claude peut lancer plusieurs processus.
     readonly List<Event> _recent = new();
@@ -43,6 +66,8 @@ internal sealed class HookInbox
                 if (now - fi.CreationTimeUtc < TimeSpan.FromMinutes(5))
                 {
                     using var doc = JsonDocument.Parse(File.ReadAllText(path));
+                    if (ParseNotification(doc.RootElement, fi.CreationTimeUtc) is { } att) _attention.Add(att);
+                    else if (doc.RootElement.TryGetProperty("session_id", out var sid) && sid.GetString() is { Length: > 0 } sids) _activeSessions.Add(sids);
                     if (doc.RootElement.TryGetProperty("tool_input", out var input)
                         && input.TryGetProperty("command", out var cmd) && cmd.GetString() is string command)
                     {

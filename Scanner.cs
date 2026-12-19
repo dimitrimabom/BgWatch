@@ -284,7 +284,8 @@ internal sealed class Scanner
         }
 
         return new TickResult(current.Values.OrderBy(j => j.StartedAt).ToList(), finished,
-            showClaude ? _compat.State : ClaudeCompatState.Ok, _compat.ClaudeCodeVersion);
+            showClaude ? _compat.State : ClaudeCompatState.Ok, _compat.ClaudeCodeVersion,
+            _hookInbox.TakeAttention(), _hookInbox.TakeActiveSessions());
     }
 
     JobSnapshot BuildJob(Native.ProcEntry c, ProcHandle cp, Native.ProcEntry host, ProcHandle hp,

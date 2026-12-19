@@ -44,7 +44,7 @@ Silent install: `BgWatch-Setup-x.y.z.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTAR
 
 ### Precise titles for Claude (optional)
 
-**Settings → Tracking → Precise titles for Claude (hook)** adds a [hook](https://code.claude.com/docs/en/hooks) to your Claude Code settings (`~/.claude/settings.json`, a backup is kept). BgWatch then receives each command's description and project, and keeps following Claude's background bash tasks. The hook runs in the background, writes nothing while BgWatch is closed, and is removed when you uninstall BgWatch.
+**Settings → Tracking → Precise titles for Claude (hook)** adds a [hook](https://code.claude.com/docs/en/hooks) to your Claude Code settings (`~/.claude/settings.json`, a backup is kept). BgWatch then receives each command's description and project, keeps following Claude's background bash tasks, and tells you when a Claude session is waiting for your permission or answer. The hook runs in the background, writes nothing while BgWatch is closed, and is removed when you uninstall BgWatch.
 
 ## Privacy
 
@@ -128,7 +128,7 @@ Installation silencieuse : `BgWatch-Setup-x.y.z.exe /VERYSILENT /SUPPRESSMSGBOXE
 
 #### Titres précis pour Claude (optionnel)
 
-**Réglages → Suivi → Titres précis pour Claude (hook)** ajoute un [hook](https://code.claude.com/docs/en/hooks) à vos réglages Claude Code (`~/.claude/settings.json`, avec une copie de sauvegarde). BgWatch reçoit alors la description et le projet de chaque commande, et continue de suivre les tâches de fond bash de Claude. Le hook tourne en arrière-plan, n'écrit rien quand BgWatch est fermé, et il est retiré à la désinstallation.
+**Réglages → Suivi → Titres précis pour Claude (hook)** ajoute un [hook](https://code.claude.com/docs/en/hooks) à vos réglages Claude Code (`~/.claude/settings.json`, avec une copie de sauvegarde). BgWatch reçoit alors la description et le projet de chaque commande, continue de suivre les tâches de fond bash de Claude, et vous prévient quand une session Claude attend votre autorisation ou votre réponse. Le hook tourne en arrière-plan, n'écrit rien quand BgWatch est fermé, et il est retiré à la désinstallation.
 
 ### Confidentialité
 

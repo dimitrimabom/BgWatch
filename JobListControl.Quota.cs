@@ -9,6 +9,26 @@ internal sealed partial class JobListControl : Control
     /// <summary>Clic sur la carte : saisir le vrai chiffre affiché par Claude.</summary>
     public event Action? QuotaClicked;
 
+    /// <summary>Sessions Claude qui attendent une réponse de l'utilisateur.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public IReadOnlyList<ClaudeAttention> Waiting { get; set; } = [];
+
+    void DrawWaiting(Graphics g, Rectangle r, ClaudeAttention a)
+    {
+        const TextFormatFlags One = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
+        using (var path = Theme.RoundRect(r, S(8)))
+        using (var b = new SolidBrush(Theme.WarnBg)) g.FillPath(b, path);
+        using (var path = Theme.RoundRect(new Rectangle(r.X, r.Y, S(4), r.Height), S(2)))
+        using (var b = new SolidBrush(Theme.Warn)) g.FillPath(b, path);
+        int x = r.X + S(14), cw = r.Width - S(28);
+        string title = L.T("Claude attend votre réponse", "Claude is waiting for you") + (a.Project is string p ? " · " + p : "");
+        string since = L.T("depuis ", "since ") + WhenText(a.TimeUtc.ToLocalTime());
+        var ss = TextRenderer.MeasureText(g, since, _fSmall, Size.Empty, TextFormatFlags.NoPadding);
+        TextRenderer.DrawText(g, title, _fTitle, new Rectangle(x, r.Y + S(7), cw - ss.Width - S(10), S(20)), Theme.Text, One | TextFormatFlags.Left);
+        TextRenderer.DrawText(g, since, _fSmall, new Rectangle(x, r.Y + S(7), cw, S(20)), Theme.Sub, One | TextFormatFlags.Right);
+        TextRenderer.DrawText(g, TrayApp.WaitingText(a), _fSmall, new Rectangle(x, r.Y + S(29), cw, S(18)), Theme.Sub, One | TextFormatFlags.Left);
+    }
+
     int QuotaHeight() => S(80) + (Quota?.Heavy != null ? S(22) : 0);
 
     static bool Calibrated(QuotaReport q) => q.Calibrated && (q.FiveHour.Percent != null || q.SevenDay.Percent != null);

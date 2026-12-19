@@ -100,11 +100,15 @@ public class ClaudeHooksTests : IDisposable
 
         ClaudeHooks.Install(); // deux fois : pas de doublon
         Assert.Equal(2, JsonNode.Parse(File.ReadAllText(path))!["hooks"]!["PreToolUse"]!.AsArray().Count);
+        var notif = JsonNode.Parse(File.ReadAllText(path))!["hooks"]!["Notification"]!.AsArray();
+        Assert.Single(notif);
+        Assert.Equal(ClaudeHooks.NotificationMatcher, notif[0]!["matcher"]!.GetValue<string>());
 
         ClaudeHooks.Uninstall();
         Assert.False(ClaudeHooks.IsInstalled());
         var after = JsonNode.Parse(File.ReadAllText(path))!;
         Assert.Single(after["hooks"]!["PreToolUse"]!.AsArray());
+        Assert.Null(after["hooks"]!["Notification"]);
         Assert.Equal("lint.sh", after["hooks"]!["PreToolUse"]![0]!["hooks"]![0]!["command"]!.GetValue<string>());
     }
 

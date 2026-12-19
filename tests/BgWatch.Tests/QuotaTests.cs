@@ -196,4 +196,25 @@ public class QuotaTests
         Assert.Null(QuotaEstimator.Compute(entries, [], T0).FiveHour.Percent);
         Assert.Null(pro.SevenDay.Percent); // semaine : remise à zéro inconnue
     }
+
+    [Theory]
+    [InlineData("permission_prompt", "Claude needs your permission to use Bash", true)]
+    [InlineData("elicitation_dialog", "", true)]
+    [InlineData("idle_prompt", "Claude is waiting for your input", false)]
+    [InlineData("", "Claude needs your permission to use Edit", true)]
+    [InlineData("", "Done", false)]
+    public void Notification_hook_marks_waiting_sessions(string type, string message, bool waiting)
+    {
+        var json = "{\"hook_event_name\":\"Notification\",\"session_id\":\"s1\",\"cwd\":\"C:\\\\Dev\\\\bgwatch\",\"message\":\"" + message + "\""
+            + (type.Length > 0 ? ",\"notification_type\":\"" + type + "\"" : "") + "}";
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        var a = HookInbox.ParseNotification(doc.RootElement, T0);
+        Assert.Equal(waiting, a != null);
+        if (a != null)
+        {
+            Assert.Equal("s1", a.SessionId);
+            Assert.Equal("bgwatch", a.Project);
+            Assert.False(string.IsNullOrEmpty(TrayApp.WaitingText(a)));
+        }
+    }
 }

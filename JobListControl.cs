@@ -48,8 +48,8 @@ internal sealed partial class JobListControl : Control
     int _hoverSub;
     public event Action? SettingsClicked;
 
-    enum Kind { Header, Quota, Update, Warning, Empty, Card, Section, Row, TodayHeader, TodayRow }
-    readonly record struct Item(Kind Kind, Rectangle Rect, JobSnapshot? Job);
+    enum Kind { Header, Waiting, Quota, Update, Warning, Empty, Card, Section, Row, TodayHeader, TodayRow }
+    readonly record struct Item(Kind Kind, Rectangle Rect, JobSnapshot? Job, int Index = 0);
 
     readonly List<Item> _items = new();
     readonly ToolTip _tip = new() { InitialDelay = 600, ReshowDelay = 200, AutoPopDelay = 15000, OwnerDraw = true };
@@ -98,6 +98,12 @@ internal sealed partial class JobListControl : Control
         int pad = S(12), y = S(12), w = width - 2 * pad;
         _items.Add(new Item(Kind.Header, new Rectangle(pad, y, w, S(26)), null));
         y += S(26) + S(10);
+        for (int i = 0; i < Waiting.Count; i++)
+        {
+            _items.Add(new Item(Kind.Waiting, new Rectangle(pad, y, w, S(54)), null, i));
+            y += S(54) + S(8);
+        }
+        if (Waiting.Count > 0) y += S(2);
         if (Quota != null)
         {
             int qh = QuotaHeight();

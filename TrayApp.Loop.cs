@@ -18,6 +18,7 @@ internal sealed partial class TrayApp
 
     void Apply(TickResult r)
     {
+        ApplyAttention(r);
         _running = r.Running;
         _claudeVersion = r.ClaudeCodeVersion ?? _claudeVersion;
         if (r.ClaudeCompat != _compat) { _compat = r.ClaudeCompat; OnCompatChanged(); }

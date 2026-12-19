@@ -35,7 +35,8 @@ internal sealed partial class TrayApp
 
     bool ShouldNotify(JobSnapshot f) =>
         _settings.Notify
-        && f.Duration.TotalSeconds >= _settings.NotifyMinSeconds
+        // Un échec se signale quelle que soit sa durée (sauf réglage contraire) : c'est justement quand ça casse vite qu'on le rate.
+        && (f.Duration.TotalSeconds >= _settings.NotifyMinSeconds || (_settings.NotifyFailuresAlways && Fmt.IsRealFailure(f)))
         && (!f.FromClaude || _settings.NotifyClaude)   // Claude affiche déjà lui-même le résultat de ses commandes
         && !f.IsBuiltin                                // résultat inconnu
         && f.State != JobState.Unknown

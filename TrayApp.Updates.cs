@@ -135,12 +135,12 @@ internal sealed partial class TrayApp
             {
                 string msg = L.T(
                     "BgWatch va ajouter un hook à vos réglages Claude Code :\n\n" + ClaudeHooks.SettingsPath + "\n\n" +
-                    "Avant chaque commande, Claude enverra à BgWatch la commande et sa description (« Compiler l'installateur » au lieu de « Commande PowerShell de Claude »). " +
+                    "Avant chaque commande, Claude enverra à BgWatch la commande et sa description (« Compiler l'installateur » au lieu de « Commande PowerShell de Claude »), et BgWatch vous prévient quand Claude attend votre autorisation. " +
                     "Le hook tourne en arrière-plan : il ne ralentit ni ne bloque Claude. Les informations restent sur ce PC et sont effacées dès leur lecture.\n\n" +
                     "BgWatch se branche aussi sur la barre d'état de Claude Code (si vous n'en avez pas déjà une) pour lire votre quota exact quand vous utilisez Claude en terminal.\n\n" +
                     "Une copie de vos réglages actuels est gardée à côté (settings.json.bgwatch-backup). Les sessions Claude déjà ouvertes devront peut-être être relancées.\n\nContinuer ?",
                     "BgWatch will add a hook to your Claude Code settings:\n\n" + ClaudeHooks.SettingsPath + "\n\n" +
-                    "Before each command, Claude will send BgWatch the command and its description (\"Build the installer\" instead of \"Claude PowerShell command\"). " +
+                    "Before each command, Claude will send BgWatch the command and its description (\"Build the installer\" instead of \"Claude PowerShell command\"), and BgWatch tells you when Claude is waiting for your permission. " +
                     "The hook runs in the background: it never slows down or blocks Claude. The data stays on this PC and is deleted as soon as it is read.\n\n" +
                     "BgWatch also plugs into Claude Code's status line (unless you already have one) to read your exact quota when you use Claude in a terminal.\n\n" +
                     "A copy of your current settings is kept next to it (settings.json.bgwatch-backup). Claude sessions already open may need a restart.\n\nContinue?");

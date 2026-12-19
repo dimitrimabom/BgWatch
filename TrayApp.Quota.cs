@@ -68,7 +68,8 @@ internal sealed partial class TrayApp
                     var snaps = QuotaSnapshots.Load();
                     var entries = _usageLog.Refresh(DateTime.UtcNow);
                     var report = QuotaEstimator.Compute(entries, snaps, DateTime.UtcNow, plan: _settings.QuotaPlan);
-                    if (!_stop && _popup.IsHandleCreated) _popup.BeginInvoke(() => ApplyQuota(report, snaps));
+                    var lastReply = entries.Where(e => e.SessionId.Length > 0).GroupBy(e => e.SessionId).ToDictionary(g => g.Key, g => g.Max(e => e.Utc));
+                    if (!_stop && _popup.IsHandleCreated) _popup.BeginInvoke(() => { ApplyQuota(report, snaps); ClearAnsweredSessions(lastReply); });
                 }
                 else if (!_stop && _popup.IsHandleCreated) _popup.BeginInvoke(() => ApplyQuota(null, _quotaSnaps));
             }
