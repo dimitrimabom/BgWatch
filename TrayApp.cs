@@ -35,6 +35,7 @@ internal sealed partial class TrayApp : ApplicationContext
 
         // Hook installé par une version précédente : on le met à jour (accents, n'écrit que si BgWatch tourne).
         if (ClaudeHooks.UpgradeIfOutdated()) Log.Info("hook Claude mis à jour");
+        ClaudeStatusLine.UpgradeIfMoved();
         // Le menu ne garde que l'essentiel : tout le reste est dans la fenêtre de réglages.
         menu.Items.Add(L.T("Réglages…", "Settings…"), null, (_, _) => OpenSettings());
         menu.Items.Add(new ToolStripSeparator());

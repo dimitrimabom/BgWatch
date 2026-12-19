@@ -63,7 +63,14 @@ public enum UpdateKind { Busy, Done, Error }
 public sealed record UpdateStatus(string Text, double? Percent, UpdateKind Kind, string? Detail = null);
 
 public sealed record TickResult(List<JobSnapshot> Running, List<JobSnapshot> Finished,
-    ClaudeCompatState ClaudeCompat = ClaudeCompatState.Ok, string? ClaudeCodeVersion = null);
+    ClaudeCompatState ClaudeCompat = ClaudeCompatState.Ok, string? ClaudeCodeVersion = null,
+    List<ClaudeAttention>? Attention = null, List<string>? ActiveSessions = null);
+
+/// <summary>Une session Claude attend l'utilisateur : autorisation d'un outil, question, saisie.</summary>
+public sealed record ClaudeAttention(string SessionId, string? Cwd, string Message, string Type, DateTime TimeUtc)
+{
+    public string? Project => string.IsNullOrWhiteSpace(Cwd) ? null : Path.GetFileName(Cwd.TrimEnd('\\', '/'));
+}
 
 internal static class Fmt
 {

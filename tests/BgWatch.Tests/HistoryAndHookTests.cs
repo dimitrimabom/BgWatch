@@ -53,6 +53,26 @@ public class ClaudeHooksTests : IDisposable
     }
 
     [Fact]
+    public void Status_line_is_installed_only_when_none_exists()
+    {
+        var path = Path.Combine(_dir, "settings.json");
+        File.WriteAllText(path, """{ "model": "opus" }""");
+        Assert.True(ClaudeStatusLine.Install());
+        Assert.True(ClaudeStatusLine.IsInstalled());
+        Assert.Contains("--statusline", File.ReadAllText(path));
+        Assert.Contains("opus", File.ReadAllText(path));
+        ClaudeStatusLine.Uninstall();
+        Assert.False(ClaudeStatusLine.IsInstalled());
+        Assert.DoesNotContain("statusLine", File.ReadAllText(path));
+
+        File.WriteAllText(path, """{ "statusLine": { "type": "command", "command": "~/.claude/mine.sh" } }""");
+        Assert.True(ClaudeStatusLine.HasOther());
+        Assert.False(ClaudeStatusLine.Install());
+        ClaudeStatusLine.Uninstall();
+        Assert.Contains("mine.sh", File.ReadAllText(path));
+    }
+
+    [Fact]
     public void Install_keeps_existing_settings_and_uninstall_restores_them()
     {
         var path = Path.Combine(_dir, "settings.json");
@@ -80,11 +100,15 @@ public class ClaudeHooksTests : IDisposable
 
         ClaudeHooks.Install(); // deux fois : pas de doublon
         Assert.Equal(2, JsonNode.Parse(File.ReadAllText(path))!["hooks"]!["PreToolUse"]!.AsArray().Count);
+        var notif = JsonNode.Parse(File.ReadAllText(path))!["hooks"]!["Notification"]!.AsArray();
+        Assert.Single(notif);
+        Assert.Equal(ClaudeHooks.NotificationMatcher, notif[0]!["matcher"]!.GetValue<string>());
 
         ClaudeHooks.Uninstall();
         Assert.False(ClaudeHooks.IsInstalled());
         var after = JsonNode.Parse(File.ReadAllText(path))!;
         Assert.Single(after["hooks"]!["PreToolUse"]!.AsArray());
+        Assert.Null(after["hooks"]!["Notification"]);
         Assert.Equal("lint.sh", after["hooks"]!["PreToolUse"]![0]!["hooks"]![0]!["command"]!.GetValue<string>());
     }
 

@@ -48,7 +48,9 @@ internal static class ClaudeHooks
             var ours = arr.Where(IsOurs).ToList();
             if (ours.Count == 0) return false;
             bool current = ours.Count == 1 && ours[0]?["hooks"] is JsonArray hs
-                           && hs.Any(h => h?["command"]?.GetValue<string>() == HookCommand);
+                           && hs.Any(h => h?["command"]?.GetValue<string>() == HookCommand)
+                           && root?["hooks"]?["Notification"] is JsonArray notif && notif.Count(IsOurs) == 1
+                           && notif.First(IsOurs)?["matcher"]?.GetValue<string>() == NotificationMatcher;
             if (current) return false;
             Install();
             return true;
@@ -78,8 +80,26 @@ internal static class ClaudeHooks
                 ["timeout"] = 15,
             }),
         });
+        // Claude attend l'utilisateur (autorisation, question) : BgWatch le signale.
+        if (hooks["Notification"] is not JsonArray notif) hooks["Notification"] = notif = new JsonArray();
+        foreach (var n in notif.Where(IsOurs).ToList()) notif.Remove(n);
+        notif.Add(new JsonObject
+        {
+            ["matcher"] = NotificationMatcher,
+            ["hooks"] = new JsonArray(new JsonObject
+            {
+                ["type"] = "command",
+                ["shell"] = "powershell",
+                ["command"] = HookCommand,
+                ["async"] = true,
+                ["timeout"] = 15,
+            }),
+        });
         Save(root);
     }
+
+    /// <summary>Types de notification de Claude Code qui veulent dire « Claude attend votre réponse ».</summary>
+    internal const string NotificationMatcher = "permission_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input";
 
     public static void Uninstall()
     {
@@ -88,6 +108,11 @@ internal static class ClaudeHooks
         Backup();
         foreach (var n in pre.Where(IsOurs).ToList()) pre.Remove(n);
         if (pre.Count == 0) hooks.Remove("PreToolUse");
+        if (hooks["Notification"] is JsonArray notif)
+        {
+            foreach (var n in notif.Where(IsOurs).ToList()) notif.Remove(n);
+            if (notif.Count == 0) hooks.Remove("Notification");
+        }
         if (hooks.Count == 0) root.Remove("hooks");
         Save(root);
     }
@@ -96,7 +121,7 @@ internal static class ClaudeHooks
         entry?["hooks"] is JsonArray hs && hs.Any(h => h?["command"]?.GetValue<string>()?.Contains(Marker) == true);
 
     /// <summary>null si le fichier n'existe pas ; exception si ce n'est pas du JSON valide (on n'écrase jamais un fichier illisible).</summary>
-    static JsonObject? Load()
+    internal static JsonObject? Load()
     {
         if (!File.Exists(SettingsPath)) return null;
         var text = File.ReadAllText(SettingsPath);
@@ -105,7 +130,7 @@ internal static class ClaudeHooks
                ?? throw new InvalidDataException("settings.json");
     }
 
-    static void Save(JsonObject root)
+    internal static void Save(JsonObject root)
     {
         Directory.CreateDirectory(ClaudeDir);
         var tmp = SettingsPath + ".bgwatch-tmp";
@@ -113,7 +138,7 @@ internal static class ClaudeHooks
         File.Move(tmp, SettingsPath, overwrite: true);
     }
 
-    static void Backup()
+    internal static void Backup()
     {
         if (File.Exists(SettingsPath)) File.Copy(SettingsPath, SettingsPath + ".bgwatch-backup", overwrite: true);
     }

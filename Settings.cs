@@ -35,6 +35,14 @@ internal sealed class Settings
     public bool ShowQuota { get; set; } = true;
     /// <summary>Alertes : limite atteinte avant la remise à zéro, conversation très lourde.</summary>
     public bool QuotaAlerts { get; set; } = true;
+    /// <summary>Notifier quand une session Claude attend une autorisation ou une réponse.</summary>
+    public bool NotifyClaudeWaiting { get; set; } = true;
+    /// <summary>Signaler les échecs même plus courts que la durée minimale des notifications.</summary>
+    public bool NotifyFailuresAlways { get; set; } = true;
+    /// <summary>Abonnement Claude, pour l'estimation tant qu'aucun relevé réel n'existe.</summary>
+    public string QuotaPlan { get; set; } = "Pro";
+    /// <summary>La barre d'état (quota exact en terminal) a déjà été proposée aux utilisateurs du hook.</summary>
+    public bool StatusLineOffered { get; set; }
     /// <summary>Format des réglages, pour adapter ceux des versions précédentes.</summary>
     public int SettingsVersion { get; set; }
 

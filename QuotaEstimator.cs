@@ -32,7 +32,8 @@ internal sealed record QuotaWindowState(QuotaKind Kind, double? Percent, bool Es
 /// <summary>Conversation dont chaque message relit un très gros contexte.</summary>
 internal sealed record HeavySession(string SessionId, string? Project, long ContextTokens, DateTime LastUtc);
 
-internal sealed record QuotaReport(QuotaWindowState FiveHour, QuotaWindowState SevenDay, HeavySession? Heavy, string? Plan, bool HasLogs);
+/// <summary>Calibrated : faux = conversion % / dollars tirée des valeurs par défaut de l'abonnement, pas encore de relevé réel.</summary>
+internal sealed record QuotaReport(QuotaWindowState FiveHour, QuotaWindowState SevenDay, HeavySession? Heavy, string? Plan, bool HasLogs, bool Calibrated = true);
 
 /// <summary>
 /// Estimation du quota Claude sans accès direct au chiffre : la consommation lue dans les journaux est convertie en
@@ -51,15 +52,35 @@ internal static class QuotaEstimator
     public static TimeSpan Length(QuotaKind k) => k == QuotaKind.FiveHour ? TimeSpan.FromHours(5) : TimeSpan.FromDays(7);
     public static string Key(QuotaKind k) => k == QuotaKind.FiveHour ? "five_hour" : "seven_day";
 
-    public static QuotaReport Compute(IReadOnlyList<UsageEntry> entries, IReadOnlyList<QuotaSnapshot> snapshots, DateTime nowUtc, bool hasLogs = true)
+    public static QuotaReport Compute(IReadOnlyList<UsageEntry> entries, IReadOnlyList<QuotaSnapshot> snapshots, DateTime nowUtc, bool hasLogs = true, string? plan = null)
     {
         var claude = snapshots.Where(s => s.Provider == "claude").OrderBy(s => s.TakenAt).ToList();
+        plan = claude.LastOrDefault(s => s.Plan != null)?.Plan ?? plan;
+        bool calibrated = Ratio(QuotaKind.FiveHour, entries, claude) != null || Ratio(QuotaKind.SevenDay, entries, claude) != null;
         return new QuotaReport(
-            Window(QuotaKind.FiveHour, entries, claude, nowUtc),
-            Window(QuotaKind.SevenDay, entries, claude, nowUtc),
+            Window(QuotaKind.FiveHour, entries, claude, nowUtc, plan),
+            Window(QuotaKind.SevenDay, entries, claude, nowUtc, plan),
             Heavy(entries, nowUtc),
-            claude.LastOrDefault(s => s.Plan != null)?.Plan,
-            hasLogs);
+            plan,
+            hasLogs,
+            calibrated);
+    }
+
+    /// <summary>
+    /// Points de % par dollar équivalent API quand aucun relevé réel ne permet encore de calibrer.
+    /// Mesuré sur un abonnement Pro (décembre 2026) ; Max 5x et 20x ont des limites 5 et 20 fois plus hautes.
+    /// Ordre de grandeur seulement : le premier relevé réel le remplace.
+    /// </summary>
+    internal static double? DefaultRatio(QuotaKind kind, string? plan)
+    {
+        double pro = kind == QuotaKind.FiveHour ? 4.6 : 0.77;
+        return plan switch
+        {
+            null => null,
+            "Max 5x" => pro / 5,
+            "Max 20x" => pro / 20,
+            _ => pro,
+        };
     }
 
     static double CostBetween(IReadOnlyList<UsageEntry> entries, DateTime fromUtc, DateTime toUtc, bool fromExclusive = false) =>
@@ -83,9 +104,9 @@ internal static class QuotaEstimator
         return last[last.Count / 2];
     }
 
-    static QuotaWindowState Window(QuotaKind kind, IReadOnlyList<UsageEntry> entries, List<QuotaSnapshot> snaps, DateTime now)
+    static QuotaWindowState Window(QuotaKind kind, IReadOnlyList<UsageEntry> entries, List<QuotaSnapshot> snaps, DateTime now, string? plan)
     {
-        double? ratio = Ratio(kind, entries, snaps);
+        double? ratio = Ratio(kind, entries, snaps) ?? DefaultRatio(kind, plan);
         var latest = snaps.LastOrDefault(s => s.Windows.Any(w => w.Kind == Key(kind)));
         var reading = latest?.Windows.First(w => w.Kind == Key(kind));
         var len = Length(kind);
@@ -129,6 +150,9 @@ internal static class QuotaEstimator
             }
         }
         double cost = CostBetween(entries, wStart, now);
+        // Semaine sans date de remise à zéro connue : la fenêtre est fixe, pas glissante ; 7 jours glissants
+        // mêleraient la semaine précédente. On montre alors la consommation, pas un pourcentage.
+        if (kind == QuotaKind.SevenDay && anchor == null) ratio = null;
         double? p = ratio is double k ? k * cost : (cost == 0 && anchor != null ? 0 : null);
         return new QuotaWindowState(kind, p, true, wEnd, latest?.TakenAt, cost,
             p is double pp && wEnd is DateTime we ? LimitAt(pp, wStart, now, we) : null);
