@@ -18,7 +18,6 @@ internal sealed class SettingsForm : Form
     public sealed record Choice(string Title, string? Desc, string[] Options, Func<int> Get, Action<int> Set) : Row(Title, Desc);
     public sealed record Button(string Title, string? Desc, string Label, Action Click) : Row(Title, Desc);
     /// <summary>Ligne « Mises à jour » : la recherche, le téléchargement et le résultat s'affichent ici même.</summary>
-    public sealed record UpdateRow(string Title, string Idle, Func<UpdateStatus?> Get, string Label, Action Click) : Row(Title, Idle);
     /// <summary>Valeur réglée par − / + (Maj+clic : pas plus grand). Step reçoit -1 ou +1 et l'état de Maj.</summary>
     public sealed record Stepper(string Title, string? Desc, Func<string> Value, Action<int, bool> Step) : Row(Title, Desc);
     /// <summary>Ligne d'information dont le texte change (ex. quota actuel) ; Accent : texte mis en avant à droite.</summary>
@@ -112,6 +111,17 @@ internal sealed class SettingsForm : Form
     }
 
     int _phase;
+
+    /// <summary>
+    /// Mise à jour, hors des rubriques : un bloc fixe en bas de la colonne de gauche, visible quel que soit le
+    /// défilement. État en cours, version en attente, et l'action (rechercher ou installer).
+    /// </summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public Func<UpdateStatus?>? UpdateState { get; set; }
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public Func<string?>? UpdateAvailable { get; set; }
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public Action? UpdateClick { get; set; }
 
     public void ShowSection(int section)
     {
@@ -213,6 +223,7 @@ internal sealed class SettingsForm : Form
             TextRenderer.DrawText(g, _sections[i].Name, _fNav, new Rectangle(r.X + S(40), r.Y, r.Width - S(44), r.Height), Theme.Text, One);
             y += S(42);
         }
+        if (UpdateClick != null) DrawUpdateBox(g, new Rectangle(S(10), ClientSize.Height - S(64) - S(118), navW - S(20), S(118)));
         TextRenderer.DrawText(g, $"BgWatch {AppInfo.VersionText}", _fDesc, new Rectangle(S(22), ClientSize.Height - S(52), navW - S(30), S(20)), Theme.Dim, One);
         // « Développé par altplus » : « altplus » est un lien vers le site de l'entreprise.
         string by = L.T("Développé par ", "Developed by ");
@@ -286,7 +297,7 @@ internal sealed class SettingsForm : Form
 
     Rectangle _pane;
 
-    int RowHeight(Row row) => (row is UpdateRow ? S(112) : row is Heading ? S(30) : row.Desc != null ? S(62) : S(48)) + S(6);
+    int RowHeight(Row row) => (row is Heading ? S(30) : row.Desc != null ? S(62) : S(48)) + S(6);
 
     int AddHit(Rectangle r, Action click)
     {
@@ -296,38 +307,41 @@ internal sealed class SettingsForm : Form
         return _hits.Count - 1;
     }
 
-    void DrawUpdate(Graphics g, UpdateRow u, Rectangle r)
+    void DrawUpdateBox(Graphics g, Rectangle r)
     {
-        var st = u.Get();
+        var st = UpdateState?.Invoke();
+        string? waiting = UpdateAvailable?.Invoke();
         bool busy = st?.Kind == UpdateKind.Busy;
-        int bw = TextRenderer.MeasureText(g, u.Label, _fRow, Size.Empty, TextFormatFlags.NoPadding).Width + S(28);
-        int x = r.X + S(16), w = r.Width - S(32);
-        TextRenderer.DrawText(g, u.Title, _fRow, new Rectangle(x, r.Y + S(14), w - bw - S(12), S(22)), Theme.Text, One);
+        using (var p = Theme.RoundRect(r, S(6)))
+        using (var b = new SolidBrush(Theme.Card)) g.FillPath(b, p);
+        int x = r.X + S(12), w = r.Width - S(24);
+
+        // Titre sur deux lignes au plus : état, version en attente, ou rien de particulier.
+        string title = st?.Text
+            ?? (waiting != null ? L.T($"Version {waiting} disponible", $"Version {waiting} available") : L.T("Mises à jour", "Updates"));
+        var color = st?.Kind == UpdateKind.Error ? (Theme.IsLight ? Color.FromArgb(0xc4, 0x2b, 0x1c) : Color.FromArgb(0xff, 0x99, 0xa4))
+            : waiting != null && st == null ? Theme.Accent : Theme.Text;
+        TextRenderer.DrawText(g, title, _fDesc, new Rectangle(x, r.Y + S(10), w, S(36)), color,
+            TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+        string sub = st is { Kind: UpdateKind.Busy, Percent: double pc } ? $"{pc:0} %" + (st.Detail != null ? " · " + st.Detail : "")
+            : st?.Detail ?? (st == null && waiting == null ? L.T("Recherche auto. chaque jour", "Checked daily") : "");
+        TextRenderer.DrawText(g, sub, _fDesc, new Rectangle(x, r.Y + S(48), w, S(20)), Theme.Dim, One);
+
+        var bottom = new Rectangle(x, r.Bottom - S(12) - S(30), w, S(30));
         if (!busy)
         {
-            var br = new Rectangle(r.Right - S(16) - bw, r.Y + S(10), bw, S(30));
-            int hit = AddHit(br, u.Click);
-            using var p = Theme.RoundRect(br, S(6));
-            using var fill = new SolidBrush(hit == _hoverHit ? Theme.CardHover : Theme.Bg);
+            string label = waiting != null ? L.T($"Installer la {waiting}", $"Install {waiting}") : L.T("Rechercher", "Check now");
+            int hit = AddHit(bottom, UpdateClick!);
+            using var p = Theme.RoundRect(bottom, S(6));
+            bool accent = waiting != null;
+            using var fill = new SolidBrush(accent ? Theme.Accent : hit == _hoverHit ? Theme.CardHover : Theme.Bg);
             g.FillPath(fill, p);
-            using var pen = new Pen(Theme.Border, S(1));
-            g.DrawPath(pen, p);
-            TextRenderer.DrawText(g, u.Label, _fRow, br, Theme.Text, One | TextFormatFlags.HorizontalCenter);
+            if (!accent) { using var pen = new Pen(Theme.Border, S(1)); g.DrawPath(pen, p); }
+            TextRenderer.DrawText(g, label, _fDesc, bottom, accent ? Theme.OnAccent : Theme.Text, One | TextFormatFlags.HorizontalCenter);
+            return;
         }
-        var color = st?.Kind switch
-        {
-            null => Theme.Dim,
-            UpdateKind.Error => Theme.IsLight ? Color.FromArgb(0xc4, 0x2b, 0x1c) : Color.FromArgb(0xff, 0x99, 0xa4),
-            _ => Theme.Text,
-        };
-        string text = st?.Text ?? u.Idle;
-        if (st is { Kind: UpdateKind.Busy, Percent: double pc }) text += $" · {pc:0} %";
-        TextRenderer.DrawText(g, text, _fDesc, new Rectangle(x, r.Y + S(48), w, S(20)), color, One);
-        if (st?.Detail is string d)
-            TextRenderer.DrawText(g, d, _fDesc, new Rectangle(x, r.Y + S(68), w, S(20)), Theme.Dim, One);
-        if (!busy) return;
 
-        var track = new Rectangle(x, r.Y + S(95), w, S(5));
+        var track = new Rectangle(x, bottom.Y + bottom.Height / 2 - S(3), w, S(5));
         using (var p = Theme.RoundRect(track, S(2)))
         using (var b = new SolidBrush(Theme.CardHover)) g.FillPath(b, p);
         Rectangle bar;
@@ -345,7 +359,6 @@ internal sealed class SettingsForm : Form
 
     void DrawRow(Graphics g, Row row, Rectangle r)
     {
-        if (row is UpdateRow u) { DrawUpdate(g, u, r); return; }
         if (row is Info info) row = info with { Desc = info.Live() };
         int controlW = row switch
         {

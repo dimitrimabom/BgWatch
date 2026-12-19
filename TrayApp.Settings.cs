@@ -110,7 +110,7 @@ internal sealed partial class TrayApp
                         catch (Exception ex) { Log.Error(ex); MessageBox.Show(L.T("Impossible de modifier le démarrage automatique : ", "Could not change the startup setting: ") + ex.Message, "BgWatch"); }
                     }),
                 new SettingsForm.Toggle(L.T("Mettre à jour automatiquement", "Update automatically"),
-                    L.T("Sinon, le bouton ⬇ du panneau signale la nouvelle version", "Otherwise the panel's ⬇ button shows the new version"),
+                    L.T("Sinon, un bouton ⬇ apparaît dans le panneau", "Otherwise a ⬇ button appears in the panel"),
                     () => _settings.AutoUpdate, v => { _settings.AutoUpdate = v; Save(); }),
             ]),
             new(L.T("Aide", "Help"), "\uE897",
@@ -126,7 +126,12 @@ internal sealed partial class TrayApp
                     L.T("Voir", "View"), () => Updater.OpenUrl(AppInfo.ReleasesUrl)),
             ]),
         };
-        var f = new SettingsForm(sections, section ?? 0);
+        var f = new SettingsForm(sections, section ?? 0)
+        {
+            UpdateState = () => _popup.List.UpdateState,
+            UpdateAvailable = () => _popup.List.UpdateAvailable,
+            UpdateClick = () => CheckForUpdates(manual: true),
+        };
         f.Show();
         f.Activate();
     }

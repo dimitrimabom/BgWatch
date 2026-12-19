@@ -47,7 +47,7 @@ internal sealed partial class TrayApp : ApplicationContext
         _popup.List.UpdateDismissed += () => SetUpdateStatus(null);
         _popup.List.PinToggled += () => SetPinned(!_settings.PanelPinned);
         _popup.List.SettingsClicked += () => OpenSettings();
-        _popup.List.UpdateClicked += () => CheckForUpdates(manual: true);
+        _popup.List.UpdateClicked += () => CheckForUpdates(manual: true); // ouvre les réglages et installe
         _popup.PinnedOnTop = _settings.PinnedOnTop;
         Theme.Apply(_settings.Theme);
         _popup.ApplyTheme();

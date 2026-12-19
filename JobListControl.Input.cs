@@ -51,8 +51,7 @@ internal sealed partial class JobListControl : Control
 
     string UpdateTip() =>
         UpdateState is { Kind: UpdateKind.Busy } st ? st.Text + (st.Percent is double p ? $" ({p:0} %)" : "")
-        : UpdateAvailable is string v ? L.T($"Version {v} disponible : cliquer pour l'installer", $"Version {v} available: click to install it")
-        : L.T($"BgWatch {AppInfo.VersionText} · rechercher les mises à jour", $"BgWatch {AppInfo.VersionText} · check for updates");
+        : L.T($"Version {UpdateAvailable} disponible : cliquer pour l'installer", $"Version {UpdateAvailable} available: click to install it");
 
     int HitTest(Point p)
     {
