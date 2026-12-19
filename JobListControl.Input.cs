@@ -10,6 +10,12 @@ internal sealed partial class JobListControl : Control
         base.OnMouseClick(e);
         if (e.Button != MouseButtons.Left) return;
         if (Warning != null && _reportButton.Contains(e.Location)) { ReportClicked?.Invoke(); return; }
+        if (_todayExpanded && Today.Count > 0 && !_failFilter.IsEmpty && _failFilter.Contains(e.Location))
+        {
+            _failedOnly = !_failedOnly;
+            LayoutChanged?.Invoke();
+            return;
+        }
         int h = HitTest(e.Location);
         if (h >= 0 && _items[h].Kind == Kind.Header)
         {
@@ -18,6 +24,13 @@ internal sealed partial class JobListControl : Control
         }
         if (h >= 0 && _items[h].Kind == Kind.Quota) { QuotaClicked?.Invoke(); return; }
         if (h >= 0 && _items[h].Kind == Kind.Update && UpdateState?.Kind != UpdateKind.Busy) { UpdateDismissed?.Invoke(); return; }
+        if (h >= 0 && _items[h].Kind is Kind.HistProject or Kind.HistMerged)
+        {
+            string key = _hist[_items[h].Index].Key;
+            if (!_histFlipped.Remove(key)) _histFlipped.Add(key);
+            LayoutChanged?.Invoke();
+            return;
+        }
         if (h >= 0 && _items[h].Kind == Kind.TodayHeader)
         {
             _todayExpanded = !_todayExpanded;
@@ -29,7 +42,7 @@ internal sealed partial class JobListControl : Control
     {
         p.Offset(0, _scrollY);
         for (int i = 0; i < _items.Count; i++)
-            if ((_items[i].Job != null || _items[i].Kind is Kind.TodayHeader or Kind.Header or Kind.Update or Kind.Quota) && _items[i].Rect.Contains(p))
+            if ((_items[i].Job != null || _items[i].Kind is Kind.TodayHeader or Kind.Header or Kind.Update or Kind.Quota or Kind.HistProject) && _items[i].Rect.Contains(p))
             {
                 var drawn = new Point(p.X, p.Y - _scrollY);
                 if (_items[i].Kind == Kind.Header && !_pinButton.Contains(drawn) && !_gearButton.Contains(drawn)) continue;
@@ -68,7 +81,7 @@ internal sealed partial class JobListControl : Control
                           : L.T("Épingler : le panneau reste affiché", "Pin: keep the panel open"))
                 : null;
         ScheduleTip(h, tip);
-        Cursor = h >= 0 && (_items[h].Kind is Kind.TodayHeader or Kind.Header or Kind.Quota
+        Cursor = h >= 0 && (_items[h].Kind is Kind.TodayHeader or Kind.Header or Kind.Quota or Kind.HistProject or Kind.HistMerged
                             || (_items[h].Kind == Kind.Update && UpdateState?.Kind != UpdateKind.Busy)) ? Cursors.Hand : Cursors.Default;
         Invalidate();
     }
@@ -100,7 +113,7 @@ internal sealed partial class JobListControl : Control
         int h = HitTest(e.Location);
         if (h < 0) return;
         var menu = new ContextMenuStrip { Renderer = new DarkMenuRenderer(), ShowImageMargin = false, ShowCheckMargin = true };
-        if (_items[h].Kind is Kind.Header or Kind.Update or Kind.Quota) { menu.Dispose(); return; }
+        if (_items[h].Kind is Kind.Header or Kind.Update or Kind.Quota or Kind.HistProject or Kind.HistDay or Kind.HistEmpty) { menu.Dispose(); return; }
         if (_items[h].Kind == Kind.TodayHeader)
             menu.Items.Add(L.T("Effacer l'historique du jour", "Clear today's history"), null, (_, _) => ClearTodayRequested?.Invoke());
         else
