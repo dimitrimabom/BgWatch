@@ -3,7 +3,7 @@ namespace BgWatch;
 /// <summary>Quota Claude : lecture des journaux en arrière-plan, carte du panneau et alertes.</summary>
 internal sealed partial class TrayApp
 {
-    readonly ClaudeUsageLog _usageLog = new();
+    readonly ClaudeQuotaProvider _claudeQuota = new();
     List<QuotaSnapshot> _quotaSnaps = new();
     QuotaReport? _quota;
     readonly HashSet<string> _heavyNotified = new();
@@ -63,12 +63,11 @@ internal sealed partial class TrayApp
         {
             try
             {
-                if (_settings.ShowQuota && _usageLog.Exists)
+                if (_settings.ShowQuota && _claudeQuota.IsAvailable)
                 {
                     var snaps = QuotaSnapshots.Load();
-                    var entries = _usageLog.Refresh(DateTime.UtcNow);
-                    var report = QuotaEstimator.Compute(entries, snaps, DateTime.UtcNow, plan: _settings.QuotaPlan);
-                    var lastReply = entries.Where(e => e.SessionId.Length > 0).GroupBy(e => e.SessionId).ToDictionary(g => g.Key, g => g.Max(e => e.Utc));
+                    var report = _claudeQuota.Read(snaps, DateTime.UtcNow, _settings.QuotaPlan);
+                    var lastReply = _claudeQuota.LastReplies;
                     if (!_stop && _popup.IsHandleCreated) _popup.BeginInvoke(() => { ApplyQuota(report, snaps); ClearAnsweredSessions(lastReply); });
                 }
                 else if (!_stop && _popup.IsHandleCreated) _popup.BeginInvoke(() => ApplyQuota(null, _quotaSnaps));
@@ -199,7 +198,7 @@ internal sealed partial class TrayApp
 
     void SaveQuotaDraft()
     {
-        var s = new QuotaSnapshot("claude", DateTime.UtcNow, _settings.QuotaPlan, "manual",
+        var s = new QuotaSnapshot(_claudeQuota.Id, DateTime.UtcNow, _settings.QuotaPlan, "manual",
         [
             new QuotaReading(QuotaEstimator.Key(QuotaKind.FiveHour), _draft5, _draft5Reset.ToUniversalTime()),
             new QuotaReading(QuotaEstimator.Key(QuotaKind.SevenDay), _draftWeek, _draftWeekReset.ToUniversalTime()),

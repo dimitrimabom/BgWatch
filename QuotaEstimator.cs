@@ -33,7 +33,8 @@ internal sealed record QuotaWindowState(QuotaKind Kind, double? Percent, bool Es
 internal sealed record HeavySession(string SessionId, string? Project, long ContextTokens, DateTime LastUtc);
 
 /// <summary>Calibrated : faux = conversion % / dollars tirée des valeurs par défaut de l'abonnement, pas encore de relevé réel.</summary>
-internal sealed record QuotaReport(QuotaWindowState FiveHour, QuotaWindowState SevenDay, HeavySession? Heavy, string? Plan, bool HasLogs, bool Calibrated = true);
+/// <summary>Provider : nom du fournisseur affiché sur la carte.</summary>
+internal sealed record QuotaReport(QuotaWindowState FiveHour, QuotaWindowState SevenDay, HeavySession? Heavy, string? Plan, bool HasLogs, bool Calibrated = true, string Provider = "Claude");
 
 /// <summary>
 /// Estimation du quota Claude sans accès direct au chiffre : la consommation lue dans les journaux est convertie en

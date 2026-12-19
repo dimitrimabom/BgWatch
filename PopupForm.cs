@@ -123,6 +123,7 @@ internal sealed class PopupForm : Form
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
+        if (e.KeyCode == Keys.Escape && List.ConsumeEscape()) { e.Handled = e.SuppressKeyPress = true; return; }
         if (e.KeyCode == Keys.Escape && !Pinned) HidePopup();
     }
 

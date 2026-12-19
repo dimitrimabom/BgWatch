@@ -182,12 +182,31 @@ internal static class Program
                               S("npm run test", 48, 1, 12, ["FAIL src/app.test.ts", "  ✕ renders header (23 ms)", "Tests: 1 failed, 41 passed"]),
                               S("git pull", 6, 0, 40), S("python train.py", 1830, 0xC000013A, 95)];
                 list.TodayExpanded = true;
+                int q = Array.IndexOf(args, "--search");
+                if (q >= 0 && q + 1 < args.Length) list.SearchText = args[q + 1];
                 if (sample) list.Running = list.Running.Take(1).ToList(); // la capture montre surtout l'historique
             }
             int full = list.LayoutItems(420);
             int h = Math.Min(full, sample ? 900 : 460); // même hauteur max que le panneau sur un petit écran
             list.Size = new Size(420, h);
             list.LayoutItems(420);
+            if (args.Contains("--live"))
+            {
+                // Le vrai champ de recherche ne se dessine qu'à l'écran : fenêtre affichée un instant, puis capture.
+                using var f = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual,
+                    Location = new Point(0, 0), ClientSize = new Size(420, h), TopMost = true, ShowInTaskbar = false, BackColor = Theme.Bg };
+                list.Dock = DockStyle.Fill;
+                f.Controls.Add(list);
+                f.Show();
+                list.LayoutItems(420);
+                for (int i = 0; i < 20; i++) { Application.DoEvents(); Thread.Sleep(25); }
+                if (args.Contains("--focus")) { f.Activate(); list.FocusSearch(); for (int i = 0; i < 10; i++) { Application.DoEvents(); Thread.Sleep(25); } }
+                using var shot = new Bitmap(420, h);
+                using (var g = Graphics.FromImage(shot)) g.CopyFromScreen(f.PointToScreen(Point.Empty), Point.Empty, shot.Size);
+                shot.Save(args[ren + 1]);
+                f.Controls.Remove(list);
+                return;
+            }
             using var bmp = new Bitmap(420, h);
             list.DrawToBitmap(bmp, new Rectangle(0, 0, 420, h));
             bmp.Save(args[ren + 1]);

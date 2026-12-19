@@ -41,7 +41,7 @@ internal sealed partial class JobListControl : Control
         using (var b = new SolidBrush(hover ? Theme.CardHover : Theme.Card)) g.FillPath(b, path);
 
         int x = r.X + S(14), cw = r.Width - S(28), y = r.Y + S(8);
-        string title = "Claude" + (q.Plan != null ? " · " + q.Plan : "");
+        string title = q.Provider + (q.Plan != null ? " · " + q.Plan : "");
         TextRenderer.DrawText(g, title, _fTitle, new Rectangle(x, y, cw / 2, S(20)), Theme.Text, One | TextFormatFlags.Left);
         DateTime? measured = q.FiveHour.MeasuredAt ?? q.SevenDay.MeasuredAt;
         string note = q.FiveHour.Percent == null && q.SevenDay.Percent == null ? L.T("Cliquez pour saisir votre quota", "Click to enter your quota")

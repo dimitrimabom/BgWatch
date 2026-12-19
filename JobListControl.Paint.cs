@@ -14,12 +14,15 @@ internal sealed partial class JobListControl : Control
         g.Clear(Theme.Bg);
         const TextFormatFlags One = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
 
+        _chipClaude = _chipTerminal = _chipFailed = _searchBox = Rectangle.Empty;
+        bool searchShown = false;
         for (int i = 0; i < _items.Count; i++)
         {
             var it = _items[i];
             var r = it.Rect;
             r.Offset(0, -_scrollY);
             if (r.Bottom < 0 || r.Top > Height) continue;
+            if (it.Kind == Kind.HistFilter) { searchShown = DrawHistFilter(g, r); continue; }
             switch (it.Kind)
             {
                 case Kind.Header:
@@ -85,7 +88,7 @@ internal sealed partial class JobListControl : Control
                     break;
 
                 case Kind.HistEmpty:
-                    TextRenderer.DrawText(g, L.T("Aucun échec dans l'historique", "No failures in the history"), _fText, r, Theme.Dim,
+                    TextRenderer.DrawText(g, _filter.Narrowing ? L.T("Aucun résultat", "No results") : L.T("Aucun échec dans l'historique", "No failures in the history"), _fText, r, Theme.Dim,
                         One | TextFormatFlags.HorizontalCenter);
                     break;
 
@@ -97,6 +100,12 @@ internal sealed partial class JobListControl : Control
                     DrawRow(g, r, it.Job!, i == _hover, withTime: true, child: _hist.Count > it.Index && _hist[it.Index].Child);
                     break;
             }
+        }
+
+        if (!searchShown && _search.Visible)
+        {
+            if (_search.Focused) Focus();
+            _search.Visible = false;
         }
 
         // Indicateur de défilement fin, façon Windows 11 (pas de barre de défilement classique).
@@ -341,25 +350,61 @@ internal sealed partial class JobListControl : Control
         string head = onlyToday ? L.T("Aujourd'hui", "Today") : L.T("Historique", "History");
         string text = L.T($"{head}  ·  {Today.Count} terminée{(Today.Count > 1 ? "s" : "")}", $"{head}  ·  {Today.Count} finished")
             + (failed > 0 ? L.T($"  ·  {failed} en échec", $"  ·  {failed} failed") : "");
-        // Filtre « échecs seulement » : visible quand l'historique est ouvert et qu'il y a des échecs (ou que le filtre est actif).
         int textRight = r.Right - S(36);
-        _failFilter = Rectangle.Empty;
-        if (_todayExpanded && (failed > 0 || _failedOnly))
-        {
-            string label = L.T("Échecs seulement", "Failures only");
-            var ls = TextRenderer.MeasureText(g, label, _fSmall, Size.Empty, TextFormatFlags.NoPadding);
-            _failFilter = new Rectangle(r.Right - S(36) - ls.Width - S(20), r.Y + S(5), ls.Width + S(16), r.Height - S(10));
-            using (var fp = Theme.RoundRect(_failFilter, S(6)))
-            using (var fb = new SolidBrush(_failedOnly ? Theme.Err : _failFilter.Contains(_mouse) ? Theme.CardHover : Theme.Card)) g.FillPath(fb, fp);
-            TextRenderer.DrawText(g, label, _fSmall, _failFilter, _failedOnly ? Theme.OnAccent : Theme.Sub, One | TextFormatFlags.HorizontalCenter);
-            textRight = _failFilter.X - S(6);
-        }
         TextRenderer.DrawText(g, text, _fText, new Rectangle(r.X + S(14), r.Y, Math.Max(S(40), textRight - r.X - S(14)), r.Height), failed > 0 ? Theme.Sub : Theme.Dim, One | TextFormatFlags.Left);
         // Chevron
         using var pen = new Pen(Theme.Sub, S(2)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
         int cx = r.Right - S(22), cy = r.Y + r.Height / 2, k = S(4);
         if (_todayExpanded) g.DrawLines(pen, new[] { new Point(cx - k, cy + k / 2), new Point(cx, cy - k / 2), new Point(cx + k, cy + k / 2) });
         else g.DrawLines(pen, new[] { new Point(cx - k, cy - k / 2), new Point(cx, cy + k / 2), new Point(cx + k, cy - k / 2) });
+    }
+
+    /// <summary>
+    /// Ligne de filtres de l'historique : champ de recherche (vrai TextBox posé dessus) puis puces Claude, Terminal, Échecs.
+    /// Renvoie faux si la ligne n'est pas entièrement visible (le champ est alors caché).
+    /// </summary>
+    bool DrawHistFilter(Graphics g, Rectangle r)
+    {
+        const TextFormatFlags One = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
+        int right = r.Right;
+        Rectangle Chip(string label, bool on, Color onColor)
+        {
+            var ls = TextRenderer.MeasureText(g, label, _fSmall, Size.Empty, TextFormatFlags.NoPadding);
+            var c = new Rectangle(right - ls.Width - S(26), r.Y, ls.Width + S(26), r.Height);
+            using (var fp = Theme.RoundRect(c, S(8)))
+            using (var fb = new SolidBrush(on ? onColor : c.Contains(_mouse) ? Theme.CardHover : Theme.Card)) g.FillPath(fb, fp);
+            TextRenderer.DrawText(g, label, _fSmall, c, on ? Theme.OnAccent : Theme.Sub, One | TextFormatFlags.HorizontalCenter);
+            right = c.X - S(6);
+            return c;
+        }
+        _chipFailed = Chip(L.T("Échecs", "Failures"), _filter.FailedOnly, Theme.Err);
+        _chipTerminal = Chip(L.T("Terminal", "Terminal"), _filter.Source == HistSource.Terminal, Theme.Accent);
+        _chipClaude = Chip("Claude", _filter.Source == HistSource.Claude, Theme.Accent);
+
+        var box = _searchBox = new Rectangle(r.X, r.Y, right - r.X, r.Height);
+        bool focused = _search.Focused;
+        using (var bp = Theme.RoundRect(box, S(8)))
+        {
+            using (var bb = new SolidBrush(Theme.Card)) g.FillPath(bb, bp);
+            if (focused) { using var pen = new Pen(Theme.Accent, Math.Max(1, S(1))); g.DrawPath(pen, bp); }
+        }
+        // Loupe
+        using (var pen = new Pen(Theme.Dim, Math.Max(1.5f, S(2) * 0.75f)) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+        {
+            int cx = box.X + S(15), cy = box.Y + box.Height / 2 - S(1), rad = S(5);
+            g.DrawEllipse(pen, cx - rad, cy - rad, rad * 2, rad * 2);
+            g.DrawLine(pen, cx + rad * 0.7f, cy + rad * 0.7f, cx + rad * 1.6f, cy + rad * 1.6f);
+        }
+
+        bool visible = r.Top >= 0 && r.Bottom <= Height;
+        if (_search.Font != _fText) _search.Font = _fText;
+        if (_search.BackColor != Theme.Card) _search.BackColor = Theme.Card;
+        if (_search.ForeColor != Theme.Text) _search.ForeColor = Theme.Text;
+        int th = _search.PreferredHeight;
+        var bounds = new Rectangle(box.X + S(30), box.Y + (box.Height - th) / 2, Math.Max(S(40), box.Width - S(38)), th);
+        if (_search.Bounds != bounds) _search.Bounds = bounds;
+        if (_search.Visible != visible) _search.Visible = visible;
+        return visible;
     }
 
     /// <summary>Intitulé d'un jour de l'historique.</summary>
