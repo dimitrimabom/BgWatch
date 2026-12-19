@@ -103,12 +103,30 @@ internal static class Program
         if (args.Contains("--en")) L.Fr = false;
         if (args.Contains("--light")) Theme.Apply(ThemeMode.Light);
 
+        // Diagnostic : BgWatch.exe --render-menu sortie.png [--help] → le menu de l'icône, capturé à l'écran.
+        int rm = Array.IndexOf(args, "--render-menu");
+        if (rm >= 0 && rm + 1 < args.Length)
+        {
+            Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+            using var menu = TrayApp.BuildMenu(() => { }, () => { }, () => { }, () => { }, out _);
+            var at = new Point(200, 200);
+            menu.Show(at);
+            var help = menu.Items.OfType<ToolStripMenuItem>().First(i => i.HasDropDownItems);
+            if (args.Contains("--help")) help.ShowDropDown();
+            for (int k = 0; k < 20; k++) { Application.DoEvents(); Thread.Sleep(25); }
+            var area = Rectangle.Union(menu.Bounds, help.DropDown.Visible ? help.DropDown.Bounds : menu.Bounds);
+            using var shot = new Bitmap(area.Width + 8, area.Height + 8);
+            using (var gg = Graphics.FromImage(shot)) gg.CopyFromScreen(area.X - 4, area.Y - 4, 0, 0, shot.Size);
+            shot.Save(args[rm + 1]);
+            return;
+        }
+
         // Diagnostic : BgWatch.exe --render-settings sortie.png [section] → la fenêtre de réglages (valeurs d'exemple).
         int rs = Array.IndexOf(args, "--render-settings");
         if (rs >= 0 && rs + 1 < args.Length)
         {
             Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
-            bool a = true, b = false; int c = 1, t = 0;
+            bool a = true, b = false, off = args.Contains("--sample-off"); int c = 1, t = 0;
             var sections = new SettingsForm.Section[]
             {
                 new(L.T("Suivi", "Tracking"), "\uE9D9", [
@@ -116,9 +134,16 @@ internal static class Program
                     new SettingsForm.Toggle(L.T("Titres précis pour Claude (hook)", "Precise titles for Claude (hook)"), L.T("Description et projet de chaque commande de Claude", "Description and project"), () => a, v => a = v),
                     new SettingsForm.Toggle(L.T("Autres commandes non interactives", "Other non-interactive commands"), L.T("Scripts lancés sans fenêtre de console", "Scripts without a console"), () => b, v => b = v),
                     new SettingsForm.Button(L.T("Durées enregistrées", "Recorded durations"), L.T("Servent à estimer l'avancement (« ≈ 60 % »)", "Used for estimates"), L.T("Oublier", "Forget"), () => { })]),
+                new(L.T("Quota", "Quota"), "\uEC4A", [
+                    new SettingsForm.Toggle(L.T("Afficher le quota dans le panneau", "Show quota in the panel"), L.T("Jauges 5 h et semaine de chaque agent installé", "Gauges for each installed agent"), () => !off, v => { }),
+                    new SettingsForm.Toggle(L.T("Alertes de quota", "Quota alerts"), L.T("Limite proche avant la remise à zéro, conversation très lourde", "Limit near"), () => a, v => a = v) { Enabled = () => !off },
+                    new SettingsForm.Heading("Claude"),
+                    new SettingsForm.Info(L.T("Selon BgWatch", "According to BgWatch"), () => L.T("Estimation à corriger ci-dessous", "Estimate: correct it below"), () => "5 h ≈ 23 %  ·  " + L.T("semaine", "week") + " ≈ 6 %"),
+                    new SettingsForm.Stepper(L.T("Session (5 h) : % utilisé", "Session (5 h): % used"), L.T("Maj+clic sur − ou + : pas plus grand", "Shift+click: bigger steps"), () => "14 %", (d, big) => { }),
+                    new SettingsForm.Choice(L.T("Abonnement", "Plan"), L.T("Base des estimations", "Basis for estimates"), ["Free", "Pro", "Max 5x", "Max 20x", "Team", "Enterprise"], () => 1, v => { })]),
                 new(L.T("Notifications", "Notifications"), "\uEA8F", [
-                    new SettingsForm.Toggle(L.T("Me notifier quand une tâche se termine", "Notify me"), null, () => a, v => a = v),
-                    new SettingsForm.Choice(L.T("Seulement les tâches de plus de", "Only tasks longer than"), null, ["10 s", "30 s", "1 min", "5 min"], () => c, v => c = v)]),
+                    new SettingsForm.Toggle(L.T("Me notifier quand une tâche se termine", "Notify me"), null, () => !off, v => { }),
+                    new SettingsForm.Choice(L.T("Seulement les tâches de plus de", "Only tasks longer than"), null, ["10 s", "30 s", "1 min", "5 min"], () => c, v => c = v) { Enabled = () => !off }]),
                 new(L.T("Panneau", "Panel"), "\uE8A1", [
                     new SettingsForm.Choice(L.T("Thème", "Theme"), null, [L.T("Comme Windows", "Like Windows"), L.T("Sombre", "Dark"), L.T("Clair", "Light")], () => t, v => t = v),
                     new SettingsForm.Toggle(L.T("Panneau épinglé au-dessus des autres fenêtres", "Pinned panel on top"), L.T("Sinon, il reste ouvert mais peut passer derrière", "Otherwise it can go behind"), () => a, v => a = v),
@@ -127,10 +152,7 @@ internal static class Program
                     new SettingsForm.Choice(L.T("Historique conservé", "Keep history for"), null, [L.T("Aujourd'hui", "Today"), L.T("7 jours", "7 days"), L.T("30 jours", "30 days")], () => 1, v => { })]),
                 new(L.T("Système", "System"), "\uE770", [
                     new SettingsForm.Toggle(L.T("Lancer au démarrage de Windows", "Start with Windows"), null, () => a, v => a = v),
-                    new SettingsForm.Toggle(L.T("Mettre à jour automatiquement", "Update automatically"), L.T("Depuis les Releases GitHub, empreinte vérifiée", "From GitHub Releases, checksum verified"), () => a, v => a = v),
-                    new SettingsForm.UpdateRow(L.T("Mises à jour", "Updates"), $"BgWatch {AppInfo.VersionText}",
-                        () => args.Contains("--sample-update") ? new UpdateStatus(L.T("Téléchargement de la version 9.9.9", "Downloading version 9.9.9"), 45, UpdateKind.Busy, "19 Mo / 42 Mo") : null,
-                        L.T("Rechercher", "Check now"), () => { })]),
+                    new SettingsForm.Toggle(L.T("Mettre à jour automatiquement", "Update automatically"), L.T("Sinon, le bouton ⬇ du panneau signale la nouvelle version", "Otherwise the panel's ⬇ button shows the new version"), () => a, v => a = v)]),
                 new(L.T("Aide", "Help"), "\uE897", [
                     new SettingsForm.Button(L.T("Signaler un problème", "Report a problem"), L.T("Ouvre une issue GitHub, version déjà remplie", "Opens a GitHub issue, version prefilled"), L.T("Signaler", "Report"), () => { }),
                     new SettingsForm.Button(L.T("BgWatch sur GitHub", "BgWatch on GitHub"), L.T("Code source et documentation", "Source code and documentation"), L.T("Ouvrir", "Open"), () => { }),
@@ -168,6 +190,7 @@ internal static class Program
                 list.UpdateState = new UpdateStatus(L.T("Téléchargement de la version 1.2.0", "Downloading version 1.2.0"), 45, UpdateKind.Busy, "19 Mo / 42 Mo");
                 list.Pinned = true;
             }
+            if (args.Contains("--sample-available")) list.UpdateAvailable = "9.9.9";
             if (args.Contains("--sample-today"))
             {
                 // Rendu de test : un historique du jour d'exemple, déplié.

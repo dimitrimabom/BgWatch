@@ -42,7 +42,7 @@ Silent install: `BgWatch-Setup-x.y.z.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTAR
 |---|---|
 | Click the icon next to the clock, or press **Ctrl+Alt+B** | The panel with running tasks |
 | **Pin** button in the panel | The panel stays open, above other windows |
-| **Gear** button, or right-click the icon → **Settings…** | Tracking, notifications, panel (theme, history length) and system options |
+| **Gear** button, or right-click the icon → **Settings…** | One scrolling page: tracking, quota (per agent), notifications, panel and system |
 | Right-click a task | Copy its command line or last lines, get notified, stop the process |
 
 ### Precise titles for Claude (optional)
@@ -52,14 +52,14 @@ Silent install: `BgWatch-Setup-x.y.z.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTAR
 ## Privacy
 
 - **What BgWatch reads:** running programs, their command line and folder, the text shown in your consoles, and the output of Claude Code commands.
-- **Claude quota:** to estimate your 5-hour and weekly quota, BgWatch reads Claude Code's logs (`%USERPROFILE%\.claude\projects`) and keeps only the time, model, folder and token counts of each reply, never the text of your conversations. It does not read your Claude credentials and does not contact claude.ai. The real figures you type in (or that a Claude session drops in `quota-snapshot.json`) are kept in `%USERPROFILE%\.bgwatch\quota-snapshots.json`. If you accept the Claude Code hook, BgWatch also sets itself as Claude Code's status line (only if you have none) to get the exact figure when you use Claude in a terminal; it is removed when you uninstall BgWatch. You can hide the card in **Settings → Tracking**.
+- **Claude quota:** to estimate your 5-hour and weekly quota, BgWatch reads Claude Code's logs (`%USERPROFILE%\.claude\projects`) and keeps only the time, model, folder and token counts of each reply, never the text of your conversations. It does not read your Claude credentials and does not contact claude.ai. The real figures you type in (or that a Claude session drops in `quota-snapshot.json`) are kept in `%USERPROFILE%\.bgwatch\quota-snapshots.json`. If you accept the Claude Code hook, BgWatch also sets itself as Claude Code's status line (only if you have none) to get the exact figure when you use Claude in a terminal; it is removed when you uninstall BgWatch. You can hide the card in **Settings → Quota**.
 - **What it saves, on your PC only** (`%USERPROFILE%\.bgwatch`): your settings, command durations, and the history of finished tasks with their command line and last lines.
 - **Passwords and tokens** in recognised forms (`--password x`, `TOKEN=x`, `Authorization: …`, `https://user:secret@…`, GitHub, OpenAI or AWS tokens…) are replaced with `••••` before anything is displayed or saved. A secret passed with nothing announcing it cannot be detected. Right-click the history header to clear it.
 - **What goes over the Internet:** only the update check and installer download from GitHub, plus the .NET download from Microsoft if it is missing at install time. Nothing you run is sent, and there is no account and no usage tracking.
 
 ## Updates
 
-Once a day, BgWatch checks the latest [release](../../releases), verifies the installer's SHA-256 checksum, installs it silently and restarts. You can turn this off in **Settings → System**.
+Once a day, BgWatch checks the latest [release](../../releases), verifies the installer's SHA-256 checksum, installs it silently and restarts. You can turn this off in **Settings → System**. The **⬇** button at the top of the panel checks right away: a ring fills while the update downloads, and a blue dot means a new version is waiting.
 
 If Claude Code changes how it runs commands, BgWatch notices, looks for an update and otherwise offers to [report the problem](../../issues).
 
@@ -129,7 +129,7 @@ Installation silencieuse : `BgWatch-Setup-x.y.z.exe /VERYSILENT /SUPPRESSMSGBOXE
 |---|---|
 | Clic sur l'icône près de l'horloge, ou **Ctrl+Alt+B** | Le panneau des tâches en cours |
 | Bouton **épingle** du panneau | Le panneau reste ouvert, au-dessus des autres fenêtres |
-| **Roue dentée**, ou clic droit sur l'icône → **Réglages…** | Suivi, notifications, panneau (thème, durée de l'historique) et système |
+| **Roue dentée**, ou clic droit sur l'icône → **Réglages…** | Une seule page qui défile : suivi, quota (par agent), notifications, panneau et système |
 | Clic droit sur une tâche | Copier sa commande ou ses dernières lignes, être prévenu, arrêter le processus |
 
 #### Titres précis pour Claude (optionnel)
@@ -139,14 +139,14 @@ Installation silencieuse : `BgWatch-Setup-x.y.z.exe /VERYSILENT /SUPPRESSMSGBOXE
 ### Confidentialité
 
 - **Ce que BgWatch lit :** les programmes en cours, leur ligne de commande et leur dossier, le texte affiché dans vos consoles et la sortie des commandes de Claude Code.
-- **Quota Claude :** pour estimer votre quota de 5 heures et de la semaine, BgWatch lit les journaux de Claude Code (`%USERPROFILE%\.claude\projects`) et n'en garde que l'heure, le modèle, le dossier et le nombre de tokens de chaque réponse, jamais le texte de vos conversations. Il ne lit pas vos identifiants Claude et ne contacte pas claude.ai. Les vrais chiffres que vous saisissez (ou qu'une session Claude dépose dans `quota-snapshot.json`) sont gardés dans `%USERPROFILE%\.bgwatch\quota-snapshots.json`. Si vous acceptez le hook de Claude Code, BgWatch se branche aussi sur sa barre d'état (seulement si vous n'en avez pas) pour avoir le chiffre exact quand vous utilisez Claude en terminal ; elle est retirée à la désinstallation. La carte se masque dans **Réglages → Suivi**.
+- **Quota Claude :** pour estimer votre quota de 5 heures et de la semaine, BgWatch lit les journaux de Claude Code (`%USERPROFILE%\.claude\projects`) et n'en garde que l'heure, le modèle, le dossier et le nombre de tokens de chaque réponse, jamais le texte de vos conversations. Il ne lit pas vos identifiants Claude et ne contacte pas claude.ai. Les vrais chiffres que vous saisissez (ou qu'une session Claude dépose dans `quota-snapshot.json`) sont gardés dans `%USERPROFILE%\.bgwatch\quota-snapshots.json`. Si vous acceptez le hook de Claude Code, BgWatch se branche aussi sur sa barre d'état (seulement si vous n'en avez pas) pour avoir le chiffre exact quand vous utilisez Claude en terminal ; elle est retirée à la désinstallation. La carte se masque dans **Réglages → Quota**.
 - **Ce qu'il enregistre, sur votre PC uniquement** (`%USERPROFILE%\.bgwatch`) : vos réglages, la durée des commandes, et l'historique des tâches terminées avec leur ligne de commande et leurs dernières lignes.
 - **Les mots de passe et jetons** de forme reconnue (`--password x`, `TOKEN=x`, `Authorization: …`, `https://nom:secret@…`, jetons GitHub, OpenAI ou AWS…) sont remplacés par `••••` avant d'être affichés ou enregistrés. Un secret passé sans rien qui l'annonce ne peut pas être reconnu. Clic droit sur l'en-tête de l'historique pour l'effacer.
 - **Ce qui passe par Internet :** seulement la recherche de mises à jour et le téléchargement de l'installateur, sur GitHub, plus celui de .NET chez Microsoft s'il manque à l'installation. Rien de ce que vous exécutez n'est envoyé, et il n'y a ni compte ni statistiques d'usage.
 
 ### Mises à jour
 
-Une fois par jour, BgWatch vérifie la dernière [version publiée](../../releases), contrôle l'empreinte SHA-256 de l'installateur, l'installe en silence et redémarre. Cela se désactive dans **Réglages → Système**.
+Une fois par jour, BgWatch vérifie la dernière [version publiée](../../releases), contrôle l'empreinte SHA-256 de l'installateur, l'installe en silence et redémarre. Cela se désactive dans **Réglages → Système**. Le bouton **⬇** en haut du panneau vérifie tout de suite : un anneau se remplit pendant le téléchargement, et un point bleu signale une nouvelle version en attente.
 
 Si Claude Code change sa façon de lancer les commandes, BgWatch le détecte, cherche une mise à jour et, sinon, propose de [signaler le problème](../../issues).
 

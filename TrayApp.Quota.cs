@@ -9,7 +9,8 @@ internal sealed partial class TrayApp
     readonly HashSet<string> _heavyNotified = new();
     readonly HashSet<string> _limitNotified = new();
     readonly AutoResetEvent _quotaWake = new(false);
-    static readonly string[] QuotaPlans = ["Pro", "Max 5x", "Max 20x", "Team", "Enterprise", "Free"];
+    /// <summary>Du plus petit au plus grand : « Free » = pas d'abonnement payant.</summary>
+    static readonly string[] QuotaPlans = ["Free", "Pro", "Max 5x", "Max 20x", "Team", "Enterprise"];
 
     void StartQuota()
     {
@@ -66,7 +67,7 @@ internal sealed partial class TrayApp
                 if (_settings.ShowQuota && _claudeQuota.IsAvailable)
                 {
                     var snaps = QuotaSnapshots.Load();
-                    var report = _claudeQuota.Read(snaps, DateTime.UtcNow, _settings.QuotaPlan);
+                    var report = _claudeQuota.Read(snaps, DateTime.UtcNow, _settings.PlanFor(_claudeQuota.Id));
                     var lastReply = _claudeQuota.LastReplies;
                     if (!_stop && _popup.IsHandleCreated) _popup.BeginInvoke(() => { ApplyQuota(report, snaps); ClearAnsweredSessions(lastReply); });
                 }
@@ -114,7 +115,7 @@ internal sealed partial class TrayApp
         }
     }
 
-    // ── Rubrique « Quota Claude » des réglages : saisie du vrai chiffre, dessinée comme le reste ─────────
+    // ── Rubrique « Quota » des réglages, groupe Claude : saisie du vrai chiffre, dessinée comme le reste ─────────
     double _draft5, _draftWeek;
     DateTime _draft5Reset, _draftWeekReset;
     DateTime? _quotaSavedAt;
@@ -144,7 +145,29 @@ internal sealed partial class TrayApp
         SettingsForm.Open?.Invalidate();
     }
 
+    /// <summary>
+    /// Rubrique « Quota » : un groupe par agent installé sur ce PC (Claude aujourd'hui ; Gemini et d'autres ensuite).
+    /// </summary>
     SettingsForm.Section QuotaSettingsSection()
+    {
+        var rows = new List<SettingsForm.Row>
+        {
+            new SettingsForm.Toggle(L.T("Afficher le quota dans le panneau", "Show quota in the panel"),
+                L.T("Jauges 5 h et semaine de chaque agent installé", "5-hour and weekly gauges for each installed agent"),
+                () => _settings.ShowQuota, v => { _settings.ShowQuota = v; _settings.Save(); RefreshQuotaSoon(); }),
+            new SettingsForm.Toggle(L.T("Alertes de quota", "Quota alerts"),
+                L.T("Limite proche avant la remise à zéro, conversation très lourde", "Limit near before reset, very heavy conversation"),
+                () => _settings.QuotaAlerts, v => { _settings.QuotaAlerts = v; _settings.Save(); }) { Enabled = () => _settings.ShowQuota },
+        };
+        int agents = rows.Count;
+        if (_claudeQuota.IsAvailable) rows.AddRange(ClaudeQuotaRows());
+        if (rows.Count == agents)
+            rows.Add(new SettingsForm.Info(L.T("Aucun agent compatible", "No compatible agent"),
+                () => L.T("Installez Claude Code pour suivre son quota", "Install Claude Code to track its quota"), () => null));
+        return new(L.T("Quota", "Quota"), "\uEC4A", rows.ToArray());
+    }
+
+    SettingsForm.Row[] ClaudeQuotaRows()
     {
         if (_draft5Reset == default) InitQuotaDraft();
         string Pct(double p) => Fmt.Percent(p);
@@ -152,15 +175,16 @@ internal sealed partial class TrayApp
         void Clamp5() { var now = DateTime.Now; if (_draft5Reset < now) _draft5Reset = RoundUp(now, 15); if (_draft5Reset > now.AddHours(5)) _draft5Reset = RoundUp(now.AddHours(5), 15).AddMinutes(-15); }
         void ClampWeek() { var now = DateTime.Now; if (_draftWeekReset < now) _draftWeekReset = RoundUp(now, 60); if (_draftWeekReset > now.AddDays(7)) _draftWeekReset = now.AddDays(7); }
 
-        return new(L.T("Quota Claude", "Claude quota"), "\uEC4A",
+        return
         [
+            new SettingsForm.Heading(_claudeQuota.Name),
             new SettingsForm.Info(L.T("Selon BgWatch", "According to BgWatch"),
                 () =>
                 {
                     if (_quotaSavedAt is DateTime saved) return L.T("Relevé enregistré à ", "Reading saved at ") + saved.ToString("HH:mm");
                     if (_quota == null) return L.T("Pas encore de données", "No data yet");
                     DateTime? m = _quota.FiveHour.MeasuredAt ?? _quota.SevenDay.MeasuredAt;
-                    return !_quota.Calibrated ? L.T("Estimation approximative : corrigez avec les chiffres de l'appli", "Rough estimate: correct it with the app's figures")
+                    return !_quota.Calibrated ? L.T("Estimation à corriger ci-dessous", "Estimate: correct it below")
                         : m is DateTime t ? L.T("Dernier relevé exact : ", "Last exact reading: ") + JobListControl.WhenText(t.ToLocalTime())
                         : L.T("Estimation", "Estimate");
                 },
@@ -183,14 +207,14 @@ internal sealed partial class TrayApp
             new SettingsForm.Choice(L.T("Abonnement", "Plan"),
                 L.T("Base des estimations", "Basis for estimates"),
                 QuotaPlans,
-                () => Math.Max(0, Array.IndexOf(QuotaPlans, _settings.QuotaPlan)),
-                i => { _settings.QuotaPlan = QuotaPlans[i]; _settings.Save(); RefreshQuotaSoon(); }),
+                () => Math.Max(0, Array.IndexOf(QuotaPlans, _settings.PlanFor(_claudeQuota.Id))),
+                i => { _settings.SetPlan(_claudeQuota.Id, QuotaPlans[i]); _settings.Save(); RefreshQuotaSoon(); }),
             new SettingsForm.Toggle(L.T("Quota exact en terminal (barre d'état)", "Exact quota in terminal (status line)"),
                 ClaudeStatusLine.HasOther()
                     ? L.T("Vous avez déjà votre propre barre d'état : elle est conservée", "You already have your own status line: it is kept")
                     : L.T("Claude Code en terminal transmet le vrai % à BgWatch", "Claude Code in a terminal sends the real % to BgWatch"),
                 ClaudeStatusLine.IsInstalled, ToggleStatusLine),
-        ]);
+        ];
     }
 
     static string QuotaValue(QuotaWindowState w) =>
@@ -198,7 +222,7 @@ internal sealed partial class TrayApp
 
     void SaveQuotaDraft()
     {
-        var s = new QuotaSnapshot(_claudeQuota.Id, DateTime.UtcNow, _settings.QuotaPlan, "manual",
+        var s = new QuotaSnapshot(_claudeQuota.Id, DateTime.UtcNow, _settings.PlanFor(_claudeQuota.Id), "manual",
         [
             new QuotaReading(QuotaEstimator.Key(QuotaKind.FiveHour), _draft5, _draft5Reset.ToUniversalTime()),
             new QuotaReading(QuotaEstimator.Key(QuotaKind.SevenDay), _draftWeek, _draftWeekReset.ToUniversalTime()),

@@ -4,11 +4,16 @@ namespace BgWatch;
 
 /// <summary>
 /// Fenêtre de réglages, dessinée à la main comme le panneau : rubriques à gauche (façon Paramètres de Windows),
-/// options de la rubrique choisie à droite. Chaque changement s'applique et s'enregistre aussitôt.
+/// toutes les options à droite sur une seule page qui défile. La rubrique affichée en haut est mise en avant à
+/// gauche ; un clic sur une rubrique y fait défiler. Chaque changement s'applique et s'enregistre aussitôt.
 /// </summary>
 internal sealed class SettingsForm : Form
 {
-    public abstract record Row(string Title, string? Desc);
+    public abstract record Row(string Title, string? Desc)
+    {
+        /// <summary>Faux = option sans effet pour l'instant (dépend d'une autre) : grisée, sans réaction au clic.</summary>
+        public Func<bool>? Enabled { get; init; }
+    }
     public sealed record Toggle(string Title, string? Desc, Func<bool> Get, Action<bool> Set) : Row(Title, Desc);
     public sealed record Choice(string Title, string? Desc, string[] Options, Func<int> Get, Action<int> Set) : Row(Title, Desc);
     public sealed record Button(string Title, string? Desc, string Label, Action Click) : Row(Title, Desc);
@@ -18,10 +23,15 @@ internal sealed class SettingsForm : Form
     public sealed record Stepper(string Title, string? Desc, Func<string> Value, Action<int, bool> Step) : Row(Title, Desc);
     /// <summary>Ligne d'information dont le texte change (ex. quota actuel) ; Accent : texte mis en avant à droite.</summary>
     public sealed record Info(string Title, Func<string> Live, Func<string?> Accent) : Row(Title, "");
+    /// <summary>Sous-titre dans une rubrique (ex. un agent dans « Quota »), sans carte.</summary>
+    public sealed record Heading(string Title) : Row(Title, null);
     public sealed record Section(string Name, string Icon, Row[] Rows);
 
     readonly Section[] _sections;
     int _current;
+    /// <summary>Défilement de la page d'options (pixels) et cible vers laquelle il glisse.</summary>
+    int _scroll, _target;
+    readonly System.Windows.Forms.Timer _glide = new() { Interval = 15 };
     readonly List<(Rectangle Rect, Action Click)> _hits = new();
     int _hoverHit = -1;
     Font? _fTitle, _fRow, _fDesc, _fNav, _fIcon;
@@ -44,19 +54,69 @@ internal sealed class SettingsForm : Form
         KeyPreview = true;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
         ApplyTheme();
-        // Assez haut pour la rubrique la plus longue (les options ne défilent pas).
-        int tallest = sections.Max(sec => S(66) + sec.Rows.Sum(RowHeight) + S(20));
-        ClientSize = new Size(S(720), Math.Max(S(470), tallest));
+        int screenH = Screen.FromPoint(Cursor.Position).WorkingArea.Height;
+        ClientSize = new Size(S(720), Math.Min(S(600), screenH - S(80)));
+        _glide.Tick += (_, _) =>
+        {
+            int d = _target - _scroll;
+            _scroll += Math.Abs(d) <= 1 ? d : (int)Math.Round(d * 0.3);
+            if (_scroll == _target) _glide.Stop();
+            UpdateCurrent();
+            Invalidate();
+        };
+        _scroll = _target = Math.Min(SectionTop(_current), MaxScroll);
         Open = this;
+    }
+
+    // ── Page unique : position de chaque rubrique ──────────────────────────────────────────────────
+    const int TopPad = 16, SectionHead = 50, SectionGap = 28;
+
+    int SectionHeight(Section s) => S(SectionHead) + s.Rows.Sum(RowHeight);
+
+    /// <summary>Haut de la rubrique i dans la page (avant défilement).</summary>
+    int SectionTop(int i)
+    {
+        int y = S(TopPad);
+        for (int k = 0; k < i; k++) y += SectionHeight(_sections[k]) + S(SectionGap);
+        return y - S(TopPad);
+    }
+
+    /// <summary>
+    /// Hauteur de la page. Un vide en bas laisse la dernière rubrique remonter jusqu'en haut : chaque clic à gauche
+    /// amène sa rubrique en haut, et l'onglet actif suit toujours ce qui est en haut.
+    /// </summary>
+    int ContentHeight => SectionTop(_sections.Length - 1) + Math.Max(ClientSize.Height, SectionHeight(_sections[^1]) + S(TopPad) * 2);
+
+    int MaxScroll => Math.Max(0, ContentHeight - ClientSize.Height);
+
+    /// <summary>Rubrique active : la dernière dont le titre est passé sous le haut de la page (avec un peu d'avance).</summary>
+    void UpdateCurrent()
+    {
+        int cur = 0;
+        for (int i = 0; i < _sections.Length; i++)
+            if (SectionTop(i) <= _scroll + S(40)) cur = i;
+        _current = cur;
+    }
+
+    void ScrollTo(int y, bool smooth = true)
+    {
+        _target = Math.Clamp(y, 0, MaxScroll);
+        if (!smooth) { _scroll = _target; UpdateCurrent(); Invalidate(); return; }
+        _glide.Start();
+    }
+
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        base.OnMouseWheel(e);
+        ScrollTo(_target - e.Delta * S(90) / 120);
     }
 
     int _phase;
 
     public void ShowSection(int section)
     {
-        _current = Math.Clamp(section, 0, _sections.Length - 1);
+        ScrollTo(SectionTop(Math.Clamp(section, 0, _sections.Length - 1)));
         if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
-        Invalidate();
         Activate();
     }
 
@@ -90,6 +150,7 @@ internal sealed class SettingsForm : Form
     {
         base.OnFormClosed(e);
         if (Open == this) Open = null;
+        _glide.Dispose();
         _fTitle?.Dispose(); _fRow?.Dispose(); _fDesc?.Dispose(); _fNav?.Dispose(); _fIcon?.Dispose();
     }
 
@@ -97,8 +158,13 @@ internal sealed class SettingsForm : Form
     {
         base.OnKeyDown(e);
         if (e.KeyCode == Keys.Escape) Close();
-        if (e.KeyCode is Keys.Down or Keys.PageDown && _current < _sections.Length - 1) { _current++; Invalidate(); }
-        if (e.KeyCode is Keys.Up or Keys.PageUp && _current > 0) { _current--; Invalidate(); }
+        int page = ClientSize.Height - S(80);
+        if (e.KeyCode == Keys.Down) ScrollTo(_target + S(60));
+        if (e.KeyCode == Keys.Up) ScrollTo(_target - S(60));
+        if (e.KeyCode == Keys.PageDown) ScrollTo(_target + page);
+        if (e.KeyCode == Keys.PageUp) ScrollTo(_target - page);
+        if (e.KeyCode == Keys.Home) ScrollTo(0);
+        if (e.KeyCode == Keys.End) ScrollTo(MaxScroll);
     }
 
     void EnsureFonts()
@@ -129,7 +195,7 @@ internal sealed class SettingsForm : Form
         {
             var r = new Rectangle(S(10), y, navW - S(20), S(38));
             int idx = i;
-            int hit = AddHit(r, () => { _current = idx; Invalidate(); });
+            int hit = AddHit(r, () => ScrollTo(SectionTop(idx)));
             bool sel = i == _current, hov = hit == _hoverHit;
             if (sel || hov)
             {
@@ -164,27 +230,68 @@ internal sealed class SettingsForm : Form
             g.DrawLine(underline, link.X, uy, link.X + nameSize.Width, uy);
         }
 
-        // ── Options de la rubrique
-        var sec = _sections[_current];
+        // ── Toutes les options, sur une page qui défile
+        var pane = new Rectangle(navW, 0, ClientSize.Width - navW, ClientSize.Height);
+        _pane = pane;
+        g.SetClip(pane);
         int x = navW + S(8), w = ClientSize.Width - x - S(24);
-        y = S(16);
-        TextRenderer.DrawText(g, sec.Name, _fTitle, new Rectangle(x, y, w, S(36)), Theme.Text, One);
-        y += S(50);
-        foreach (var row in sec.Rows)
+        for (int si = 0; si < _sections.Length; si++)
         {
-            int h = RowHeight(row) - S(6);
-            var r = new Rectangle(x, y, w, h);
-            using (var p = Theme.RoundRect(r, S(6)))
-            using (var b = new SolidBrush(Theme.Card)) g.FillPath(b, p);
-            DrawRow(g, row, r);
-            y += h + S(6);
+            var sec = _sections[si];
+            y = S(TopPad) + SectionTop(si) - _scroll;
+            if (y > ClientSize.Height || y + SectionHeight(sec) < 0) continue;
+            TextRenderer.DrawText(g, sec.Name, _fTitle, new Rectangle(x, y, w, S(36)), Theme.Text, One);
+            y += S(SectionHead);
+            foreach (var row in sec.Rows)
+            {
+                int h = RowHeight(row) - S(6);
+                var r = new Rectangle(x, y, w, h);
+                if (r.Bottom > 0 && r.Top < ClientSize.Height)
+                {
+                    if (row is Heading hd)
+                        TextRenderer.DrawText(g, hd.Title, _fNav, new Rectangle(x + S(4), r.Y + S(4), w, h - S(4)), Theme.Sub, One);
+                    else
+                    {
+                        using (var p = Theme.RoundRect(r, S(6)))
+                        using (var b = new SolidBrush(Theme.Card)) g.FillPath(b, p);
+                        int hitsBefore = _hits.Count;
+                        DrawRow(g, row, r);
+                        if (row.Enabled?.Invoke() == false)
+                        {
+                            // Grisée : un voile couleur de carte par-dessus, et ses zones de clic retirées.
+                            _hits.RemoveRange(hitsBefore, _hits.Count - hitsBefore);
+                            if (_hoverHit >= _hits.Count) _hoverHit = -1;
+                            using var p = Theme.RoundRect(r, S(6));
+                            using var veil = new SolidBrush(Color.FromArgb(150, Theme.Card));
+                            g.FillPath(veil, p);
+                        }
+                    }
+                }
+                y += h + S(6);
+            }
+        }
+        g.ResetClip();
+
+        // Indicateur de défilement fin, comme dans le panneau.
+        if (MaxScroll > 0)
+        {
+            int track = ClientSize.Height - S(16);
+            int thumb = Math.Max(S(28), track * ClientSize.Height / ContentHeight);
+            int ty = S(8) + (int)((long)(track - thumb) * _scroll / MaxScroll);
+            using var tp = Theme.RoundRect(new Rectangle(ClientSize.Width - S(8), ty, S(4), thumb), S(2));
+            using var tb = new SolidBrush(Theme.Faint(110));
+            g.FillPath(tb, tp);
         }
     }
 
-    int RowHeight(Row row) => (row is UpdateRow ? S(112) : row.Desc != null ? S(62) : S(48)) + S(6);
+    Rectangle _pane;
+
+    int RowHeight(Row row) => (row is UpdateRow ? S(112) : row is Heading ? S(30) : row.Desc != null ? S(62) : S(48)) + S(6);
 
     int AddHit(Rectangle r, Action click)
     {
+        // Une option sortie de la page (cachée par le défilement) ne réagit pas au clic.
+        if (r.X >= _pane.X && !_pane.IsEmpty) r = Rectangle.Intersect(r, _pane);
         _hits.Add((r, click));
         return _hits.Count - 1;
     }

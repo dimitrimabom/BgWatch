@@ -4,7 +4,6 @@ internal sealed partial class TrayApp
 {
     // ── Réglages ─────────────────────────────────────────────────────────────────────────────────────
     const int QuotaSection = 1;
-    const int SystemSection = 4;
 
     void OpenSettings(int? section = null)
     {
@@ -14,6 +13,7 @@ internal sealed partial class TrayApp
             return;
         }
         void Save() => _settings.Save();
+        bool Notifying() => _settings.Notify;
         string[] secs = [L.T("10 s", "10 s"), L.T("30 s", "30 s"), L.T("1 min", "1 min"), L.T("5 min", "5 min")];
         int[] secVals = [10, 30, 60, 300];
         int[] lingerVals = [6, 30, 120];
@@ -30,9 +30,6 @@ internal sealed partial class TrayApp
                 new SettingsForm.Toggle(L.T("Titres précis pour Claude (hook)", "Precise titles for Claude (hook)"),
                     L.T("Description et projet de chaque commande de Claude", "Description and project of each Claude command"),
                     ClaudeHooks.IsInstalled, _ => ToggleClaudeHook()),
-                new SettingsForm.Toggle(L.T("Quota Claude", "Claude quota"),
-                    L.T("Jauges 5 h et semaine, d'après les journaux de Claude Code", "5-hour and weekly gauges, from Claude Code's logs"),
-                    () => _settings.ShowQuota, v => { _settings.ShowQuota = v; Save(); RefreshQuotaSoon(); }),
                 new SettingsForm.Toggle(L.T("Autres commandes non interactives", "Other non-interactive commands"),
                     L.T("Scripts lancés sans fenêtre de console", "Scripts started without a console window"),
                     () => _settings.IncludeNonInteractive, v => { _settings.IncludeNonInteractive = v; Save(); }),
@@ -54,22 +51,24 @@ internal sealed partial class TrayApp
                     () => _settings.Notify, v => { _settings.Notify = v; Save(); }),
                 new SettingsForm.Choice(L.T("Seulement les tâches de plus de", "Only tasks longer than"), null, secs,
                     () => Math.Max(0, Array.IndexOf(secVals, _settings.NotifyMinSeconds)),
-                    i => { _settings.NotifyMinSeconds = secVals[i]; Save(); }),
+                    i => { _settings.NotifyMinSeconds = secVals[i]; Save(); }) { Enabled = Notifying },
                 new SettingsForm.Toggle(L.T("Toujours signaler les échecs", "Always report failures"),
                     L.T("Même ceux qui échouent en quelques secondes", "Even those that fail within seconds"),
-                    () => _settings.NotifyFailuresAlways, v => { _settings.NotifyFailuresAlways = v; Save(); }),
+                    () => _settings.NotifyFailuresAlways, v => { _settings.NotifyFailuresAlways = v; Save(); }) { Enabled = Notifying },
                 new SettingsForm.Toggle(L.T("Quand une tâche semble bloquée", "When a task seems stuck"),
-                    L.T("Plus d'activité depuis le délai choisi dans « Panneau »", "No activity for the delay chosen in \"Panel\""),
-                    () => _settings.NotifyStuck, v => { _settings.NotifyStuck = v; Save(); }),
+                    L.T("Plus d'activité depuis le délai ci-dessous", "No activity for the delay below"),
+                    () => _settings.NotifyStuck, v => { _settings.NotifyStuck = v; Save(); }) { Enabled = Notifying },
+                new SettingsForm.Choice(L.T("Tâche « bloquée » après", "Flag a task as stuck after"),
+                    L.T("Sans CPU, disque ni nouvelle ligne (jamais pour un serveur)", "No CPU, disk or new line (never for a server)"),
+                    [L.T("Jamais", "Never"), "5 min", "10 min", "30 min"],
+                    () => Math.Max(0, Array.IndexOf(stuckVals, _settings.StuckMinutes)),
+                    i => { _settings.StuckMinutes = stuckVals[i]; Save(); PushToList(); }),
                 new SettingsForm.Toggle(L.T("Quand Claude attend votre réponse", "When Claude is waiting for you"),
                     L.T("Autorisation ou question en attente (hook de Claude Code)", "Pending permission or question (Claude Code hook)"),
                     () => _settings.NotifyClaudeWaiting, v => { _settings.NotifyClaudeWaiting = v; Save(); }),
-                new SettingsForm.Toggle(L.T("Alertes de quota Claude", "Claude quota alerts"),
-                    L.T("Limite proche avant la remise à zéro, conversation très lourde", "Limit near before reset, very heavy conversation"),
-                    () => _settings.QuotaAlerts, v => { _settings.QuotaAlerts = v; Save(); }),
                 new SettingsForm.Toggle(L.T("Aussi pour les commandes de Claude", "Also for Claude's commands"),
                     L.T("Claude affiche déjà lui-même le résultat", "Claude already shows the result itself"),
-                    () => _settings.NotifyClaude, v => { _settings.NotifyClaude = v; Save(); }),
+                    () => _settings.NotifyClaude, v => { _settings.NotifyClaude = v; Save(); }) { Enabled = Notifying },
             ]),
             new(L.T("Panneau", "Panel"), "\uE8A1",
             [
@@ -93,11 +92,6 @@ internal sealed partial class TrayApp
                 new SettingsForm.Toggle(L.T("Regrouper par projet", "Group by project"),
                     L.T("Un intitulé par projet quand plusieurs tournent en même temps", "One heading per project when several run at once"),
                     () => _settings.GroupByProject, v => { _settings.GroupByProject = v; Save(); PushToList(); }),
-                new SettingsForm.Choice(L.T("Tâche « bloquée » après", "Flag a task as stuck after"),
-                    L.T("Sans CPU, disque ni nouvelle ligne (jamais pour un serveur)", "No CPU, disk or new line (never for a server)"),
-                    [L.T("Jamais", "Never"), "5 min", "10 min", "30 min"],
-                    () => Math.Max(0, Array.IndexOf(stuckVals, _settings.StuckMinutes)),
-                    i => { _settings.StuckMinutes = stuckVals[i]; Save(); PushToList(); }),
                 new SettingsForm.Choice(L.T("Tâches terminées affichées pendant", "Show finished tasks for"), null,
                     ["6 s", "30 s", "2 min"],
                     () => Math.Max(0, Array.IndexOf(lingerVals, _settings.FinishedLingerSeconds)),
@@ -116,10 +110,8 @@ internal sealed partial class TrayApp
                         catch (Exception ex) { Log.Error(ex); MessageBox.Show(L.T("Impossible de modifier le démarrage automatique : ", "Could not change the startup setting: ") + ex.Message, "BgWatch"); }
                     }),
                 new SettingsForm.Toggle(L.T("Mettre à jour automatiquement", "Update automatically"),
-                    L.T("Depuis les Releases GitHub, empreinte vérifiée", "From GitHub Releases, checksum verified"),
+                    L.T("Sinon, le bouton ⬇ du panneau signale la nouvelle version", "Otherwise the panel's ⬇ button shows the new version"),
                     () => _settings.AutoUpdate, v => { _settings.AutoUpdate = v; Save(); }),
-                new SettingsForm.UpdateRow(L.T("Mises à jour", "Updates"), $"BgWatch {AppInfo.VersionText}",
-                    () => _popup.List.UpdateState, L.T("Rechercher", "Check now"), () => CheckForUpdates(manual: true)),
             ]),
             new(L.T("Aide", "Help"), "\uE897",
             [

@@ -4,6 +4,16 @@ internal sealed partial class TrayApp
 {
     // ── Mises à jour : état affiché en haut du panneau ──────────────────────────────────────────────
     System.Windows.Forms.Timer? _statusClear;
+    ToolStripMenuItem? _menuUpdate;
+
+    /// <summary>Entrée « mise à jour » du menu de l'icône : la version en attente, sinon la recherche.</summary>
+    void UpdateMenuItem()
+    {
+        if (_menuUpdate == null) return;
+        _menuUpdate.Text = _available is { } r && Updater.IsNewer(r)
+            ? L.T($"Installer la version {r.Version.ToString(3)}", $"Install version {r.Version.ToString(3)}")
+            : L.T("Rechercher les mises à jour", "Check for updates");
+    }
 
     void SetUpdateStatus(UpdateStatus? st, int clearAfterMs = 0)
     {
@@ -30,8 +40,9 @@ internal sealed partial class TrayApp
     /// <summary>Vérifie la dernière Release GitHub ; installe ou propose selon le réglage.</summary>
     async void CheckForUpdates(bool manual)
     {
-        if (manual) OpenSettings(SystemSection); // tout se suit dans les réglages
+        if (manual) ShowPopup(); // tout se suit dans le panneau : bouton animé et message en haut
         if (_updating) return;
+        if (manual && _available is { } waiting && Updater.IsNewer(waiting)) { await InstallUpdate(waiting); return; }
         if (manual && _popup.List.UpdateState is { Kind: UpdateKind.Busy }) return; // recherche déjà en cours
         if (!AppInfo.RepoConfigured)
         {
@@ -51,9 +62,12 @@ internal sealed partial class TrayApp
                 return;
             }
             _available = r;
+            _popup.List.UpdateAvailable = r.Version.ToString(3);
+            _popup.List.Invalidate();
+            UpdateMenuItem();
             if (_settings.AutoUpdate || manual) await InstallUpdate(r);
             else Balloon(L.T($"Mise à jour {r.Version.ToString(3)} disponible", $"Update {r.Version.ToString(3)} available"),
-                    L.T("Cliquez ici pour l'installer.", "Click here to install it."), ToolTipIcon.Info, () => { OpenSettings(SystemSection); _ = InstallUpdate(r); });
+                    L.T("Cliquez ici pour l'installer.", "Click here to install it."), ToolTipIcon.Info, () => { ShowPopup(); _ = InstallUpdate(r); });
         }
         catch (Exception ex)
         {
@@ -71,7 +85,7 @@ internal sealed partial class TrayApp
         {
             if (!_popup.Visible && SettingsForm.Open == null)
                 Balloon(L.T($"Mise à jour vers {v}…", $"Updating to {v}…"),
-                    L.T("Cliquez pour suivre l'installation.", "Click to follow the installation."), ToolTipIcon.Info, () => OpenSettings(SystemSection));
+                    L.T("Cliquez pour suivre l'installation.", "Click to follow the installation."), ToolTipIcon.Info, ShowPopup);
             SetUpdateStatus(new(L.T($"Téléchargement de la version {v}…", $"Downloading version {v}…"), 0, UpdateKind.Busy));
 
             var progress = new Progress<(long Read, long? Total)>(p =>

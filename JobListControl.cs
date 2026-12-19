@@ -39,11 +39,17 @@ internal sealed partial class JobListControl : Control
     public UpdateStatus? UpdateState { get; set; }
     public event Action? UpdateDismissed;
 
+    /// <summary>Version disponible mais pas encore installée (null = aucune) : le bouton de l'en-tête la signale.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public string? UpdateAvailable { get; set; }
+    /// <summary>Clic sur le bouton de mise à jour de l'en-tête : rechercher, ou installer la version disponible.</summary>
+    public event Action? UpdateClicked;
+
     /// <summary>Panneau épinglé : il reste affiché même quand on clique ailleurs.</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public bool Pinned { get; set; }
     public event Action? PinToggled;
-    Rectangle _pinButton, _gearButton;
+    Rectangle _pinButton, _gearButton, _updateButton;
     Point _mouse = new(-1, -1);
     int _hoverSub;
     public event Action? SettingsClicked;
