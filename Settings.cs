@@ -49,8 +49,9 @@ internal sealed class Settings
     /// <summary>Abonnement de chaque agent (clé : identifiant du fournisseur, ex. « claude »).</summary>
     public Dictionary<string, string> QuotaPlans { get; set; } = new();
 
-    /// <summary>Abonnement d'un agent ; QuotaPlan (réglage unique des versions 2.5 à 2.7.1) sert de valeur par défaut.</summary>
-    public string PlanFor(string provider) => QuotaPlans.TryGetValue(provider, out var p) ? p : QuotaPlan;
+    /// <summary>Abonnement d'un agent ; pour Claude, QuotaPlan (réglage unique des versions 2.5 à 2.7.1) sert de valeur par défaut.</summary>
+    public string PlanFor(string provider, string? fallback = null) =>
+        QuotaPlans.TryGetValue(provider, out var p) ? p : provider == "claude" ? QuotaPlan : fallback ?? QuotaPlan;
     public void SetPlan(string provider, string plan) => QuotaPlans[provider] = plan;
     /// <summary>La barre d'état (quota exact en terminal) a déjà été proposée aux utilisateurs du hook.</summary>
     public bool StatusLineOffered { get; set; }

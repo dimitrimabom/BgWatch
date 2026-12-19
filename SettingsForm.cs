@@ -324,7 +324,7 @@ internal sealed class SettingsForm : Form
         TextRenderer.DrawText(g, title, _fDesc, new Rectangle(x, r.Y + S(10), w, S(36)), color,
             TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
         string sub = st is { Kind: UpdateKind.Busy, Percent: double pc } ? $"{pc:0} %" + (st.Detail != null ? " · " + st.Detail : "")
-            : st?.Detail ?? (st == null && waiting == null ? L.T("Recherche auto. chaque jour", "Checked daily") : "");
+            : st?.Detail ?? (st == null && waiting == null ? L.T("Vérifiées chaque jour", "Checked daily") : "");
         TextRenderer.DrawText(g, sub, _fDesc, new Rectangle(x, r.Y + S(48), w, S(20)), Theme.Dim, One);
 
         var bottom = new Rectangle(x, r.Bottom - S(12) - S(30), w, S(30));
