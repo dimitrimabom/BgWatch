@@ -14,6 +14,10 @@ internal sealed class SettingsForm : Form
     public sealed record Button(string Title, string? Desc, string Label, Action Click) : Row(Title, Desc);
     /// <summary>Ligne « Mises à jour » : la recherche, le téléchargement et le résultat s'affichent ici même.</summary>
     public sealed record UpdateRow(string Title, string Idle, Func<UpdateStatus?> Get, string Label, Action Click) : Row(Title, Idle);
+    /// <summary>Valeur réglée par − / + (Maj+clic : pas plus grand). Step reçoit -1 ou +1 et l'état de Maj.</summary>
+    public sealed record Stepper(string Title, string? Desc, Func<string> Value, Action<int, bool> Step) : Row(Title, Desc);
+    /// <summary>Ligne d'information dont le texte change (ex. quota actuel) ; Accent : texte mis en avant à droite.</summary>
+    public sealed record Info(string Title, Func<string> Live, Func<string?> Accent) : Row(Title, "");
     public sealed record Section(string Name, string Icon, Row[] Rows);
 
     readonly Section[] _sections;
@@ -40,7 +44,9 @@ internal sealed class SettingsForm : Form
         KeyPreview = true;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
         ApplyTheme();
-        ClientSize = new Size(S(720), S(470));
+        // Assez haut pour la rubrique la plus longue (les options ne défilent pas).
+        int tallest = sections.Max(sec => S(66) + sec.Rows.Sum(RowHeight) + S(20));
+        ClientSize = new Size(S(720), Math.Max(S(470), tallest));
         Open = this;
     }
 
@@ -166,7 +172,7 @@ internal sealed class SettingsForm : Form
         y += S(50);
         foreach (var row in sec.Rows)
         {
-            int h = row is UpdateRow ? S(112) : row.Desc != null ? S(62) : S(48);
+            int h = RowHeight(row) - S(6);
             var r = new Rectangle(x, y, w, h);
             using (var p = Theme.RoundRect(r, S(6)))
             using (var b = new SolidBrush(Theme.Card)) g.FillPath(b, p);
@@ -174,6 +180,8 @@ internal sealed class SettingsForm : Form
             y += h + S(6);
         }
     }
+
+    int RowHeight(Row row) => (row is UpdateRow ? S(112) : row.Desc != null ? S(62) : S(48)) + S(6);
 
     int AddHit(Rectangle r, Action click)
     {
@@ -231,9 +239,12 @@ internal sealed class SettingsForm : Form
     void DrawRow(Graphics g, Row row, Rectangle r)
     {
         if (row is UpdateRow u) { DrawUpdate(g, u, r); return; }
+        if (row is Info info) row = info with { Desc = info.Live() };
         int controlW = row switch
         {
             Toggle => S(44),
+            Stepper => S(172),
+            Info i when i.Accent() is string a => TextRenderer.MeasureText(g, a, _fRow).Width + S(8),
             Choice c => ChoiceWidth(g, c),
             Button b => TextRenderer.MeasureText(g, b.Label, _fRow, Size.Empty, TextFormatFlags.NoPadding).Width + S(28),
             _ => 0,
@@ -286,6 +297,31 @@ internal sealed class SettingsForm : Form
                         One | TextFormatFlags.HorizontalCenter);
                     ox += ow;
                 }
+                break;
+            }
+            case Info i when i.Accent() is string a:
+                TextRenderer.DrawText(g, a, _fRow, new Rectangle(cx, r.Y, controlW, r.Height), Theme.Accent, One | TextFormatFlags.Right);
+                break;
+            case Stepper st:
+            {
+                var minus = new Rectangle(cx, cy - S(15), S(32), S(30));
+                var plus = new Rectangle(cx + controlW - S(32), cy - S(15), S(32), S(30));
+                var all = new Rectangle(cx, cy - S(15), controlW, S(30));
+                using (var p = Theme.RoundRect(all, S(6)))
+                using (var pen = new Pen(Theme.Border, S(1))) g.DrawPath(pen, p);
+                foreach (var (box, sign, glyph) in new[] { (minus, -1, "−"), (plus, 1, "+") })
+                {
+                    var inner = Rectangle.Inflate(box, -S(2), -S(2));
+                    int hit = AddHit(inner, () => { st.Step(sign, (ModifierKeys & Keys.Shift) != 0); Invalidate(); });
+                    if (hit == _hoverHit)
+                    {
+                        using var hp = Theme.RoundRect(inner, S(5));
+                        using var hb = new SolidBrush(Theme.CardHover);
+                        g.FillPath(hb, hp);
+                    }
+                    TextRenderer.DrawText(g, glyph, _fRow, inner, Theme.Text, One | TextFormatFlags.HorizontalCenter);
+                }
+                TextRenderer.DrawText(g, st.Value(), _fRow, new Rectangle(minus.Right, all.Y, plus.X - minus.Right, all.Height), Theme.Text, One | TextFormatFlags.HorizontalCenter);
                 break;
             }
             case Button b:
