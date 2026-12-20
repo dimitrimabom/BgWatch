@@ -1,6 +1,6 @@
 # BgWatch
 
-**English** · [Français](#français) · [Website](https://dimitrimabom.github.io/BgWatch/) · [Download](../../releases/latest)
+**English** · [Français](#français) · [Website](https://bgwatch.vercel.app/) · [Download](../../releases/latest)
 
 **See what is running in your terminals and in Claude Code, and how far it is, from the Windows taskbar.**
 
@@ -96,7 +96,7 @@ The Android app (Kotlin) is in `android\`: `cd android; .\gradlew assembleDebug`
 
 ## Français
 
-[English](#bgwatch) · [Site web](https://dimitrimabom.github.io/BgWatch/) · [Télécharger](../../releases/latest)
+[English](#bgwatch) · [Site web](https://bgwatch.vercel.app/) · [Télécharger](../../releases/latest)
 
 **Voyez ce qui tourne dans vos terminaux et dans Claude Code, et où ça en est, depuis la barre des tâches de Windows.**
 
