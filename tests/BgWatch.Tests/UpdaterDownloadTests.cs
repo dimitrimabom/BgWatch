@@ -7,6 +7,15 @@ using Xunit;
 namespace BgWatch.Tests;
 
 /// <summary>
+/// Ce test mesure le temps (une connexion « bloquée » au bout de quelques secondes) : il tourne seul, après les autres.
+/// En parallèle, le runner Windows de GitHub, très chargé, pouvait mettre plus d'une seconde à servir la première
+/// requête : le client abandonnait avant d'avoir reçu un octet, repartait de zéro sans en-tête Range, et le test échouait
+/// (« Expected: bytes=100000- / Actual: null »), une fois sur quelques exécutions.
+/// </summary>
+[CollectionDefinition("updater", DisableParallelization = true)]
+public class UpdaterCollection { }
+
+/// <summary>
 /// Le téléchargement de mise à jour doit survivre à une connexion qui se bloque en plein milieu
 /// (constaté en vrai : GitHub qui n'envoie plus rien après 2,7 Mo).
 /// Un petit serveur HTTP local simule ce blocage.
@@ -28,7 +37,7 @@ public class UpdaterDownloadTests : IDisposable
         _url = $"http://127.0.0.1:{port}/setup.exe";
         _http.Prefixes.Add($"http://127.0.0.1:{port}/");
         _http.Start();
-        Updater.StallTimeout = TimeSpan.FromSeconds(1);
+        Updater.StallTimeout = TimeSpan.FromSeconds(3); // marge pour un runner lent : 1 s ne suffisait pas toujours
         Updater.RetryPause = TimeSpan.FromMilliseconds(50);
     }
 
