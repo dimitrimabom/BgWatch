@@ -47,7 +47,6 @@ internal sealed class Settings
     public bool CardDetails { get; set; }
     /// <summary>Minutes sans activité avant « peut-être bloquée » ; 0 = jamais.</summary>
     public int StuckMinutes { get; set; } = 10;
-    public bool NotifyStuck { get; set; } = true;
     /// <summary>Abonnement Claude, pour l'estimation tant qu'aucun relevé réel n'existe.</summary>
     public string QuotaPlan { get; set; } = "Pro";
     /// <summary>Abonnement de chaque agent (clé : identifiant du fournisseur, ex. « claude »).</summary>
@@ -63,17 +62,16 @@ internal sealed class Settings
     /// <summary>Heure du bilan de la journée (0 = jamais) et dernier jour où il a été montré (« 2026-12-19 »).</summary>
     public int DailySummaryHour { get; set; }
     public string? DailySummaryShown { get; set; }
-    /// <summary>Notifications sur le téléphone via ntfy : désactivées par défaut, sujet tiré au hasard à l'activation.</summary>
-    public bool NtfyEnabled { get; set; }
-    public string NtfyServer { get; set; } = Ntfy.DefaultServer;
-    public string? NtfyTopic { get; set; }
     /// <summary>Appli Android sur le même Wi-Fi (2.10) : désactivée par défaut ; clé et identifiant créés à l'activation.</summary>
     public bool PhoneEnabled { get; set; }
     public string? PhoneKey { get; set; }
     public string? PhoneId { get; set; }
     public int PhonePort { get; set; } = PhoneLink.DefaultPort;
-    /// <summary>N'envoyer sur le téléphone (appli ou ntfy) que si personne n'a touché le PC depuis 2 minutes.</summary>
-    public bool NtfyOnlyAway { get; set; } = true;
+    /// <summary>N'envoyer sur le téléphone que si personne n'a touché le PC depuis 2 minutes.</summary>
+    public bool PhoneOnlyAway { get; set; } = true;
+    /// <summary>Ancien nom du réglage (avant 2.15) : lu une fois pour reprendre le choix, jamais réécrit.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? NtfyOnlyAway { get; set; }
     /// <summary>La barre d'état (quota exact en terminal) a déjà été proposée aux utilisateurs du hook.</summary>
     public bool StatusLineOffered { get; set; }
     /// <summary>Format des réglages, pour adapter ceux des versions précédentes.</summary>
@@ -96,7 +94,7 @@ internal sealed class Settings
         catch (Exception ex) { Log.Error(ex); s = new Settings { SettingsVersion = CurrentSettingsVersion }; }
         // Fichier modifié à la main : valeurs absentes ou hors limites ramenées à un état sûr.
         s.NotifyRules = (s.NotifyRules ?? new()).Where(r => r is { Match.Length: > 0 } && r.Kind is BgWatch.NotifyRules.Command or BgWatch.NotifyRules.Project).ToList();
-        if (!Ntfy.ValidServer(s.NtfyServer)) s.NtfyServer = Ntfy.DefaultServer;
+        if (s.NtfyOnlyAway is bool old) { s.PhoneOnlyAway = old; s.NtfyOnlyAway = null; s.Save(); }
         if (!DaySummary.Hours.Contains(s.DailySummaryHour)) s.DailySummaryHour = 0;
 
         if (s.SettingsVersion < 2)

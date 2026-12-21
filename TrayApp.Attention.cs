@@ -15,8 +15,11 @@ internal sealed partial class TrayApp
             _waiting[a.SessionId] = a;
             changed = true;
             if (_settings.NotifyClaudeWaiting)
-                Balloon(L.T($"{a.Agent} attend votre réponse", $"{a.Agent} is waiting for you") + (a.Project is string p ? " · " + p : ""),
-                    WaitingText(a), ToolTipIcon.Info);
+            {
+                string head = L.T($"{a.Agent} attend votre réponse", $"{a.Agent} is waiting for you") + (a.Project is string p ? " · " + p : "");
+                Balloon(head, WaitingText(a), ToolTipIcon.Info);
+                Phone(head, WaitingText(a), false);
+            }
         }
         foreach (var k in _waiting.Where(kv => DateTime.UtcNow - kv.Value.TimeUtc > WaitingFor).Select(kv => kv.Key).ToList())
             changed |= _waiting.Remove(k);

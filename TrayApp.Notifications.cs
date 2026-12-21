@@ -20,27 +20,6 @@ internal sealed partial class TrayApp
         if (_popup.Visible) _popup.Relayout();
     }
 
-    readonly HashSet<string> _stuckNotified = new();
-
-    /// <summary>Une seule notification par tâche qui semble bloquée ; elle repart de zéro si la tâche se remet en route.</summary>
-    void CheckStuck()
-    {
-        var now = DateTime.Now;
-        _stuckNotified.IntersectWith(_running.Where(j => j.IdleSince != null).Select(j => j.Key));
-        if (!_settings.Notify || !_settings.NotifyStuck) return;
-        foreach (var j in _running)
-        {
-            if (!j.IsStuck(_settings.StuckMinutes, now) || !_stuckNotified.Add(j.Key)) continue;
-            if (NotifyRules.Find(_settings.NotifyRules, j)?.Mode == NotifyMode.Never) continue; // « jamais » vaut aussi pour « bloquée »
-            Balloon(L.T("Peut-être bloquée : ", "Maybe stuck: ") + j.DisplayTitle,
-                L.T($"Aucune activité depuis {Fmt.Duration(now - j.IdleSince!.Value)}. Cliquez pour voir.",
-                    $"No activity for {Fmt.Duration(now - j.IdleSince!.Value)}. Click to see."),
-                ToolTipIcon.Warning, ShowPopup);
-            Phone(L.T("Peut-être bloquée : ", "Maybe stuck: ") + j.DisplayTitle,
-                L.T($"Aucune activité depuis {Fmt.Duration(now - j.IdleSince!.Value)}", $"No activity for {Fmt.Duration(now - j.IdleSince!.Value)}"), true);
-        }
-    }
-
     void NotifyWatched(JobSnapshot f)
     {
         string title = (Fmt.IsInterrupted(f) ? L.T("Interrompu : ", "Interrupted: ")
@@ -68,7 +47,7 @@ internal sealed partial class TrayApp
         && (NotifyRules.Decide(_settings.NotifyRules, f, _settings.NotifyFailuresAlways)
             // Un échec se signale quelle que soit sa durée (sauf réglage contraire) : c'est justement quand ça casse vite qu'on le rate.
             ?? ((f.Duration.TotalSeconds >= _settings.NotifyMinSeconds || (_settings.NotifyFailuresAlways && Fmt.IsRealFailure(f)))
-                && (!(f.FromClaude || f.FromAgent) || _settings.NotifyClaude)));   // l'agent affiche déjà lui-même le résultat de ses commandes
+                && (!f.FromClaude || _settings.NotifyClaude)));   // les commandes de Claude : il affiche déjà leur résultat ; une tâche annoncée par un agent (MCP) suit les règles normales
 
     /// <summary>Bilan de la journée, une fois par jour à l'heure choisie (rien si aucune tâche ne s'est terminée).</summary>
     void CheckDaySummary()
@@ -93,7 +72,6 @@ internal sealed partial class TrayApp
             _popup.List.TodayExpanded = true;
             ShowPopup();
         });
-        if (!manual) Phone(r.Title, r.Counts, r.Failed > 0);   // sur le téléphone : les chiffres seulement
     }
 
     // ── Règles par commande et par projet ─────────────────────────────────────────────────────────────
@@ -165,20 +143,14 @@ internal sealed partial class TrayApp
     }
 
     /// <summary>
-    /// Copie de la notification sur le téléphone (appli Android sur le même Wi-Fi, et/ou ntfy), si activé. <paramref name="force"/> : demandé explicitement
-    /// (« me prévenir quand elle se termine »), envoyé même quand l'utilisateur est au PC.
+    /// Copie de l'alerte sur le téléphone (appli BgWatch pour Android, même Wi-Fi), si elle est activée. Par défaut seulement quand vous n'êtes
+    /// pas au PC ; <paramref name="force"/> : demandé explicitement (« me prévenir quand elle se termine »), envoyé même si vous y êtes.
     /// </summary>
     void Phone(string title, string text, bool failed, bool force = false)
     {
-        bool app = _phoneLink != null, ntfy = _settings.NtfyEnabled && _settings.NtfyTopic != null;
-        if (!app && !ntfy) return;
-        if (_settings.NtfyOnlyAway && !force && !Ntfy.UserAway()) return;
-        _phoneLink?.Send(title, text, failed);
-        if (ntfy)
-        {
-            string server = _settings.NtfyServer, topic = _settings.NtfyTopic!;
-            _ = Task.Run(() => Ntfy.SendAsync(server, topic, title, text, failed));
-        }
+        if (_phoneLink == null) return;
+        if (_settings.PhoneOnlyAway && !force && !Presence.UserAway()) return;
+        _phoneLink.Send(title, text, failed);
     }
 
     void SetPinned(bool pinned)
