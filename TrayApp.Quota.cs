@@ -287,7 +287,7 @@ internal sealed partial class TrayApp
             .. DraftRows(id, remaining: false),
             new SettingsForm.Button(L.T("Enregistrer ces chiffres", "Save these figures"),
                 L.T("Depuis l'appli Claude → Réglages → Utilisation", "From the Claude app → Settings → Usage"),
-                L.T("Enregistrer", "Save"), () => SaveQuotaDraft(id, withFive: true)),
+                L.T("Enregistrer", "Save"), () => SaveQuotaDraft(id, withFive: true), L.T("Enregistré ✓", "Saved ✓")),
             new SettingsForm.Choice(L.T("Abonnement", "Plan"),
                 L.T("Base des estimations", "Basis for estimates"),
                 QuotaPlans,
@@ -339,7 +339,7 @@ internal sealed partial class TrayApp
                 }),
             new SettingsForm.Button(L.T("Enregistrer ces chiffres", "Save these figures"),
                 L.T("Sans enregistrement, la jauge garde l'ancien chiffre", "Without saving, the gauge keeps the old figure"),
-                L.T("Enregistrer", "Save"), () => SaveQuotaDraft(id, withFive: false)),
+                L.T("Enregistrer", "Save"), () => SaveQuotaDraft(id, withFive: false), L.T("Enregistré ✓", "Saved ✓")),
         ];
     }
 
@@ -354,7 +354,7 @@ internal sealed partial class TrayApp
             .. DraftRows(id, remaining: true, Five),
             new SettingsForm.Button(L.T("Enregistrer ces chiffres", "Save these figures"),
                 L.T("Antigravity → modèle → View Usage, groupe Gemini", "Antigravity → model picker → View Usage, Gemini group"),
-                L.T("Enregistrer", "Save"), () => SaveQuotaDraft(id, withFive: Five())),
+                L.T("Enregistrer", "Save"), () => SaveQuotaDraft(id, withFive: Five()), L.T("Enregistré ✓", "Saved ✓")),
             new SettingsForm.Choice(L.T("Abonnement", "Plan"),
                 L.T("AI Pro et AI Ultra : 5 h et semaine ; sinon la semaine", "AI Pro and AI Ultra: 5 h and week; otherwise week only"),
                 plans,

@@ -53,7 +53,7 @@ internal sealed partial class TrayApp
         new SettingsForm.Heading(L.T("Brancher un agent", "Connect an agent")),
         new SettingsForm.Button(L.T("Copier le prompt d'installation", "Copy the install prompt"),
             L.T("Collez-le dans une nouvelle conversation de votre agent (Claude Code, Codex, Gemini…) : il s'installe tout seul", "Paste it into a new conversation with your agent (Claude Code, Codex, Gemini…): it sets itself up"),
-            L.T("Copier", "Copy"), () => Clipboard.SetText(InstallPrompt())),
+            L.T("Copier", "Copy"), () => Clipboard.SetText(InstallPrompt()), L.T("Copié ✓", "Copied ✓")),
         new SettingsForm.Heading(L.T("Ce qu'ils annoncent", "What they announce")),
         new SettingsForm.Toggle(L.T("Afficher ce que les agents annoncent", "Show what agents announce"),
             L.T("Les tâches longues, leur avancement et les attentes de réponse apparaissent dans le panneau", "Long tasks, their progress and waits for your answer show in the panel"),
@@ -63,7 +63,7 @@ internal sealed partial class TrayApp
                 : L.T("Aucun pour l'instant", "None yet"), () => null),
         new SettingsForm.Button(L.T("Essayer avec une fausse tâche", "Try with a fake task"),
             L.T("Fait apparaître une tâche de démonstration dans le panneau", "Shows a demo task in the panel"),
-            L.T("Essayer", "Try"), RunAgentDemo),
+            L.T("Essayer", "Try"), RunAgentDemo, L.T("Lancé ✓", "Started ✓")),
         new SettingsForm.Info(L.T("Confidentialité", "Privacy"), () =>
             L.T("Tout reste sur ce PC : rien n'est envoyé sur Internet.", "Everything stays on this PC: nothing is sent over the Internet."), () => null),
     ], GroupAgents, L.T("Une seule étape : copiez le prompt et collez-le dans votre agent.", "One step: copy the prompt and paste it into your agent."));
@@ -74,6 +74,7 @@ internal sealed partial class TrayApp
     void RunAgentDemo()
     {
         _demoTimer?.Dispose();
+        ShowPopup(); // on voit tout de suite la tâche arriver dans le panneau
         int step = 0;
         var id = "demo-" + DateTime.Now.Ticks;
         var now = () => DateTime.UtcNow;

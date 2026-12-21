@@ -18,7 +18,32 @@ internal sealed class SettingsForm : Form
     }
     public sealed record Toggle(string Title, string? Desc, Func<bool> Get, Action<bool> Set) : Row(Title, Desc);
     public sealed record Choice(string Title, string? Desc, string[] Options, Func<int> Get, Action<int> Set) : Row(Title, Desc);
-    public sealed record Button(string Title, string? Desc, string Label, Action Click) : Row(Title, Desc);
+    /// <summary>Bouton d'action. <paramref name="Done"/> : ce qu'il affiche 2 secondes après le clic, pour prouver que ça a marché.</summary>
+    public sealed record Button(string Title, string? Desc, string Label, Action Click, string? Done = null) : Row(Title, Desc);
+
+    static string DoneText(Button b) => b.Done is { Length: > 0 } d ? d : L.T("Fait ✓", "Done ✓");
+
+    /// <summary>Titres des boutons qui viennent d'être cliqués, avec l'heure de fin de leur confirmation.</summary>
+    readonly Dictionary<string, DateTime> _flashed = new();
+    System.Windows.Forms.Timer? _flashTimer;
+
+    bool IsFlashing(Button b) => _flashed.TryGetValue(b.Title, out var until) && until > DateTime.Now;
+
+    void Flash(Button b)
+    {
+        _flashed[b.Title] = DateTime.Now.AddMilliseconds(2000);
+        Invalidate();
+        _flashTimer ??= new System.Windows.Forms.Timer { Interval = 2100 };
+        _flashTimer.Tick -= EndFlash;
+        _flashTimer.Tick += EndFlash;
+        _flashTimer.Stop(); _flashTimer.Start();
+    }
+
+    /// <summary>Diagnostic (--render-settings --sample-flash) : montre la confirmation de tous les boutons.</summary>
+    internal void FlashAll() { foreach (var s in _sections) foreach (var r in s.Rows) if (r is Button b) Flash(b); }
+
+    void EndFlash(object? s, EventArgs e) { _flashTimer?.Stop(); Invalidate(); }
+
     /// <summary>Ligne « Mises à jour » : la recherche, le téléchargement et le résultat s'affichent ici même.</summary>
     /// <summary>Valeur réglée par − / + (Maj+clic : pas plus grand). Step reçoit -1 ou +1 et l'état de Maj.</summary>
     public sealed record Stepper(string Title, string? Desc, Func<string> Value, Action<int, bool> Step) : Row(Title, Desc);
@@ -341,7 +366,8 @@ internal sealed class SettingsForm : Form
         Stepper => S(172),
         Info i when i.Accent() is string a => TextRenderer.MeasureText(a, _fRow ?? Font).Width + S(8),
         Choice c => c.Options.Sum(o => TextRenderer.MeasureText(o, _fDesc ?? Font, Size.Empty, TextFormatFlags.NoPadding).Width + S(20)),
-        Button b => TextRenderer.MeasureText(b.Label, _fRow ?? Font, Size.Empty, TextFormatFlags.NoPadding).Width + S(28),
+        Button b => Math.Max(TextRenderer.MeasureText(b.Label, _fRow ?? Font, Size.Empty, TextFormatFlags.NoPadding).Width,
+            TextRenderer.MeasureText(DoneText(b), _fRow ?? Font, Size.Empty, TextFormatFlags.NoPadding).Width) + S(28),
         _ => 0,
     };
 
@@ -392,7 +418,9 @@ internal sealed class SettingsForm : Form
         string title = st?.Text
             ?? (waiting != null ? L.T($"Version {waiting} disponible", $"Version {waiting} available") : L.T("Mises à jour", "Updates"));
         var color = st?.Kind == UpdateKind.Error ? (Theme.IsLight ? Color.FromArgb(0xc4, 0x2b, 0x1c) : Color.FromArgb(0xff, 0x99, 0xa4))
+            : st?.Kind == UpdateKind.Done ? Theme.Ok
             : waiting != null && st == null ? Theme.Accent : Theme.Text;
+        if (st?.Kind == UpdateKind.Done) title = "✓ " + title;
         TextRenderer.DrawText(g, title, _fDesc, new Rectangle(x, r.Y + S(10), w, S(36)), color,
             TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
         string sub = st is { Kind: UpdateKind.Busy, Percent: double pc } ? $"{pc:0} %" + (st.Detail != null ? " · " + st.Detail : "")
@@ -515,15 +543,16 @@ internal sealed class SettingsForm : Form
             case Button b:
             {
                 var br = new Rectangle(cx, cy - S(15), controlW, S(30));
-                int hit = AddHit(br, b.Click);
+                int hit = AddHit(br, () => { b.Click(); if (b.Done != "") Flash(b); });
+                bool done = IsFlashing(b);
                 using (var p = Theme.RoundRect(br, S(6)))
                 {
-                    using var fill = new SolidBrush(hit == _hoverHit ? Theme.CardHover : Theme.Bg);
+                    using var fill = new SolidBrush(hit == _hoverHit && !done ? Theme.CardHover : Theme.Bg);
                     g.FillPath(fill, p);
-                    using var pen = new Pen(Theme.Border, S(1));
+                    using var pen = new Pen(done ? Theme.Ok : Theme.Border, S(done ? 2 : 1));
                     g.DrawPath(pen, p);
                 }
-                TextRenderer.DrawText(g, b.Label, _fRow, br, Theme.Text, One | TextFormatFlags.HorizontalCenter);
+                TextRenderer.DrawText(g, done ? DoneText(b) : b.Label, _fRow, br, done ? Theme.Ok : Theme.Text, One | TextFormatFlags.HorizontalCenter);
                 break;
             }
         }

@@ -85,7 +85,7 @@ internal sealed partial class TrayApp
                     _settings.Save();
                     StartPhoneLink();
                     RefreshPhoneRows();
-                });
+                }, "");
         }
 
         yield return new SettingsForm.Toggle(L.T("Ou via ntfy (aussi hors Wi-Fi)", "Or through ntfy (also away from Wi-Fi)"),
