@@ -88,6 +88,57 @@ jobs:
         shell: pwsh
         run: .\release.ps1 -Version ${{ steps.v.outputs.version }}
 
+      # Signature des deux installateurs par SignPath Foundation (projets libres, voir CODE_SIGNING_POLICY.md).
+      # Tant que le secret SIGNPATH_API_TOKEN n'existe pas (admission pas encore obtenue), ces étapes sont sautées
+      # et la Release part sans signature, comme avant.
+      - name: Signature prévue ?
+        id: sp
+        shell: pwsh
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+        run: '"on=$([bool]$env:SIGNPATH_API_TOKEN)".ToLower() >> $env:GITHUB_OUTPUT'
+
+      - name: Installateurs à signer
+        id: unsigned
+        if: steps.sp.outputs.on == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-setups
+          path: |
+            dist/BgWatch-Setup-${{ steps.v.outputs.version }}.exe
+            dist/BgWatch-x86-Setup-${{ steps.v.outputs.version }}.exe
+
+      - name: Signature SignPath
+        if: steps.sp.outputs.on == 'true'
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: BgWatch
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: setups
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: dist-signed
+
+      # Les installateurs signés remplacent les autres, et leurs empreintes sont recalculées :
+      # la mise à jour automatique de BgWatch vérifie le fichier .sha256.
+      - name: Installateurs signés et empreintes
+        if: steps.sp.outputs.on == 'true'
+        shell: pwsh
+        run: |
+          $v = "${{ steps.v.outputs.version }}"
+          foreach ($n in "BgWatch-Setup-$v.exe", "BgWatch-x86-Setup-$v.exe") {
+            $signed = Get-ChildItem dist-signed -Recurse -Filter $n | Select-Object -First 1
+            if (-not $signed) { throw "SignPath n'a pas rendu $n." }
+            $sig = Get-AuthenticodeSignature $signed.FullName
+            if ($sig.Status -ne 'Valid') { throw "$n : signature $($sig.Status)." }
+            Copy-Item $signed.FullName "dist/$n" -Force
+            $hash = (Get-FileHash "dist/$n" -Algorithm SHA256).Hash.ToLower()
+            [IO.File]::WriteAllText("dist/$n.sha256", "$hash  $n`n", (New-Object Text.UTF8Encoding $false))
+            Write-Host "$n signé par : $($sig.SignerCertificate.Subject)"
+          }
+
       - uses: actions/download-artifact@v4
         with:
           name: android

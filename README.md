@@ -220,3 +220,7 @@ L'appli Android (Kotlin) est dans `android\` : `cd android; .\gradlew assembleDe
   </a>
   <br><sub>Developed by · Développé par <a href="https://www.altplus.dev/"><b>altplus</b></a> — <a href="LICENSE">MIT</a></sub>
 </p>
+
+## Signature du code / Code signing
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). Voir / see [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
