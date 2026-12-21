@@ -88,7 +88,9 @@ internal sealed partial class JobListControl : Control
     void DrawGauge(Graphics g, Rectangle r, string label, QuotaWindowState w)
     {
         const TextFormatFlags One = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
-        string value = w.Percent is double p ? (w.Estimated ? "≈ " : "") + Fmt.Percent(Math.Min(p, 999)) : "—";
+        // Une estimation au-delà de 100 % n'a pas de sens (la limite n'est pas dépassée de 72 %) : le rapport
+        // % / dollar par défaut est trop haut pour cet usage. On affiche « ≥ 100 % » et on invite à saisir le vrai chiffre.
+        string value = w.Percent is double p ? (w.Estimated && p >= 100 ? "≥ " + Fmt.Percent(100) : (w.Estimated ? "≈ " : "") + Fmt.Percent(Math.Min(p, 999))) : "—";
         var color = w.Percent is double v ? (v >= 95 ? Theme.Err : v >= 80 ? Theme.Warn : Theme.Accent) : Theme.Dim;
         TextRenderer.DrawText(g, label, _fSmall, new Rectangle(r.X, r.Y, r.Width, S(18)), Theme.Sub, One | TextFormatFlags.Left);
         TextRenderer.DrawText(g, value, _fTitle, new Rectangle(r.X, r.Y, r.Width, S(18)), color, One | TextFormatFlags.Right);
@@ -148,6 +150,9 @@ internal sealed partial class JobListControl : Control
         else
             lines.Add(L.T("« ≈ » : dernier relevé + consommation de Claude Code sur ce PC depuis.\nL'usage sur claude.ai ou le téléphone n'apparaît qu'au relevé suivant. Cliquez pour en saisir un.",
                 "\"≈\": last reading + Claude Code usage on this PC since then.\nUsage on claude.ai or your phone only shows at the next reading. Click to enter one."));
+        if (q.FiveHour.Estimated && q.FiveHour.Percent >= 100 || q.SevenDay.Estimated && q.SevenDay.Percent >= 100)
+            lines.Add(L.T("« ≥ 100 % » : l'estimation dépasse la limite, donc elle est trop haute. Cliquez et saisissez le vrai chiffre\nde l'appli Claude : BgWatch se cale dessus et l'écart disparaît.",
+                "\"≥ 100%\": the estimate is above the limit, so it is too high. Click and enter the real figure\nfrom the Claude app: BgWatch calibrates on it and the gap goes away."));
         lines.Add(L.T($"Sur ce PC : {CostText(q.FiveHour.LocalCost)} sur 5 h, {CostText(q.SevenDay.LocalCost)} sur 7 jours (équivalent API).",
             $"On this PC: {CostText(q.FiveHour.LocalCost)} over 5 h, {CostText(q.SevenDay.LocalCost)} over 7 days (API equivalent)."));
         lines.Add(QuotaTimes(q));
