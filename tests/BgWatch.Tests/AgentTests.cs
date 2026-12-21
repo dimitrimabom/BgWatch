@@ -103,10 +103,10 @@ public class McpServerTests
     }
 
     [Fact]
-    public void Tools_list_offers_the_four_tools()
+    public void Tools_list_offers_the_five_tools()
     {
         var names = Reply("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""")["result"]!["tools"]!.AsArray().Select(t => t!["name"]!.GetValue<string>());
-        Assert.Equal(["task_start", "task_update", "task_end", "needs_input"], names);
+        Assert.Equal(["task_start", "task_update", "task_end", "needs_input", "report_quota"], names);
     }
 
     [Fact]

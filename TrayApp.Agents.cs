@@ -7,8 +7,8 @@ internal sealed partial class TrayApp
 
     /// <summary>Phrase que l'agent range dans ses instructions permanentes : sans elle, il ne pense pas à annoncer son travail.</summary>
     internal static string AgentInstruction() => L.T(
-        "Quand tu lances un travail long (plus d'une minute : refonte, recherche, plan en plusieurs étapes), annonce-le à BgWatch avec l'outil bgwatch task_start, mets-le à jour avec task_update (étape en cours, pourcentage seulement s'il est réel) et termine toujours par task_end. Si tu es bloqué en attendant ma réponse, appelle needs_input.",
-        "When you start long work (over a minute: refactor, research, multi-step plan), announce it to BgWatch with the bgwatch task_start tool, update it with task_update (current step, a percentage only if it is real) and always finish with task_end. If you are blocked waiting for my answer, call needs_input.");
+        "Quand tu lances un travail long (plus d'une minute : refonte, recherche, plan en plusieurs étapes), annonce-le à BgWatch avec l'outil bgwatch task_start, mets-le à jour avec task_update (étape en cours, pourcentage seulement s'il est réel) et termine toujours par task_end. Si tu es bloqué en attendant ma réponse, appelle needs_input. Si tu es Claude et que tu disposes d'un outil qui donne les limites de mon abonnement (par exemple get_usage dans l'appli de bureau), appelle bgwatch report_quota avec ses chiffres exacts au début et à la fin de chaque travail long, sans jamais les deviner.",
+        "When you start long work (over a minute: refactor, research, multi-step plan), announce it to BgWatch with the bgwatch task_start tool, update it with task_update (current step, a percentage only if it is real) and always finish with task_end. If you are blocked waiting for my answer, call needs_input. If you are Claude and have a tool that returns my plan limits (for example get_usage in the desktop app), call bgwatch report_quota with its exact numbers at the start and end of each long piece of work, never guessing them.");
 
     /// <summary>
     /// Le prompt à coller dans une nouvelle conversation de n'importe quel agent : l'agent s'installe lui-même

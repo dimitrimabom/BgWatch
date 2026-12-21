@@ -206,9 +206,12 @@ internal static class QuotaEstimator
 /// <summary>Relevés réels du quota, dans <c>~/.bgwatch/quota-snapshots.json</c>.</summary>
 internal static class QuotaSnapshots
 {
-    public static string FilePath => Path.Combine(Settings.Dir, "quota-snapshots.json");
+    /// <summary>Pour les tests : dossier à la place de ~/.bgwatch.</summary>
+    internal static string? DirOverride;
+    static string Dir => DirOverride ?? Settings.Dir;
+    public static string FilePath => Path.Combine(Dir, "quota-snapshots.json");
     /// <summary>Fichier qu'une session Claude (ou un autre outil) peut déposer : il est fusionné puis supprimé.</summary>
-    public static string InboxPath => Path.Combine(Settings.Dir, "quota-snapshot.json");
+    public static string InboxPath => Path.Combine(Dir, "quota-snapshot.json");
 
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
@@ -236,6 +239,15 @@ internal static class QuotaSnapshots
         return list;
     }
 
+    /// <summary>Dépose un relevé dans la boîte (fichier temporaire puis renommage) ; le panneau le fusionne au prochain tour.</summary>
+    public static void Drop(QuotaSnapshot s)
+    {
+        Directory.CreateDirectory(Dir);
+        var tmp = InboxPath + "." + Environment.ProcessId + ".tmp";
+        File.WriteAllText(tmp, JsonSerializer.Serialize(s));
+        File.Move(tmp, InboxPath, overwrite: true);
+    }
+
     static bool Valid(QuotaSnapshot s) =>
         s.Provider.Length > 0 && s.Windows.Length > 0 && s.Windows.All(w => w.Percent is >= 0 and <= 1000);
 
@@ -252,7 +264,7 @@ internal static class QuotaSnapshots
     {
         try
         {
-            Directory.CreateDirectory(Settings.Dir);
+            Directory.CreateDirectory(Dir);
             File.WriteAllText(FilePath, JsonSerializer.Serialize(list, Json));
         }
         catch (Exception ex) { Log.Error(ex); }

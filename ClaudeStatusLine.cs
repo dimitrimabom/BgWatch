@@ -74,10 +74,7 @@ internal static class ClaudeStatusLine
             var snap = Parse(stdin.ReadToEnd(), DateTime.UtcNow);
             if (snap != null)
             {
-                Directory.CreateDirectory(Settings.Dir);
-                var tmp = QuotaSnapshots.InboxPath + "." + Environment.ProcessId + ".tmp";
-                File.WriteAllText(tmp, JsonSerializer.Serialize(snap));
-                File.Move(tmp, QuotaSnapshots.InboxPath, overwrite: true);
+                QuotaSnapshots.Drop(snap);
                 line = Line(snap);
             }
         }
