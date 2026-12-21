@@ -9,6 +9,35 @@ internal sealed partial class JobListControl : Control
     /// <summary>Clic sur une carte (identifiant de l'agent) : saisir le vrai chiffre.</summary>
     public event Action<string>? QuotaClicked;
 
+    /// <summary>Conseil « vers qui basculer » (2.17) sous les quotas ; désactivable dans les réglages.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool ShowAdvice { get; set; } = true;
+    Advice? _advice;
+
+    static string AdviceTitle(Advice a) => L.T($"Pour la suite, utilisez {a.To}", $"For what's next, use {a.To}");
+
+    static string AdviceLine(Advice a) => L.T(
+        $"{a.From} est à {Fmt.Percent(a.FromPercent)} sur {a.Window} · {a.To} à {Fmt.Percent(a.ToPercent)}",
+        $"{a.From} is at {Fmt.Percent(a.FromPercent)} on {a.Window} · {a.To} at {Fmt.Percent(a.ToPercent)}");
+
+    string AdviceTip(Advice a) => string.Join("\n",
+        AdviceTitle(a) + " : " + AdviceLine(a) + ".",
+        a.FromResetsAt is DateTime rs ? L.T($"{a.From} se remet à zéro {ResetText(rs.ToLocalTime())}.", $"{a.From} resets {ResetText(rs.ToLocalTime())}.") : "",
+        L.T("Conseil d'après les jauges de chaque agent, jamais comparées entre elles. Désactivable : Réglages → Quotas.",
+            "Advice from each agent's own gauges, never compared with one another. Turn it off in Settings → Quotas.")).Trim();
+
+    void DrawAdvice(Graphics g, Rectangle r, Advice a)
+    {
+        const TextFormatFlags One = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.Left;
+        using (var path = Theme.RoundRect(r, S(8)))
+        using (var b = new SolidBrush(Theme.Card)) g.FillPath(b, path);
+        using (var path = Theme.RoundRect(new Rectangle(r.X, r.Y, S(4), r.Height), S(2)))
+        using (var b = new SolidBrush(Theme.Accent)) g.FillPath(b, path);
+        int x = r.X + S(14), cw = r.Width - S(28);
+        TextRenderer.DrawText(g, AdviceTitle(a), _fTitle, new Rectangle(x, r.Y + S(5), cw, S(20)), Theme.Text, One);
+        TextRenderer.DrawText(g, AdviceLine(a), _fSmall, new Rectangle(x, r.Y + S(25), cw, S(16)), Theme.Sub, One);
+    }
+
     /// <summary>Sessions Claude qui attendent une réponse de l'utilisateur.</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public IReadOnlyList<ClaudeAttention> Waiting { get; set; } = [];

@@ -79,7 +79,7 @@ internal sealed partial class JobListControl : Control
     /// <summary>Vrai champ de saisie (collage, sélection, IME), posé sur la ligne de filtres dessinée.</summary>
     readonly TextBox _search = new() { BorderStyle = BorderStyle.None, Visible = false, TabStop = false };
 
-    enum Kind { Header, Waiting, Quota, Update, Warning, Empty, Card, Group, Section, Row, TodayHeader, HistFilter, HistDay, HistProject, HistMerged, HistEmpty, TodayRow }
+    enum Kind { Header, Waiting, Quota, Advice, Update, Warning, Empty, Card, Group, Section, Row, TodayHeader, HistFilter, HistDay, HistProject, HistMerged, HistEmpty, TodayRow }
     readonly record struct Item(Kind Kind, Rectangle Rect, JobSnapshot? Job, int Index = 0);
 
     readonly List<Item> _items = new();
@@ -147,6 +147,14 @@ internal sealed partial class JobListControl : Control
             _items.Add(new Item(Kind.Quota, new Rectangle(pad, y, w, qh), null, qi));
             y += qh;
         }
+        if (ShowAdvice && QuotaAdvice.Compute(Quotas, DateTime.Now) is Advice adv)
+        {
+            _advice = adv;
+            y += S(6);
+            _items.Add(new Item(Kind.Advice, new Rectangle(pad, y, w, S(46)), null));
+            y += S(46);
+        }
+        else _advice = null;
         if (Quotas.Count > 0) y += S(10);
         // La mise à jour se suit dans les réglages (2.7.3) : le panneau n'en garde que le bouton ⬇ de l'en-tête.
         if (Warning != null)

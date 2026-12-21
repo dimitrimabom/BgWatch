@@ -320,6 +320,8 @@ internal static class Program
                 if (args.Contains("--sample-codex"))
                     list.Quotas = list.Quotas.Append(CodexQuotaProvider.Build(new CodexLimits(now.AddMinutes(-3),
                         [new CodexWindow(12, 300, now.AddHours(3)), new CodexWindow(41, 10080, now.AddDays(2))], "Plus"), now)).ToList();
+                if (args.Contains("--sample-advice"))
+                    list.Quotas = list.Quotas.Select((q, i) => i == 0 ? q with { FiveHour = q.FiveHour with { Percent = 92, Estimated = false, ResetsAt = now.AddHours(2) } } : q).ToList();
                 if (sample) list.Running = list.Running.Where((_, i) => i != 2).ToList(); // capture de la page web : pas plus haute qu'avant
             }
             if (args.Contains("--sample-today"))

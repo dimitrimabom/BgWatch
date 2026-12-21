@@ -225,6 +225,9 @@ internal sealed partial class TrayApp
             new SettingsForm.Toggle(L.T("Me prévenir quand une limite approche", "Alert me when a limit is near"),
                 L.T("Avant la remise à zéro, ou quand une conversation devient très lourde", "Before the reset, or when a conversation gets very heavy"),
                 () => _settings.QuotaAlerts, v => { _settings.QuotaAlerts = v; _settings.Save(); }) { Enabled = () => _settings.ShowQuota },
+            new SettingsForm.Toggle(L.T("Conseiller vers quel agent basculer", "Suggest which agent to switch to"),
+                L.T("Dans le panneau, quand un agent approche de sa limite et qu'un autre a de la marge (chiffres relevés seulement)", "In the panel, when one agent nears its limit and another has room (measured figures only)"),
+                () => _settings.QuotaAdvice, v => { _settings.QuotaAdvice = v; _settings.Save(); PushToList(); }) { Enabled = () => _settings.ShowQuota },
         };
         foreach (var h in HistoryRows()) rows.Add(h);
         if (agents.Count == 0)

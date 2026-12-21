@@ -10,6 +10,7 @@ internal sealed partial class TrayApp
     void PushToList()
     {
         _popup.List.GroupByProject = _settings.GroupByProject;
+        _popup.List.ShowAdvice = _settings.QuotaAdvice;
         _popup.List.CardDetails = _settings.CardDetails;
         _popup.List.StuckMinutes = _settings.StuckMinutes;
         _popup.List.Running = _running;

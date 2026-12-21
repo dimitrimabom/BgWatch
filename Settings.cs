@@ -35,6 +35,8 @@ internal sealed class Settings
     public bool ShowQuota { get; set; } = true;
     /// <summary>Alertes : limite atteinte avant la remise à zéro, conversation très lourde.</summary>
     public bool QuotaAlerts { get; set; } = true;
+    /// <summary>Conseil « vers qui basculer » sous les quotas du panneau (2.17).</summary>
+    public bool QuotaAdvice { get; set; } = true;
     /// <summary>Notifier quand une session Claude attend une autorisation ou une réponse.</summary>
     public bool NotifyClaudeWaiting { get; set; } = true;
     /// <summary>Afficher ce que les agents annoncent par le serveur MCP (2.12).</summary>
