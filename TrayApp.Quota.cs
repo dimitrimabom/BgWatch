@@ -66,6 +66,17 @@ internal sealed partial class TrayApp
 
     void QuotaLoop()
     {
+        try
+        {
+            // Première fois : reprend ce que les journaux gardent encore (90 jours), pour que l'historique ne parte pas de zéro.
+            if (UsageHistory.NeedsBackfill)
+            {
+                var back = TimeSpan.FromDays(90);
+                var c = new ClaudeUsageLog(keep: back); if (c.Exists) UsageHistory.Record("claude", c.Refresh(DateTime.UtcNow));
+                var a = new AntigravityUsageLog(keep: back); if (a.Exists) UsageHistory.Record("antigravity", a.Refresh(DateTime.UtcNow));
+            }
+        }
+        catch (Exception ex) { Log.Error(ex); }
         while (!_stop)
         {
             try
@@ -215,6 +226,7 @@ internal sealed partial class TrayApp
                 L.T("Avant la remise à zéro, ou quand une conversation devient très lourde", "Before the reset, or when a conversation gets very heavy"),
                 () => _settings.QuotaAlerts, v => { _settings.QuotaAlerts = v; _settings.Save(); }) { Enabled = () => _settings.ShowQuota },
         };
+        foreach (var h in HistoryRows()) rows.Add(h);
         if (agents.Count == 0)
             rows.Add(new SettingsForm.Info(L.T("Aucun agent compatible", "No compatible agent"),
                 () => L.T("Installez un agent (Claude Code, Codex, Antigravity, Cursor, Copilot) pour suivre son quota", "Install an agent (Claude Code, Codex, Antigravity, Cursor, Copilot) to track its quota"), () => null));
@@ -232,6 +244,24 @@ internal sealed partial class TrayApp
         return new(L.T("Quotas", "Quotas"), "\uEC4A", rows.ToArray(), GroupWatch,
             L.T("Ce qu'il reste sur chaque abonnement, à caler sur le vrai chiffre.", "What is left on each plan, to calibrate on the real figure."));
     }
+
+    /// <summary>Consommation passée de chaque agent dont BgWatch lit les journaux, au-delà des 8 jours relus (coût équivalent tarif API).</summary>
+    IEnumerable<SettingsForm.Row> HistoryRows()
+    {
+        var shown = new[] { (Id: "claude", Name: "Claude"), (Id: "antigravity", Name: "Antigravity") }
+            .Where(a => UsageHistory.Since(a.Id) != null).ToList();
+        if (shown.Count == 0) yield break;
+        yield return new SettingsForm.Heading(L.T("Consommation passée (équivalent tarif API)", "Past usage (API-rate equivalent)"));
+        foreach (var a in shown)
+        {
+            var id = a.Id;
+            yield return new SettingsForm.Info(a.Name,
+                () => L.T("Depuis le ", "Since ") + (UsageHistory.Since(id) is DateTime d ? d.ToString("d MMM yyyy") : "—"),
+                () => $"7 {L.T("j", "d")} {Usd(UsageHistory.Total(id, 7))}  ·  30 {L.T("j", "d")} {Usd(UsageHistory.Total(id, 30))}  ·  90 {L.T("j", "d")} {Usd(UsageHistory.Total(id, 90))}  ·  12 {L.T("mois", "mo")} {Usd(UsageHistory.Total(id, 365))}");
+        }
+    }
+
+    static string Usd(double v) => v < 10 ? $"${v:0.00}" : $"${v:0}";
 
     static string In(TimeSpan d) => d.TotalHours >= 1 ? $"{(int)d.TotalHours} h {d.Minutes:00}" : $"{Math.Max(0, d.Minutes)} min";
 
