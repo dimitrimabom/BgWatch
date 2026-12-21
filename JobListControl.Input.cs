@@ -93,6 +93,7 @@ internal sealed partial class JobListControl : Control
         _hover = h;
         string? tip = h >= 0 && _items[h].Job is { } hj ? WithResources(TipText(hj.CommandLine), hj)
             : h >= 0 && _items[h].Kind == Kind.Quota ? QuotaTip(Quotas[_items[h].Index])
+            : h >= 0 && _items[h].Kind == Kind.Advice && _advice != null ? AdviceTip(_advice)
             : h >= 0 && _items[h].Kind == Kind.Header && _gearButton.Contains(e.Location) ? L.T("Réglages", "Settings")
             : h >= 0 && _items[h].Kind == Kind.Header && _updateButton.Contains(e.Location) ? UpdateTip()
             : h >= 0 && _items[h].Kind == Kind.Header

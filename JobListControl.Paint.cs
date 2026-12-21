@@ -47,6 +47,10 @@ internal sealed partial class JobListControl : Control
                     DrawQuota(g, r, Quotas[it.Index], i == _hover, i == 0 || _items[i - 1].Kind != Kind.Quota, i + 1 >= _items.Count || _items[i + 1].Kind != Kind.Quota);
                     break;
 
+                case Kind.Advice:
+                    if (_advice != null) DrawAdvice(g, r, _advice);
+                    break;
+
                 case Kind.Update:
                     DrawUpdate(g, r);
                     break;
