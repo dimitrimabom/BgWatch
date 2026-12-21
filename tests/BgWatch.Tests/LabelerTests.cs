@@ -5,7 +5,7 @@ using Xunit;
 namespace BgWatch.Tests;
 
 /// <summary>Étiquettes explicites : l'action ET son objet. Testées en français (langue de l'auteur).</summary>
-[Collection("culture")]
+[Collection("Language")]
 public class LabelerTests : IDisposable
 {
     readonly bool _old = L.Fr;
@@ -85,7 +85,7 @@ public class LabelerTests : IDisposable
         Assert.Null(Labeler.Label("curl https://example.com:8443/x", Proj, ["Fetched https://example.com:8443/x"]).ServerUrl);
 }
 
-[Collection("culture")]
+[Collection("Language")]
 public class ToolProgressTests : IDisposable
 {
     readonly bool _old = L.Fr;

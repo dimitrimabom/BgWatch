@@ -121,6 +121,16 @@ internal static class McpServer
 
     static JsonObject Call(string tool, JsonObject a)
     {
+        var r = CallTool(tool, a);
+        // Pendant une demande d'actualisation (bouton de la carte Claude), on le rappelle à l'agent dans la réponse de ses annonces.
+        if (tool is "task_start" or "task_end" or "needs_input" && r["isError"] == null && QuotaRefresh.Pending(DateTime.UtcNow) != null
+            && r["content"] is JsonArray c)
+            c.Add(Obj(("type", "text"), ("text", QuotaRefresh.AgentHint)));
+        return r;
+    }
+
+    static JsonObject CallTool(string tool, JsonObject a)
+    {
         string? S(string k) => a[k] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
         double? Num(string k) => a[k] is JsonValue v && v.TryGetValue<double>(out var d) ? d : null;
         switch (tool)
@@ -157,6 +167,7 @@ internal static class McpServer
         string? p = string.IsNullOrWhiteSpace(plan) ? null : new string(plan.Where(c => !char.IsControl(c)).Take(30).ToArray()).Trim();
         try { QuotaSnapshots.Drop(new QuotaSnapshot("claude", nowUtc, p, "agent", windows.ToArray())); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Text("BgWatch could not store the reading", true); }
+        QuotaRefresh.Clear();
         return Text("ok");
     }
 

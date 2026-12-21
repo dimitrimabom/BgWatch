@@ -4,6 +4,7 @@ using Xunit;
 
 namespace BgWatch.Tests;
 
+[Collection("Language")]
 public class AgentInboxTests : IDisposable
 {
     readonly bool _old = L.Fr;

@@ -3,6 +3,7 @@ using Xunit;
 
 namespace BgWatch.Tests;
 
+[Collection("Language")]
 public class ResourceTrackTests : IDisposable
 {
     readonly bool _old = L.Fr;

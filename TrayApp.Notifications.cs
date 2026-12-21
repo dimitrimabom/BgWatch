@@ -17,6 +17,7 @@ internal sealed partial class TrayApp
         _popup.List.Finished = _finished.ToList();
         _popup.List.Today = _today.ToList();
         _popup.List.Watched = new HashSet<string>(_watched);
+        _popup.List.QuotaRefreshPending = _refreshSince != null;
         _popup.List.Chained = _chains.ToDictionary(kv => kv.Key, kv => kv.Value.Command);
         _popup.List.NotifyRules = _settings.NotifyRules;
         if (_popup.Visible) _popup.Relayout();

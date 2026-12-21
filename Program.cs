@@ -324,6 +324,7 @@ internal static class Program
                     list.Quotas = list.Quotas.Select((q, i) => i == 0 ? q with { FiveHour = q.FiveHour with { Percent = 92, Estimated = false, ResetsAt = now.AddHours(2) } } : q).ToList();
                 if (sample) list.Running = list.Running.Where((_, i) => i != 2).ToList(); // capture de la page web : pas plus haute qu'avant
             }
+            if (args.Contains("--sample-refresh")) list.QuotaRefreshPending = true; // rendu de test : demande d'actualisation en attente
             if (args.Contains("--sample-chain") && list.Running.Count > 0)
             {
                 // Rendu de test : la première tâche a une commande enchaînée et la deuxième est surveillée.
