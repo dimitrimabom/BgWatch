@@ -149,6 +149,14 @@ internal sealed partial class JobListControl : Control
             if (job.State == JobState.Running)
                 menu.Items.Add(new ToolStripMenuItem(L.T("Me prévenir quand elle se termine", "Notify me when it finishes"), null,
                     (_, _) => WatchToggled?.Invoke(job)) { Checked = Watched.Contains(job.Key), CheckOnClick = true });
+            if (job.State == JobState.Running && !job.IsBuiltin && JobActions.HasFolder(job))
+            {
+                string? chained = Chained.GetValueOrDefault(job.Key);
+                string shown = chained == null ? "" : (chained.Length > 40 ? chained[..40] + "…" : chained);
+                menu.Items.Add(new ToolStripMenuItem(chained == null
+                    ? L.T("Enchaîner une commande à la fin…", "Run a command when it finishes…")
+                    : L.T($"Annuler l'enchaînement (« {shown} »)", $"Cancel the chained command (\"{shown}\")"), null, (_, _) => ChainRequested?.Invoke(job)));
+            }
             if (RulesMenu(job, menu.Renderer) is ToolStripMenuItem rules) menu.Items.Add(rules);
             menu.Items.Add(L.T("Copier la ligne de commande", "Copy command line"), null, (_, _) => Clipboard.SetText(job.CommandLine));
             if (Fmt.IsRealFailure(job))

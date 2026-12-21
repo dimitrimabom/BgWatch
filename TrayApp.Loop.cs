@@ -36,6 +36,7 @@ internal sealed partial class TrayApp
         {
             _finished.Insert(0, f);
             _today.Insert(0, f);
+            RunChain(f);
             if (_watched.Remove(f.Key)) NotifyWatched(f);   // demandé explicitement : tout de suite, sans filtre
             else if (ShouldNotify(f)) _pendingNotify.Add(f);
         }
@@ -53,6 +54,7 @@ internal sealed partial class TrayApp
             if (r.Finished.Count > 0) HistoryStore.Save(_today);
         }
         _watched.IntersectWith(_running.Select(j => j.Key));
+        DropVanishedChains();
         CheckDaySummary();
         PushToList();
         if (_popup.Visible) _popup.Relayout();

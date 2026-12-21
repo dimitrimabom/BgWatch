@@ -145,15 +145,18 @@ internal sealed partial class JobListControl : Control
 
         int titleW = cw - rightSize.Width - pctSize.Width - S(pctText.Length > 0 ? 24 : 12);
         bool watched = Watched.Contains(j.Key);
-        if (watched)
+        bool chained = Chained.ContainsKey(j.Key);
+        int shift = 0;
+        if (watched || chained)
         {
-            // Cloche : « préviens-moi quand elle finit » (police d'icônes de Windows 10/11).
+            // Cloche : « préviens-moi quand elle finit » ; maillon : une commande suit (police d'icônes de Windows 10/11).
             using var icons = new Font("Segoe MDL2 Assets", 9f);
-            TextRenderer.DrawText(g, "\uEA8F", icons, new Rectangle(x, y, S(18), S(22)), Theme.Warn, One | TextFormatFlags.Left);
-            x += S(20); titleW -= S(20);
+            if (watched) { TextRenderer.DrawText(g, "\uEA8F", icons, new Rectangle(x + shift, y, S(18), S(22)), Theme.Warn, One | TextFormatFlags.Left); shift += S(20); }
+            if (chained) { TextRenderer.DrawText(g, "\uE71B", icons, new Rectangle(x + shift, y, S(18), S(22)), Theme.Accent, One | TextFormatFlags.Left); shift += S(20); }
+            x += shift; titleW -= shift;
         }
         TextRenderer.DrawText(g, j.DisplayTitle, _fTitle, new Rectangle(x, y, titleW, S(22)), Theme.Text, One | TextFormatFlags.Left);
-        if (watched) x -= S(20);
+        x -= shift;
         TextRenderer.DrawText(g, right, _fText, new Rectangle(x, y, cw, S(22)), Theme.Dim, One | TextFormatFlags.Right);
         if (pctText.Length > 0)
             TextRenderer.DrawText(g, pctText, _fTitle, new Rectangle(x, y, cw - rightSize.Width - S(10), S(22)), accent, One | TextFormatFlags.Right);
