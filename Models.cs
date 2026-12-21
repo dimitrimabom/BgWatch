@@ -25,6 +25,12 @@ public sealed record JobSnapshot
     public double CpuPercent { get; init; }
     public long MemoryBytes { get; init; }
     public double IoBytesPerSec { get; init; }
+    /// <summary>Plus grande mémoire occupée depuis le départ (2.11), enregistrée dans l'historique.</summary>
+    public long PeakMemoryBytes { get; init; }
+    /// <summary>CPU moyen depuis le départ (2.11).</summary>
+    public double AvgCpuPercent { get; init; }
+    /// <summary>Volume lu et écrit depuis le départ (2.11).</summary>
+    public long IoTotalBytes { get; init; }
     public int ProcessCount { get; init; }
     public ProgressInfo? Progress { get; init; }
     /// <summary>Commande interne du shell (ex. Invoke-WebRequest) : pas de processus enfant.</summary>

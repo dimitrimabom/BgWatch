@@ -33,6 +33,13 @@ internal sealed partial class JobListControl : Control
         return string.Join("\n", shown);
     }
 
+    /// <summary>La commande, puis ce que la tâche a consommé (courbes si elle tourne, chiffres si elle est finie).</summary>
+    internal static string WithResources(string command, JobSnapshot j)
+    {
+        var res = ResourceTrack.Tip(j);
+        return res.Length == 0 ? command : command + "\n\n" + res;
+    }
+
     // ── Infobulle ────────────────────────────────────────────────────────────────────────────────────
     // Affichée À CÔTÉ du panneau (à gauche), alignée sur l'élément survolé, jamais sous le curseur :
     // une infobulle sous la souris lui « vole » le survol, disparaît, réapparaît… et clignote.

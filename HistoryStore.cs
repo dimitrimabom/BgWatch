@@ -32,7 +32,7 @@ internal static class HistoryStore
         try
         {
             Directory.CreateDirectory(Dir);
-            // On n'enregistre que l'utile : pas la progression ni les mesures de CPU / mémoire.
+            // On n'enregistre que l'utile : pas la progression ni les mesures du moment (les bilans de 2.11, eux, restent).
             var slim = items.Take(MaxEntries).Select(j => j with { Progress = null, CpuPercent = 0, MemoryBytes = 0, IoBytesPerSec = 0, IdleSince = null }).ToList();
             var tmp = FilePath + ".tmp";
             File.WriteAllText(tmp, JsonSerializer.Serialize(slim));
