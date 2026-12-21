@@ -34,9 +34,10 @@ internal sealed record HeavySession(string SessionId, string? Project, long Cont
 
 /// <summary>Calibrated : faux = conversion % / dollars tirée des valeurs par défaut de l'abonnement, pas encore de relevé réel.</summary>
 /// <summary>Provider : nom du fournisseur affiché sur la carte ; ProviderId : son identifiant (« claude », « antigravity »).</summary>
+/// <summary>Monthly : la seule fenêtre est le mois (Cursor, Copilot) et non la semaine.</summary>
 /// <summary>HasFiveHour : faux pour un abonnement sans fenêtre de 5 h (Antigravity gratuit ou AI Plus : semaine seulement).</summary>
 internal sealed record QuotaReport(QuotaWindowState FiveHour, QuotaWindowState SevenDay, HeavySession? Heavy, string? Plan, bool HasLogs,
-    bool Calibrated = true, string Provider = "Claude", string ProviderId = "claude", bool HasFiveHour = true);
+    bool Calibrated = true, string Provider = "Claude", string ProviderId = "claude", bool HasFiveHour = true, bool Monthly = false);
 
 /// <summary>
 /// Estimation du quota Claude sans accès direct au chiffre : la consommation lue dans les journaux est convertie en
