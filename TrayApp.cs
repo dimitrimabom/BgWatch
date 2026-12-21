@@ -23,6 +23,8 @@ internal sealed partial class TrayApp : ApplicationContext
     string? _claudeVersion;
     List<JobSnapshot> _running = new();
     readonly List<JobSnapshot> _finished = new();
+    /// <summary>Annonces des agents reçues par le serveur MCP de BgWatch.</summary>
+    internal readonly AgentInbox _agents = new();
 
     public TrayApp(EventWaitHandle showSignal, bool showOnStart = false, bool autostart = false)
     {

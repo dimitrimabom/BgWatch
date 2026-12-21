@@ -37,6 +37,8 @@ internal sealed class Settings
     public bool QuotaAlerts { get; set; } = true;
     /// <summary>Notifier quand une session Claude attend une autorisation ou une réponse.</summary>
     public bool NotifyClaudeWaiting { get; set; } = true;
+    /// <summary>Afficher ce que les agents annoncent par le serveur MCP (2.12).</summary>
+    public bool AgentsEnabled { get; set; } = true;
     /// <summary>Signaler les échecs même plus courts que la durée minimale des notifications.</summary>
     public bool NotifyFailuresAlways { get; set; } = true;
     /// <summary>Panneau : tâches rangées par projet (quand au moins deux projets tournent).</summary>

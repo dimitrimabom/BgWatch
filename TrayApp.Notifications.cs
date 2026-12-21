@@ -68,7 +68,7 @@ internal sealed partial class TrayApp
         && (NotifyRules.Decide(_settings.NotifyRules, f, _settings.NotifyFailuresAlways)
             // Un échec se signale quelle que soit sa durée (sauf réglage contraire) : c'est justement quand ça casse vite qu'on le rate.
             ?? ((f.Duration.TotalSeconds >= _settings.NotifyMinSeconds || (_settings.NotifyFailuresAlways && Fmt.IsRealFailure(f)))
-                && (!f.FromClaude || _settings.NotifyClaude)));   // Claude affiche déjà lui-même le résultat de ses commandes
+                && (!(f.FromClaude || f.FromAgent) || _settings.NotifyClaude)));   // l'agent affiche déjà lui-même le résultat de ses commandes
 
     /// <summary>Bilan de la journée, une fois par jour à l'heure choisie (rien si aucune tâche ne s'est terminée).</summary>
     void CheckDaySummary()

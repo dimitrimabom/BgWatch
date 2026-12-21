@@ -86,7 +86,7 @@ internal static class HistoryView
     }
 
     /// <summary>Lancée par Claude : directement, ou retrouvée par le hook (shell « Claude · projet »).</summary>
-    public static bool IsClaude(JobSnapshot j) => j.FromClaude || j.ShellName.StartsWith("Claude", StringComparison.Ordinal);
+    public static bool IsClaude(JobSnapshot j) => j.FromClaude || j.FromAgent || j.ShellName.StartsWith("Claude", StringComparison.Ordinal);
 
     /// <summary>« fr » : langue imposée (les tests ne dépendent ainsi pas de la langue de la machine).</summary>
     public static string DayLabel(DateTime day, DateTime now, bool? fr = null)

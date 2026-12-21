@@ -170,34 +170,60 @@ internal sealed partial class TrayApp
         return r;
     }
 
+    /// <summary>Onglet de la page Quotas (0 = premier agent installé).</summary>
+    int _quotaTab;
+
+    /// <summary>Agents dont le quota est suivi sur ce PC, dans l'ordre des onglets.</summary>
+    List<(string Id, string Tab)> QuotaAgents()
+    {
+        var l = new List<(string, string)>();
+        if (_claudeQuota.IsAvailable) l.Add((_claudeQuota.Id, _claudeQuota.Name));
+        if (_antigravityQuota.IsAvailable) l.Add((_antigravityQuota.Id, _antigravityQuota.Name));
+        return l;
+    }
+
     void OpenQuotaSettings(string provider)
     {
         _drafts[provider] = NewDraft(provider);
+        int i = QuotaAgents().FindIndex(a => a.Id == provider);
+        if (i >= 0) _quotaTab = i;
         OpenSettings(QuotaSection);
         SettingsForm.Open?.Invalidate();
     }
 
     /// <summary>
-    /// Rubrique « Quota » : affichage et alertes, puis un groupe par agent installé sur ce PC (Claude, Antigravity).
+    /// Rubrique « Quotas » : affichage et alertes, puis un onglet par agent installé (Claude | Antigravity), côte à côte.
+    /// Un clic sur un onglet change les champs en dessous.
     /// </summary>
     SettingsForm.Section QuotaSettingsSection()
     {
+        var agents = QuotaAgents();
+        _quotaTab = Math.Clamp(_quotaTab, 0, Math.Max(0, agents.Count - 1));
         var rows = new List<SettingsForm.Row>
         {
-            new SettingsForm.Toggle(L.T("Afficher le quota dans le panneau", "Show quota in the panel"),
-                L.T("Jauges 5 h et semaine de chaque agent installé", "5-hour and weekly gauges for each installed agent"),
+            new SettingsForm.Toggle(L.T("Afficher les quotas dans le panneau", "Show quotas in the panel"),
+                L.T("Une ligne par agent, avec les jauges 5 heures et semaine", "One line per agent, with the 5-hour and weekly gauges"),
                 () => _settings.ShowQuota, v => { _settings.ShowQuota = v; _settings.Save(); RefreshQuotaSoon(); }),
-            new SettingsForm.Toggle(L.T("Alertes de quota", "Quota alerts"),
-                L.T("Limite proche avant la remise à zéro, conversation très lourde", "Limit near before reset, very heavy conversation"),
+            new SettingsForm.Toggle(L.T("Me prévenir quand une limite approche", "Alert me when a limit is near"),
+                L.T("Avant la remise à zéro, ou quand une conversation devient très lourde", "Before the reset, or when a conversation gets very heavy"),
                 () => _settings.QuotaAlerts, v => { _settings.QuotaAlerts = v; _settings.Save(); }) { Enabled = () => _settings.ShowQuota },
         };
-        int agents = rows.Count;
-        if (_claudeQuota.IsAvailable) rows.AddRange(ClaudeQuotaRows());
-        if (_antigravityQuota.IsAvailable) rows.AddRange(AntigravityQuotaRows());
-        if (rows.Count == agents)
+        if (agents.Count == 0)
             rows.Add(new SettingsForm.Info(L.T("Aucun agent compatible", "No compatible agent"),
                 () => L.T("Installez Claude Code ou Antigravity pour suivre leur quota", "Install Claude Code or Antigravity to track their quota"), () => null));
-        return new(L.T("Quota", "Quota"), "\uEC4A", rows.ToArray());
+        else
+        {
+            rows.Add(new SettingsForm.Heading(L.T("Corriger les chiffres d'un agent", "Correct an agent's figures")));
+            rows.Add(new SettingsForm.Tabs(agents.Select(a => a.Tab).ToArray(), () => _quotaTab, i => _quotaTab = i));
+            for (int i = 0; i < agents.Count; i++)
+            {
+                int tab = i;
+                var agentRows = agents[i].Id == _claudeQuota.Id ? ClaudeQuotaRows() : AntigravityQuotaRows();
+                rows.AddRange(agentRows.Select(r => r with { Visible = () => _quotaTab == tab }));
+            }
+        }
+        return new(L.T("Quotas", "Quotas"), "\uEC4A", rows.ToArray(), GroupWatch,
+            L.T("Ce qu'il reste sur chaque abonnement, à caler sur le vrai chiffre.", "What is left on each plan, to calibrate on the real figure."));
     }
 
     static string In(TimeSpan d) => d.TotalHours >= 1 ? $"{(int)d.TotalHours} h {d.Minutes:00}" : $"{Math.Max(0, d.Minutes)} min";
@@ -250,7 +276,6 @@ internal sealed partial class TrayApp
         string id = _claudeQuota.Id;
         return
         [
-            new SettingsForm.Heading(_claudeQuota.Name),
             StatusRow(id, L.T("Estimation à corriger ci-dessous", "Estimate: correct it below")),
             .. DraftRows(id, remaining: false),
             new SettingsForm.Button(L.T("Enregistrer ces chiffres", "Save these figures"),
@@ -276,7 +301,6 @@ internal sealed partial class TrayApp
         bool Five() => AntigravityQuotaProvider.HasFiveHour(_settings.PlanFor(id, DefaultPlan(id)));
         return
         [
-            new SettingsForm.Heading(_antigravityQuota.Name + " (Gemini)"),
             StatusRow(id, L.T("Saisissez un relevé pour avoir un %", "Enter a reading to get a %")),
             .. DraftRows(id, remaining: true, Five),
             new SettingsForm.Button(L.T("Enregistrer ces chiffres", "Save these figures"),

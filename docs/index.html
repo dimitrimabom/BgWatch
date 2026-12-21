@@ -251,6 +251,12 @@ html[lang="fr"] h1 [lang-only="fr"],html[lang="en"] h1 [lang-only="en"]{display:
           <p lang-only="fr">Une notification quand une longue tâche se termine, avec des règles par commande ou par projet. Un bilan en fin de journée, une alerte « peut-être bloquée », et une copie sur votre téléphone si vous le voulez, avec l'appli BgWatch pour Android sur le même Wi-Fi.</p>
           <p lang-only="en">A notification when a long task finishes, with rules per command or project. A summary at the end of the day, a “maybe stuck” alert, and a copy on your phone if you want, with the BgWatch app for Android on the same Wi-Fi.</p>
         </div>
+        <div class="card" style="--v:70%">
+          <div class="n"><i class="bar"></i></div>
+          <h3 lang-only="fr">Vos agents s'annoncent</h3><h3 lang-only="en">Your agents report in</h3>
+          <p lang-only="fr">Un petit serveur MCP intégré : Claude Code, Codex, Gemini ou Cursor annoncent leurs tâches longues, leur avancement, et qu'ils attendent votre réponse. Tout reste sur votre PC.</p>
+          <p lang-only="en">A small built-in MCP server: Claude Code, Codex, Gemini or Cursor announce their long tasks, their progress, and that they are waiting for you. Everything stays on your PC.</p>
+        </div>
         <div class="card" style="--v:52%">
           <div class="n"><i class="bar"></i></div>
           <h3 lang-only="fr">Ce que consomme chaque tâche</h3><h3 lang-only="en">What each task uses</h3>
@@ -322,6 +328,7 @@ html[lang="fr"] h1 [lang-only="fr"],html[lang="en"] h1 [lang-only="en"]{display:
               <li><div><b>Ce qu'il enregistre, sur votre PC uniquement</b> (<code>%USERPROFILE%\.bgwatch</code>) : vos réglages, la durée des commandes, les relevés de quota que vous saisissez, et l'historique des tâches terminées avec leur ligne de commande et leurs dernières lignes (7 jours par défaut, effaçable). Les mots de passe et jetons reconnus sont masqués (<code>••••</code>) avant d'être affichés ou enregistrés.</div></li>
               <li><div><b>Ce qui passe par Internet :</b> la recherche de mises à jour sur GitHub et le téléchargement de l'installateur. <span class="no">Aucune commande n'est envoyée</span>, et il n'y a ni compte ni statistiques d'usage.</div></li>
               <li><div><b>Appli Android, si vous le voulez :</b> désactivée par défaut. Le PC parle directement au téléphone sur votre Wi-Fi, chiffré avec une clé créée sur le PC et transmise par QR code : <span class="no">rien ne passe par Internet ni par un serveur</span>.</div></li>
+              <li><div><b>Agents IA (MCP) :</b> le serveur MCP écrit seulement les courts messages qu'un agent lui envoie (titre, avancement, résultat ; secrets masqués) dans un dossier de votre PC. <span class="no">Aucune connexion réseau</span>, rien n'est lu sur votre PC.</div></li>
               <li><div><b>Ou via ntfy, si vous le voulez :</b> désactivé par défaut. Activé, BgWatch envoie à <a href="https://ntfy.sh" target="_blank" rel="noopener">ntfy</a> le titre de la tâche, son résultat et sa durée, <span class="no">jamais la commande, le dossier ni la sortie</span>, vers un sujet tiré au hasard sur votre PC.</div></li>
             </ul>
           </div>
@@ -332,6 +339,7 @@ html[lang="fr"] h1 [lang-only="fr"],html[lang="en"] h1 [lang-only="en"]{display:
               <li><div><b>What it saves, on your PC only</b> (<code>%USERPROFILE%\.bgwatch</code>): your settings, command durations, the quota readings you type in, and the history of finished tasks with their command line and last lines (7 days by default, can be cleared). Recognised passwords and tokens are masked (<code>••••</code>) before being displayed or saved.</div></li>
               <li><div><b>What goes over the Internet:</b> the update check on GitHub and the installer download. <span class="no">No command is ever sent</span>, and there is no account and no usage tracking.</div></li>
               <li><div><b>Android app, if you want:</b> off by default. The PC talks to the phone directly over your Wi-Fi, encrypted with a key made on the PC and handed over by QR code: <span class="no">nothing goes through the Internet or any server</span>.</div></li>
+              <li><div><b>AI agents (MCP):</b> the MCP server only writes the short messages an agent sends it (title, progress, result; secrets masked) to a folder on your PC. <span class="no">No network connection</span>, nothing is read on your PC.</div></li>
               <li><div><b>Or through ntfy, if you want:</b> off by default. Once on, BgWatch sends <a href="https://ntfy.sh" target="_blank" rel="noopener">ntfy</a> the task's title, result and duration, <span class="no">never the command, the folder or the output</span>, to a random topic made on your PC.</div></li>
             </ul>
           </div>

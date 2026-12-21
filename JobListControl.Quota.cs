@@ -21,7 +21,7 @@ internal sealed partial class JobListControl : Control
         using (var path = Theme.RoundRect(new Rectangle(r.X, r.Y, S(4), r.Height), S(2)))
         using (var b = new SolidBrush(Theme.Warn)) g.FillPath(b, path);
         int x = r.X + S(14), cw = r.Width - S(28);
-        string title = L.T("Claude attend votre réponse", "Claude is waiting for you") + (a.Project is string p ? " · " + p : "");
+        string title = L.T($"{a.Agent} attend votre réponse", $"{a.Agent} is waiting for you") + (a.Project is string p ? " · " + p : "");
         string since = L.T("depuis ", "since ") + WhenText(a.TimeUtc.ToLocalTime());
         var ss = TextRenderer.MeasureText(g, since, _fSmall, Size.Empty, TextFormatFlags.NoPadding);
         TextRenderer.DrawText(g, title, _fTitle, new Rectangle(x, r.Y + S(7), cw - ss.Width - S(10), S(20)), Theme.Text, One | TextFormatFlags.Left);

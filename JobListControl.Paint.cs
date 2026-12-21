@@ -421,7 +421,7 @@ internal sealed partial class JobListControl : Control
         }
         _chipFailed = Chip(L.T("Échecs", "Failures"), _filter.FailedOnly, Theme.Err);
         _chipTerminal = Chip(L.T("Terminal", "Terminal"), _filter.Source == HistSource.Terminal, Theme.Accent);
-        _chipClaude = Chip("Claude", _filter.Source == HistSource.Claude, Theme.Accent);
+        _chipClaude = Chip(L.T("Agents", "Agents"), _filter.Source == HistSource.Claude, Theme.Accent);
 
         var box = _searchBox = new Rectangle(r.X, r.Y, right - r.X, r.Height);
         bool focused = _search.Focused;
