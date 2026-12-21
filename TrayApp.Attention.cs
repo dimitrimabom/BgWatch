@@ -23,7 +23,22 @@ internal sealed partial class TrayApp
         }
         foreach (var k in _waiting.Where(kv => DateTime.UtcNow - kv.Value.TimeUtc > WaitingFor).Select(kv => kv.Key).ToList())
             changed |= _waiting.Remove(k);
+        if (DateTime.UtcNow - _lastTranscriptCheck > TimeSpan.FromSeconds(3)) { _lastTranscriptCheck = DateTime.UtcNow; changed |= ClearAnsweredByTranscript(); }
         if (changed) PushWaiting();
+    }
+
+    DateTime _lastTranscriptCheck;
+
+    /// <summary>
+    /// L'utilisateur a répondu : le journal de la conversation s'est enrichi (résultat de l'outil ou de la question) après la demande.
+    /// Retire l'attente tout de suite, même si Claude travaille encore et n'a pas fini sa réponse.
+    /// </summary>
+    bool ClearAnsweredByTranscript()
+    {
+        bool changed = false;
+        foreach (var (id, a) in _waiting.ToList())
+            if (SessionTranscript.LastActivityUtc(id) is DateTime t && t > a.TimeUtc.AddSeconds(2)) changed |= _waiting.Remove(id);
+        return changed;
     }
 
     /// <summary>Claude a répondu dans cette session après la demande (lu dans ses journaux) : elle n'attend plus.</summary>
