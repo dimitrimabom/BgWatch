@@ -324,6 +324,12 @@ internal static class Program
                     list.Quotas = list.Quotas.Select((q, i) => i == 0 ? q with { FiveHour = q.FiveHour with { Percent = 92, Estimated = false, ResetsAt = now.AddHours(2) } } : q).ToList();
                 if (sample) list.Running = list.Running.Where((_, i) => i != 2).ToList(); // capture de la page web : pas plus haute qu'avant
             }
+            if (args.Contains("--sample-chain") && list.Running.Count > 0)
+            {
+                // Rendu de test : la première tâche a une commande enchaînée et la deuxième est surveillée.
+                list.Chained = new Dictionary<string, string> { [list.Running[0].Key] = "npm test" };
+                if (list.Running.Count > 1) list.Watched = new HashSet<string> { list.Running[0].Key, list.Running[1].Key };
+            }
             if (args.Contains("--sample-today"))
             {
                 // Rendu de test : un historique du jour d'exemple, déplié.

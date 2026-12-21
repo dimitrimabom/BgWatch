@@ -30,6 +30,11 @@ internal sealed partial class JobListControl : Control
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal bool TodayExpanded { get => _todayExpanded; set => _todayExpanded = value; }
     public event Action<JobSnapshot>? WatchToggled;
+    /// <summary>Tâches en cours qui ont une commande enchaînée : clé, texte de la commande (2.19).</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public IReadOnlyDictionary<string, string> Chained { get; set; } = new Dictionary<string, string>();
+    /// <summary>« Enchaîner une commande » (ou annuler l'enchaînement) demandé depuis le menu d'une tâche.</summary>
+    public event Action<JobSnapshot>? ChainRequested;
     /// <summary>Règles de notification en vigueur (pour cocher le bon choix dans le menu d'une tâche).</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public IReadOnlyList<NotifyRule> NotifyRules { get; set; } = [];
