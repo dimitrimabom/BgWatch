@@ -41,6 +41,8 @@ internal sealed class Settings
     public bool NotifyFailuresAlways { get; set; } = true;
     /// <summary>Panneau : tâches rangées par projet (quand au moins deux projets tournent).</summary>
     public bool GroupByProject { get; set; } = true;
+    /// <summary>Panneau : CPU, mémoire et programme sous chaque tâche (2.11). Désactivé : le détail reste dans l'infobulle.</summary>
+    public bool CardDetails { get; set; }
     /// <summary>Minutes sans activité avant « peut-être bloquée » ; 0 = jamais.</summary>
     public int StuckMinutes { get; set; } = 10;
     public bool NotifyStuck { get; set; } = true;

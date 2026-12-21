@@ -36,6 +36,17 @@ internal static class Program
         if (rt >= 0 && rt + 2 < args.Length)
         {
             string text = JobListControl.TipText(args[rt + 2]);
+            if (args.Contains("--res"))
+            {
+                // Exemple de ressources : une compilation qui monte en mémoire, avec un pic de CPU.
+                var track = new ResourceTrack();
+                for (int s = 0; s < 150; s++)
+                    track.Add(s is > 40 and < 70 ? 85 : 12 + s % 7, (long)((300 + s * 9) * 1024 * 1024), 6 * 1024 * 1024, 1);
+                var demo = new JobSnapshot { Key = "k", Title = "t", CommandLine = args[rt + 2], ExeName = "x", ShellName = "PowerShell",
+                    CpuPercent = 14, MemoryBytes = 1400L * 1024 * 1024, EndedAt = args.Contains("--done") ? DateTime.Now : null,
+                    PeakMemoryBytes = track.PeakMemory, AvgCpuPercent = track.AverageCpu, IoTotalBytes = (long)track.IoTotalBytes };
+                text = JobListControl.WithResources(text, demo);
+            }
             using var font = new Font("Segoe UI", 8.25f);
             var sz = TextRenderer.MeasureText(text, font, Size.Empty, TextFormatFlags.NoPrefix);
             using var bmp = new Bitmap(sz.Width + 16 + 40, sz.Height + 10 + 40);
@@ -244,7 +255,7 @@ internal static class Program
                 for (int i = 0; i < 3; i++) { Thread.Sleep(1000); r = scanner.Tick(false); finished.AddRange(r.Finished); }
             }
             else r = new(DemoJobs(), []);
-            using var list = new JobListControl { Running = r.Running, Finished = finished, Phase = 20 };
+            using var list = new JobListControl { Running = r.Running, Finished = finished, Phase = 20, CardDetails = args.Contains("--sample-details") };
             if (args.Contains("--sample-update"))
             {
                 list.UpdateState = new UpdateStatus(L.T("Téléchargement de la version 1.2.0", "Downloading version 1.2.0"), 45, UpdateKind.Busy, "19 Mo / 42 Mo");

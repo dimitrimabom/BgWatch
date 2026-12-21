@@ -29,42 +29,59 @@ internal sealed partial class JobListControl : Control
         TextRenderer.DrawText(g, TrayApp.WaitingText(a), _fSmall, new Rectangle(x, r.Y + S(29), cw, S(18)), Theme.Sub, One | TextFormatFlags.Left);
     }
 
-    int QuotaHeight(QuotaReport q) => S(80) + (q.Heavy != null ? S(22) : 0);
+    /// <summary>Une ligne par agent (2.11) : le nom, puis deux jauges fines. Les heures de remise à zéro sont dans l'infobulle.</summary>
+    int QuotaHeight(QuotaReport q) => S(46) + (q.Heavy != null ? S(20) : 0);
 
     static bool Calibrated(QuotaReport q) => q.Calibrated && (q.FiveHour.Percent != null || q.SevenDay.Percent != null);
 
-    void DrawQuota(Graphics g, Rectangle r, QuotaReport q, bool hover)
+    /// <summary>Rectangle aux coins arrondis seulement en haut et/ou en bas (les lignes d'agents forment un seul bloc).</summary>
+    static System.Drawing.Drawing2D.GraphicsPath BlockPath(Rectangle r, int radius, bool roundTop, bool roundBottom)
+    {
+        var p = new System.Drawing.Drawing2D.GraphicsPath();
+        int d = radius * 2;
+        if (roundTop) { p.AddArc(r.X, r.Y, d, d, 180, 90); p.AddArc(r.Right - d, r.Y, d, d, 270, 90); }
+        else { p.AddLine(r.X, r.Y, r.Right, r.Y); }
+        if (roundBottom) { p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90); p.AddArc(r.X, r.Bottom - d, d, d, 90, 90); }
+        else { p.AddLine(r.Right, r.Bottom, r.X, r.Bottom); }
+        p.CloseFigure();
+        return p;
+    }
+
+    void DrawQuota(Graphics g, Rectangle r, QuotaReport q, bool hover, bool first, bool last)
     {
         const TextFormatFlags One = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
-        using (var path = Theme.RoundRect(r, S(8)))
+        using (var path = BlockPath(r, S(8), first, last))
         using (var b = new SolidBrush(hover ? Theme.CardHover : Theme.Card)) g.FillPath(b, path);
+        if (!first)
+            using (var line = new Pen(Theme.Faint(40))) g.DrawLine(line, r.X + S(14), r.Y, r.Right - S(14), r.Y);
 
-        int x = r.X + S(14), cw = r.Width - S(28), y = r.Y + S(8);
-        string title = q.Provider + (q.Plan != null ? " · " + q.Plan : "");
-        TextRenderer.DrawText(g, title, _fTitle, new Rectangle(x, y, cw / 2, S(20)), Theme.Text, One | TextFormatFlags.Left);
-        // L'heure du relevé ne s'affiche que s'il concerne la fenêtre de 5 h en cours (sinon c'est une estimation).
-        DateTime? measured = q.HasFiveHour ? q.FiveHour.MeasuredAt : q.SevenDay.MeasuredAt;
-        string note = q.FiveHour.Percent == null && q.SevenDay.Percent == null ? L.T("Cliquez pour saisir votre quota", "Click to enter your quota")
-            : !q.Calibrated ? L.T("estimation approximative", "rough estimate")
-            : measured is DateTime m ? L.T("relevé ", "measured ") + WhenText(m.ToLocalTime()) : L.T("estimation", "estimate");
-        TextRenderer.DrawText(g, note, _fSmall, new Rectangle(x + cw / 3, y, cw - cw / 3, S(20)), Theme.Dim, One | TextFormatFlags.Right);
-        y += S(26);
+        int x = r.X + S(14), cw = r.Width - S(28), top = r.Y + S(6), nameW = S(104);
+        TextRenderer.DrawText(g, q.Provider, _fTitle, new Rectangle(x, top, nameW, S(20)), Theme.Text, One | TextFormatFlags.Left);
+        // « Pro », « Free »… sous le nom ; sans relevé, on invite à saisir le vrai chiffre.
+        string sub = q.Plan ?? (q.FiveHour.Percent == null && q.SevenDay.Percent == null ? "" : L.T("estimation", "estimate"));
+        if (sub.Length > 0)
+            TextRenderer.DrawText(g, sub, _fSmall, new Rectangle(x, top + S(19), nameW, S(16)), Theme.Dim, One | TextFormatFlags.Left);
 
-        int gap = S(16), half = (cw - gap) / 2;
-        if (q.HasFiveHour)
+        int gx = x + nameW + S(10), gw = r.Right - S(14) - gx;
+        if (q.FiveHour.Percent == null && q.SevenDay.Percent == null)
         {
-            DrawGauge(g, new Rectangle(x, y, half, S(40)), L.T("5 heures", "5 hours"), q.FiveHour);
-            DrawGauge(g, new Rectangle(x + half + gap, y, half, S(40)), L.T("Semaine", "Week"), q.SevenDay);
+            TextRenderer.DrawText(g, L.T("Cliquez pour saisir votre quota", "Click to enter your quota"), _fSmall,
+                new Rectangle(gx, top, gw, S(34)), Theme.Dim, One | TextFormatFlags.Right);
         }
-        else DrawGauge(g, new Rectangle(x, y, cw, S(40)), L.T("Semaine", "Week"), q.SevenDay); // gratuit, AI Plus : pas de fenêtre de 5 h
-        y += S(44);
+        else if (q.HasFiveHour)
+        {
+            int gap = S(14), half = (gw - gap) / 2;
+            DrawGauge(g, new Rectangle(gx, top + S(2), half, S(28)), L.T("5 h", "5 h"), q.FiveHour);
+            DrawGauge(g, new Rectangle(gx + half + gap, top + S(2), half, S(28)), L.T("Sem.", "Week"), q.SevenDay);
+        }
+        else DrawGauge(g, new Rectangle(gx, top + S(2), gw, S(28)), L.T("Semaine", "Week"), q.SevenDay); // gratuit, AI Plus : pas de fenêtre de 5 h
 
         if (q.Heavy is HeavySession h)
         {
             string proj = h.Project is string p ? Path.GetFileName(p.TrimEnd('\\', '/')) : "";
             string text = L.T($"Conversation lourde{(proj.Length > 0 ? " (" + proj + ")" : "")} : {h.ContextTokens / 1000} k tokens relus à chaque message",
                 $"Heavy conversation{(proj.Length > 0 ? " (" + proj + ")" : "")}: {h.ContextTokens / 1000}k tokens re-read on every message");
-            TextRenderer.DrawText(g, text, _fSmall, new Rectangle(x, y, cw, S(18)), Theme.Warn, One | TextFormatFlags.Left);
+            TextRenderer.DrawText(g, text, _fSmall, new Rectangle(x, r.Y + S(44), cw, S(18)), Theme.Warn, One | TextFormatFlags.Left);
         }
     }
 
@@ -87,13 +104,27 @@ internal sealed partial class JobListControl : Control
             using var fb = new SolidBrush(fill);
             g.FillPath(fb, fp);
         }
+    }
 
-        string sub = w.LimitAt is DateTime lim ? L.T("limite vers ", "limit around ") + WhenText(lim.ToLocalTime())
-            : w.ResetsAt is DateTime rs ? L.T("remise à zéro ", "resets ") + ResetText(rs.ToLocalTime())
-            : w.Percent == null && w.LocalCost > 0 ? L.T($"{CostText(w.LocalCost)} sur ce PC", $"{CostText(w.LocalCost)} on this PC")
-            : "";
-        TextRenderer.DrawText(g, sub, _fSmall, new Rectangle(r.X, r.Y + S(27), r.Width, S(16)),
-            w.LimitAt != null ? Theme.Warn : Theme.Dim, One | TextFormatFlags.Left);
+    /// <summary>Quand les fenêtres se remettent à zéro et d'où vient le chiffre : ce qui encombrait les cartes avant la 2.11.</summary>
+    string QuotaTimes(QuotaReport q)
+    {
+        var lines = new List<string>();
+        void Add(string label, QuotaWindowState w)
+        {
+            string s = w.LimitAt is DateTime lim ? L.T("limite vers ", "limit around ") + WhenText(lim.ToLocalTime())
+                : w.ResetsAt is DateTime rs ? L.T("remise à zéro ", "resets ") + ResetText(rs.ToLocalTime())
+                : w.Percent == null && w.LocalCost > 0 ? L.T($"{CostText(w.LocalCost)} sur ce PC", $"{CostText(w.LocalCost)} on this PC")
+                : "";
+            if (s.Length > 0) lines.Add(label + " : " + s);
+        }
+        if (q.HasFiveHour) Add(L.T("5 heures", "5 hours"), q.FiveHour);
+        Add(L.T("Semaine", "Week"), q.SevenDay);
+        // L'heure du relevé ne s'affiche que s'il concerne la fenêtre de 5 h en cours (sinon c'est une estimation).
+        DateTime? measured = q.HasFiveHour ? q.FiveHour.MeasuredAt : q.SevenDay.MeasuredAt;
+        lines.Add(!q.Calibrated ? L.T("Estimation approximative", "Rough estimate")
+            : measured is DateTime m ? L.T("Relevé ", "Measured ") + WhenText(m.ToLocalTime()) : L.T("Estimation", "Estimate"));
+        return string.Join("\n", lines);
     }
 
     /// <summary>« 11:00 » aujourd'hui, sinon « sam. 06:00 ».</summary>
@@ -119,6 +150,7 @@ internal sealed partial class JobListControl : Control
                 "\"≈\": last reading + Claude Code usage on this PC since then.\nUsage on claude.ai or your phone only shows at the next reading. Click to enter one."));
         lines.Add(L.T($"Sur ce PC : {CostText(q.FiveHour.LocalCost)} sur 5 h, {CostText(q.SevenDay.LocalCost)} sur 7 jours (équivalent API).",
             $"On this PC: {CostText(q.FiveHour.LocalCost)} over 5 h, {CostText(q.SevenDay.LocalCost)} over 7 days (API equivalent)."));
+        lines.Add(QuotaTimes(q));
         return string.Join("\n", lines);
     }
 
@@ -135,6 +167,7 @@ internal sealed partial class JobListControl : Control
                       "Google does not publish quota sizes: click and copy what Antigravity shows\n(model picker → View Usage, Gemini group). BgWatch calibrates on it."),
             L.T($"Sur ce PC : {CostText(q.SevenDay.LocalCost)} sur 7 jours (équivalent API, tarif Gemini Pro).",
                 $"On this PC: {CostText(q.SevenDay.LocalCost)} over 7 days (API equivalent, Gemini Pro pricing)."),
+            QuotaTimes(q),
         };
         return string.Join("\n", lines);
     }

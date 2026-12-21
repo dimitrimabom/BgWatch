@@ -89,6 +89,8 @@ internal sealed class Scanner
         // Détection d'une tâche à l'arrêt (voir Stuck).
         public DateTime? QuietSince, LastTick;
         public string? OutputSig;
+        // Ce que la tâche a consommé depuis son départ (2.11).
+        public readonly ResourceTrack Res = new();
     }
 
     sealed class HostState
@@ -506,6 +508,7 @@ internal sealed class Scanner
         // Rien ne bouge : ni CPU, ni disque, ni nouvelle ligne. (Le pourcentage estimé avance seul : on l'ignore.)
         string sig = string.Join("\n", last ?? []) + "|" + (p is { Estimated: false } ? p.Percent : null);
         var now = DateTime.Now;
+        jt.Res.Add(snap.CpuPercent, snap.MemoryBytes, snap.IoBytesPerSec, jt.LastTick is DateTime prev ? (now - prev).TotalSeconds : 1);
         jt.QuietSince = Stuck.Track(jt.QuietSince, Stuck.IsQuiet(snap.CpuPercent, snap.IoBytesPerSec), sig != jt.OutputSig, now, jt.LastTick);
         jt.OutputSig = sig;
         jt.LastTick = now;
@@ -513,6 +516,9 @@ internal sealed class Scanner
         snap = snap with
         {
             IdleSince = jt.QuietSince,
+            PeakMemoryBytes = jt.Res.PeakMemory,
+            AvgCpuPercent = jt.Res.AverageCpu,
+            IoTotalBytes = (long)jt.Res.IoTotalBytes,
             Progress = p,
             LastLines = last is { Length: > 0 } ? last : jt.Last?.LastLines,
             Label = jt.Label,

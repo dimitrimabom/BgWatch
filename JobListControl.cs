@@ -62,6 +62,9 @@ internal sealed partial class JobListControl : Control
     /// <summary>Tâches rangées par projet (quand au moins deux projets tournent).</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public bool GroupByProject { get; set; } = true;
+    /// <summary>CPU, mémoire et programme sous chaque tâche (sinon : dans l'infobulle seulement).</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool CardDetails { get; set; }
     /// <summary>Minutes sans activité avant « peut-être bloquée » ; 0 = jamais.</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public int StuckMinutes { get; set; } = 10;
@@ -139,10 +142,12 @@ internal sealed partial class JobListControl : Control
         if (Waiting.Count > 0) y += S(2);
         for (int qi = 0; qi < Quotas.Count; qi++)
         {
+            // Les agents forment un seul bloc : leurs lignes se touchent (voir DrawQuota).
             int qh = QuotaHeight(Quotas[qi]);
             _items.Add(new Item(Kind.Quota, new Rectangle(pad, y, w, qh), null, qi));
-            y += qh + S(10);
+            y += qh;
         }
+        if (Quotas.Count > 0) y += S(10);
         // La mise à jour se suit dans les réglages (2.7.3) : le panneau n'en garde que le bouton ⬇ de l'en-tête.
         if (Warning != null)
         {
@@ -170,7 +175,7 @@ internal sealed partial class JobListControl : Control
             }
             foreach (var j in _groups[gi].Jobs)
             {
-                int ch = S(96) + (j.CommandText != null ? S(18) : 0);
+                int ch = S(72) + (CardDetails ? S(18) : 0);
                 _items.Add(new Item(Kind.Card, new Rectangle(pad, y, w, ch), j));
                 y += ch + S(8);
             }

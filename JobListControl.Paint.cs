@@ -44,7 +44,7 @@ internal sealed partial class JobListControl : Control
                     break;
 
                 case Kind.Quota:
-                    DrawQuota(g, r, Quotas[it.Index], i == _hover);
+                    DrawQuota(g, r, Quotas[it.Index], i == _hover, i == 0 || _items[i - 1].Kind != Kind.Quota, i + 1 >= _items.Count || _items[i + 1].Kind != Kind.Quota);
                     break;
 
                 case Kind.Update:
@@ -153,14 +153,7 @@ internal sealed partial class JobListControl : Control
         TextRenderer.DrawText(g, right, _fText, new Rectangle(x, y, cw, S(22)), Theme.Dim, One | TextFormatFlags.Right);
         if (pctText.Length > 0)
             TextRenderer.DrawText(g, pctText, _fTitle, new Rectangle(x, y, cw - rightSize.Width - S(10), S(22)), accent, One | TextFormatFlags.Right);
-        y += S(24);
-        // La commande, juste sous l'étiquette : on sait toujours ce qui tourne exactement.
-        if (j.CommandText is string cmdText)
-        {
-            TextRenderer.DrawText(g, cmdText, _fSmall, new Rectangle(x, y, cw, S(16)), Theme.Dim, One | TextFormatFlags.Left);
-            y += S(18);
-        }
-        y += S(4);
+        y += S(28);
 
         // Barre de progression
         var bar = new Rectangle(x, y, cw, S(4));
@@ -194,30 +187,39 @@ internal sealed partial class JobListControl : Control
         }
         y += S(12);
 
+        // Une seule ligne d'information (2.11) : le reste (commande, CPU, mémoire, E/S) est dans l'infobulle.
         bool stuck = j.IsStuck(StuckMinutes, DateTime.Now);
         string detail = stuck
             ? L.T($"Aucune activité depuis {Fmt.Duration(DateTime.Now - j.IdleSince!.Value)} — peut-être bloquée",
                   $"No activity for {Fmt.Duration(DateTime.Now - j.IdleSince!.Value)} — maybe stuck")
             : (j.ServerUrl != null ? L.T("En écoute sur ", "Listening on ") + j.ServerUrl : null)
+              ?? SpeedAndEta(j, pct != null && estimated)
               ?? j.Progress?.Line
               ?? (j.IsBuiltin && !(j.FromClaude && !j.CommandLine.StartsWith('('))
                   ? L.T("Commande interne du shell", "Built-in shell command")
                   : j.CommandLine.Split('\n', 2)[0].Trim());
-        TextRenderer.DrawText(g, detail, _fText, new Rectangle(x, y, cw, S(20)), stuck ? Theme.Warn : Theme.Sub, One | TextFormatFlags.Left);
-        y += S(22);
+        TextRenderer.DrawText(g, detail, _fSmall, new Rectangle(x, y, cw, S(18)), stuck ? Theme.Warn : Theme.Sub, One | TextFormatFlags.Left);
+        if (CardDetails)
+        {
+            // Option « Détail technique » : une ligne de plus, discrète.
+            var tech = new List<string> { "CPU " + Math.Round(j.CpuPercent).ToString(L.Culture) + (L.Fr ? " %" : "%"), "RAM " + Fmt.Bytes(j.MemoryBytes) };
+            if (j.IoBytesPerSec >= 1024) tech.Add(L.T("E/S ", "I/O ") + Fmt.Bytes(j.IoBytesPerSec) + "/s");
+            if (j.ProcessCount > 1) tech.Add(L.T($"{j.ProcessCount} processus", $"{j.ProcessCount} processes"));
+            tech.Add(j.ShellName);
+            TextRenderer.DrawText(g, string.Join("  ·  ", tech), _fSmall, new Rectangle(x, y + S(18), cw, S(18)), Theme.Dim, One | TextFormatFlags.Left);
+        }
+    }
 
+    /// <summary>« 12,4 Mio/s · reste 0:58 » : débit et temps restant, ou null quand la commande n'en annonce aucun.</summary>
+    internal static string? SpeedAndEta(JobSnapshot j, bool estimated)
+    {
         var parts = new List<string>();
-        if (j.Progress?.Speed is string sp1) parts.Add(sp1);
+        if (j.Progress?.Speed is string speed) parts.Add(speed);
         if (j.Progress?.Eta is string eta)
-            parts.Add(eta.StartsWith('≈') ? L.T("reste ", "ETA ") + eta
-                    : char.IsDigit(eta[0]) ? L.T("reste ", "ETA ") + eta : eta);
-        if (estimated && pct != null) parts.Add(L.T("estimation", "estimate"));
-        parts.Add("CPU " + Math.Round(j.CpuPercent).ToString(L.Culture) + (L.Fr ? " %" : "%"));
-        parts.Add("RAM " + Fmt.Bytes(j.MemoryBytes));
-        if (j.IoBytesPerSec >= 1024) parts.Add(L.T("E/S ", "I/O ") + Fmt.Bytes(j.IoBytesPerSec) + "/s");
-        if (j.ProcessCount > 1) parts.Add(L.T($"{j.ProcessCount} processus", $"{j.ProcessCount} processes"));
-        parts.Add(j.ShellName);
-        TextRenderer.DrawText(g, string.Join("  ·  ", parts), _fSmall, new Rectangle(x, y, cw, S(18)), Theme.Dim, One | TextFormatFlags.Left);
+            parts.Add(eta.StartsWith('≈') || char.IsDigit(eta[0]) ? L.T("reste ", "ETA ") + eta : eta);
+        if (parts.Count == 0) return null;
+        if (estimated) parts.Add(L.T("estimation", "estimate"));
+        return string.Join("  ·  ", parts);
     }
 
     /// <summary>Intitulé d'un projet : son nom à gauche, son état global à droite (en cours, bloquées, échecs).</summary>
