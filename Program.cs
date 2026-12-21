@@ -220,11 +220,13 @@ internal static class Program
             using var f = new SettingsForm(sections, sec)
             {
                 UpdateState = () => args.Contains("--sample-update")
-                    ? new UpdateStatus(L.T("Téléchargement de la version 9.9.9", "Downloading version 9.9.9"), 45, UpdateKind.Busy, "19 Mo / 42 Mo") : null,
+                    ? new UpdateStatus(L.T("Téléchargement de la version 9.9.9", "Downloading version 9.9.9"), 45, UpdateKind.Busy, "19 Mo / 42 Mo")
+                    : args.Contains("--sample-uptodate") ? new UpdateStatus(L.T("BgWatch est à jour (version 2.14.0)", "BgWatch is up to date (version 2.14.0)"), 100, UpdateKind.Done) : null,
                 UpdateAvailable = () => args.Contains("--sample-available") || args.Contains("--sample-update") ? "9.9.9" : null,
                 UpdateClick = () => { },
             };
             _ = f.Handle;
+            if (args.Contains("--sample-flash")) f.FlashAll();
             using var bmp = new Bitmap(f.Width, f.Height); // fenêtre entière, barre de titre comprise
             f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.Size));
             var origin = f.PointToScreen(Point.Empty);

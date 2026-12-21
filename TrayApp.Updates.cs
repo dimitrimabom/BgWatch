@@ -52,13 +52,16 @@ internal sealed partial class TrayApp
         try
         {
             if (manual) SetUpdateStatus(new(L.T("Recherche de mises à jour…", "Checking for updates…"), null, UpdateKind.Busy));
+            var started = DateTime.UtcNow;
             var r = await Updater.GetLatestAsync();
+            // Une recherche instantanée passerait inaperçue : on laisse « Recherche… » visible un instant.
+            if (manual && (DateTime.UtcNow - started).TotalMilliseconds < 900) await Task.Delay(900 - (int)(DateTime.UtcNow - started).TotalMilliseconds);
             _settings.LastUpdateCheck = DateTime.UtcNow;
             _settings.Save();
             if (r == null || !Updater.IsNewer(r))
             {
                 if (manual) SetUpdateStatus(new(L.T($"BgWatch est à jour (version {AppInfo.VersionText})", $"BgWatch is up to date (version {AppInfo.VersionText})"),
-                    100, UpdateKind.Done), 6000);
+                    100, UpdateKind.Done), 15000);
                 return;
             }
             _available = r;

@@ -171,7 +171,7 @@ internal sealed partial class TrayApp
                                 "Clear recorded durations? Estimates will start from scratch."),
                                 "BgWatch", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
                             _scanner.ClearHistory();
-                    }),
+                    }, ""),
             ], GroupWatch, L.T("Ce que BgWatch surveille sur ce PC. Rien ne quitte votre ordinateur.", "What BgWatch watches on this PC. Nothing leaves your computer.")),
 
             QuotaSettingsSection(),
