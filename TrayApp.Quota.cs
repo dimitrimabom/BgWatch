@@ -5,7 +5,8 @@ internal sealed partial class TrayApp
 {
     readonly ClaudeQuotaProvider _claudeQuota = new();
     readonly AntigravityQuotaProvider _antigravityQuota = new();
-    IQuotaProvider[] QuotaProviders => [_claudeQuota, _antigravityQuota];
+    readonly CodexQuotaProvider _codexQuota = new();
+    IQuotaProvider[] QuotaProviders => [_claudeQuota, _antigravityQuota, _codexQuota];
     List<QuotaSnapshot> _quotaSnaps = new();
     /// <summary>Dernier état de chaque agent, par identifiant.</summary>
     Dictionary<string, QuotaReport> _quotas = new();
@@ -179,6 +180,7 @@ internal sealed partial class TrayApp
         var l = new List<(string, string)>();
         if (_claudeQuota.IsAvailable) l.Add((_claudeQuota.Id, _claudeQuota.Name));
         if (_antigravityQuota.IsAvailable) l.Add((_antigravityQuota.Id, _antigravityQuota.Name));
+        if (_codexQuota.IsAvailable) l.Add((_codexQuota.Id, _codexQuota.Name));
         return l;
     }
 
@@ -210,7 +212,7 @@ internal sealed partial class TrayApp
         };
         if (agents.Count == 0)
             rows.Add(new SettingsForm.Info(L.T("Aucun agent compatible", "No compatible agent"),
-                () => L.T("Installez Claude Code ou Antigravity pour suivre leur quota", "Install Claude Code or Antigravity to track their quota"), () => null));
+                () => L.T("Installez Claude Code, Antigravity ou Codex pour suivre leur quota", "Install Claude Code, Antigravity or Codex to track their quota"), () => null));
         else
         {
             rows.Add(new SettingsForm.Heading(L.T("Corriger les chiffres d'un agent", "Correct an agent's figures")));
@@ -218,7 +220,7 @@ internal sealed partial class TrayApp
             for (int i = 0; i < agents.Count; i++)
             {
                 int tab = i;
-                var agentRows = agents[i].Id == _claudeQuota.Id ? ClaudeQuotaRows() : AntigravityQuotaRows();
+                var agentRows = agents[i].Id == _claudeQuota.Id ? ClaudeQuotaRows() : agents[i].Id == _codexQuota.Id ? CodexQuotaRows() : AntigravityQuotaRows();
                 rows.AddRange(agentRows.Select(r => r with { Visible = () => _quotaTab == tab }));
             }
         }
@@ -293,6 +295,19 @@ internal sealed partial class TrayApp
                 ClaudeStatusLine.IsInstalled, ToggleStatusLine),
         ];
     }
+
+    /// <summary>Codex donne lui-même ses limites exactes : rien à saisir, seulement l'état de la lecture.</summary>
+    SettingsForm.Row[] CodexQuotaRows() =>
+    [
+        new SettingsForm.Info(L.T("Selon Codex", "According to Codex"),
+            () => QuotaOf(_codexQuota.Id) is QuotaReport q && q.HasLogs
+                ? L.T("Chiffres exacts, lus dans ses sessions", "Exact figures, read from its sessions")
+                : L.T("Aucune session récente : lancez Codex une fois", "No recent session: run Codex once"),
+            () => QuotaOf(_codexQuota.Id) is not QuotaReport q ? null
+                : (q.HasFiveHour ? $"5 h {QuotaValue(q.FiveHour)}  ·  " : "") + $"{L.T("semaine", "week")} {QuotaValue(q.SevenDay)}"),
+        new SettingsForm.Info(L.T("Rien à corriger", "Nothing to correct"),
+            () => L.T("Codex note lui-même ses limites : BgWatch les recopie sans rien estimer.", "Codex writes its own limits: BgWatch copies them without estimating anything."), () => null),
+    ];
 
     SettingsForm.Row[] AntigravityQuotaRows()
     {
