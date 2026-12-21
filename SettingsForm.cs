@@ -315,7 +315,7 @@ internal sealed class SettingsForm : Form
     {
         if (row.Visible?.Invoke() == false) return 0;
         if (row is Heading) return S(34) + S(6);
-        if (row is Tabs) return S(50) + S(6);
+        if (row is Tabs) return S(30) + S(6);
         return (row.Desc == null ? S(48) : DescLines(row) > 1 ? S(80) : S(62)) + S(6);
     }
 
@@ -348,16 +348,18 @@ internal sealed class SettingsForm : Form
     /// <summary>Onglets côte à côte, de même largeur ; celui qui est choisi est plein.</summary>
     void DrawTabs(Graphics g, Tabs t, Rectangle r)
     {
-        int n = t.Names.Length, gap = S(8), tw = Math.Min(S(220), (r.Width - gap * (n - 1)) / n), sel = t.Get();
-        for (int i = 0; i < n; i++)
+        // De petits liens cliquables, le choisi souligné : pas de gros boutons.
+        int x = r.X + S(4), sel = t.Get();
+        for (int i = 0; i < t.Names.Length; i++)
         {
-            var tr = new Rectangle(r.X + i * (tw + gap), r.Y, tw, r.Height - S(4));
+            int w = TextRenderer.MeasureText(t.Names[i], _fRow, Size.Empty, TextFormatFlags.NoPadding).Width + S(8);
+            var tr = new Rectangle(x, r.Y, w, S(26));
             int idx = i;
             int hit = AddHit(tr, () => { t.Set(idx); Invalidate(); });
-            using var p = Theme.RoundRect(tr, S(6));
-            using (var b = new SolidBrush(i == sel ? Theme.Card : hit == _hoverHit ? Theme.CardHover : Theme.Bg)) g.FillPath(b, p);
-            using (var pen = new Pen(i == sel ? Theme.Accent : Theme.Border, S(i == sel ? 2 : 1))) g.DrawPath(pen, p);
-            TextRenderer.DrawText(g, t.Names[i], _fRow, tr, i == sel ? Theme.Text : Theme.Sub, One | TextFormatFlags.HorizontalCenter);
+            Color c = i == sel ? Theme.Accent : hit == _hoverHit ? Theme.Text : Theme.Sub;
+            TextRenderer.DrawText(g, t.Names[i], _fRow, tr, c, One | TextFormatFlags.HorizontalCenter);
+            if (i == sel) { using var pen = new Pen(Theme.Accent, S(2)); g.DrawLine(pen, tr.X + S(2), tr.Bottom - S(1), tr.Right - S(2), tr.Bottom - S(1)); }
+            x += w + S(14);
         }
     }
 

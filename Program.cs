@@ -207,15 +207,14 @@ internal static class Program
                     new SettingsForm.Choice("flutter build apk", TrayApp.RuleDesc(NotifyRules.Command), TrayApp.RuleChoices, () => 0, v => { }) { Enabled = () => !off }],
                     L.T("Alertes", "Alerts"), L.T("Quand et comment BgWatch vous prévient, sur ce PC et sur votre téléphone.", "When and how BgWatch alerts you, on this PC and on your phone.")),
                 new(L.T("Agents", "Agents"), "\uE99A", [
-                    new SettingsForm.Heading(L.T("Annonces des agents", "Agent announcements")),
+                    new SettingsForm.Heading(L.T("Brancher un agent", "Connect an agent")),
+                    Agent(L.T("Copier le prompt d'installation", "Copy the install prompt"), L.T("Collez-le dans une nouvelle conversation de votre agent (Claude Code, Codex, Gemini…) : il s'installe tout seul", "Paste it into a new conversation with your agent (Claude Code, Codex, Gemini…): it sets itself up"), L.T("Copier", "Copy")),
+                    new SettingsForm.Heading(L.T("Ce qu'ils annoncent", "What they announce")),
                     new SettingsForm.Toggle(L.T("Afficher ce que les agents annoncent", "Show what agents announce"), L.T("Les tâches longues, leur avancement et les attentes de réponse apparaissent dans le panneau", "Long tasks, their progress and waits for your answer show in the panel"), () => a, v => a = v),
                     new SettingsForm.Info(L.T("Dernier message reçu", "Last message received"), () => "Claude Code · " + L.T("à l'instant", "just now"), () => null),
-                    new SettingsForm.Heading(L.T("Brancher un agent (une seule fois)", "Connect an agent (once)")),
-                    Agent(L.T("Claude Code : ajouter BgWatch", "Claude Code: add BgWatch"), L.T("Lance la commande « claude mcp add » pour vous. Redémarrez ensuite Claude Code", "Runs the “claude mcp add” command for you. Then restart Claude Code"), L.T("Ajouter", "Add")),
-                    Agent(L.T("Autre agent : copier la configuration", "Other agent: copy the configuration"), L.T("Pour Codex, Gemini, Cursor… : à coller dans leur fichier de serveurs MCP", "For Codex, Gemini, Cursor…: paste it into their MCP servers file"), L.T("Copier", "Copy")),
-                    new SettingsForm.Heading(L.T("Apprendre à l'agent à s'en servir", "Teach the agent to use it")),
-                    Agent(L.T("Copier la consigne pour l'agent", "Copy the instruction for the agent"), L.T("À coller dans CLAUDE.md, AGENTS.md ou GEMINI.md : sinon l'agent n'y pense pas de lui-même", "Paste it into CLAUDE.md, AGENTS.md or GEMINI.md: otherwise the agent will not think of it"), L.T("Copier", "Copy"))],
-                    L.T("Agents IA", "AI agents"), L.T("Branchez vos agents sur BgWatch pour qu'ils y annoncent leur travail.", "Connect your agents to BgWatch so they can report their work.")),
+                    Agent(L.T("Essayer avec une fausse tâche", "Try with a fake task"), L.T("Fait apparaître une tâche de démonstration dans le panneau", "Shows a demo task in the panel"), L.T("Essayer", "Try")),
+                    new SettingsForm.Info(L.T("Confidentialité", "Privacy"), () => L.T("Tout reste sur ce PC : rien n'est envoyé sur Internet.", "Everything stays on this PC: nothing is sent over the Internet."), () => null)],
+                    L.T("Agents IA", "AI agents"), L.T("Une seule étape : copiez le prompt et collez-le dans votre agent.", "One step: copy the prompt and paste it into your agent.")),
             };
             int sec = rs + 2 < args.Length && int.TryParse(args[rs + 2], out var n) ? n : 0;
             using var f = new SettingsForm(sections, sec)
@@ -313,6 +312,9 @@ internal static class Program
                         new QuotaWindowState(QuotaKind.SevenDay, 31, true, now.AddDays(3), now.AddDays(-1), 2.2, null), null, "Free", true,
                         Provider: "Antigravity", ProviderId: "antigravity", HasFiveHour: false),
                 ];
+                if (args.Contains("--sample-codex"))
+                    list.Quotas = list.Quotas.Append(CodexQuotaProvider.Build(new CodexLimits(now.AddMinutes(-3),
+                        [new CodexWindow(12, 300, now.AddHours(3)), new CodexWindow(41, 10080, now.AddDays(2))], "Plus"), now)).ToList();
                 if (sample) list.Running = list.Running.Where((_, i) => i != 2).ToList(); // capture de la page web : pas plus haute qu'avant
             }
             if (args.Contains("--sample-today"))

@@ -1,6 +1,3 @@
-using System.Diagnostics;
-using System.Text.Json;
-
 namespace BgWatch;
 
 /// <summary>Page « Agents » : brancher Claude Code, Codex, Gemini… sur BgWatch par le serveur MCP (2.12).</summary>
@@ -8,80 +5,68 @@ internal sealed partial class TrayApp
 {
     static string McpExe => Environment.ProcessPath ?? "BgWatch.exe";
 
-    /// <summary>Commande qui ajoute BgWatch à Claude Code, pour tous les projets de l'utilisateur.</summary>
-    internal static string ClaudeAddCommand() => $"claude mcp add --scope user bgwatch -- \"{McpExe}\" {McpServer.Arg}";
-
-    /// <summary>Configuration à coller dans les agents qui lisent un fichier de serveurs MCP (format « mcpServers »).</summary>
-    internal static string McpJson() => JsonSerializer.Serialize(new
-    {
-        mcpServers = new { bgwatch = new { command = McpExe, args = new[] { McpServer.Arg } } },
-    }, new JsonSerializerOptions { WriteIndented = true });
-
-    /// <summary>Phrase à mettre dans CLAUDE.md, AGENTS.md ou GEMINI.md : sans elle, l'agent ne pense pas à annoncer son travail.</summary>
+    /// <summary>Phrase que l'agent range dans ses instructions permanentes : sans elle, il ne pense pas à annoncer son travail.</summary>
     internal static string AgentInstruction() => L.T(
         "Quand tu lances un travail long (plus d'une minute : refonte, recherche, plan en plusieurs étapes), annonce-le à BgWatch avec l'outil bgwatch task_start, mets-le à jour avec task_update (étape en cours, pourcentage seulement s'il est réel) et termine toujours par task_end. Si tu es bloqué en attendant ma réponse, appelle needs_input.",
         "When you start long work (over a minute: refactor, research, multi-step plan), announce it to BgWatch with the bgwatch task_start tool, update it with task_update (current step, a percentage only if it is real) and always finish with task_end. If you are blocked waiting for my answer, call needs_input.");
 
+    /// <summary>
+    /// Le prompt à coller dans une nouvelle conversation de n'importe quel agent : l'agent s'installe lui-même
+    /// (serveur MCP + consigne dans ses instructions permanentes), l'utilisateur n'a rien d'autre à faire.
+    /// </summary>
+    internal static string InstallPrompt() => L.T(
+        $"""
+        Installe BgWatch pour toi, une seule fois. BgWatch est une appli Windows qui affiche dans une petite fenêtre ce que font mes agents IA.
+
+        Étape 1. Ajoute ce serveur MCP à ta propre configuration, pour tous mes projets (portée « utilisateur » / globale), en utilisant ta méthode habituelle :
+        - nom : bgwatch
+        - type : stdio (local)
+        - commande : {McpExe}
+        - argument : {McpServer.Arg}
+        (Par exemple, Claude Code : claude mcp add --scope user bgwatch -- "{McpExe}" {McpServer.Arg})
+
+        Étape 2. Ajoute cette phrase à tes instructions permanentes globales (le fichier que tu lis à chaque conversation : CLAUDE.md, AGENTS.md, GEMINI.md…), sans effacer le reste :
+        « {AgentInstruction()} »
+
+        Étape 3. Dis-moi ce que tu as modifié, puis dis-moi de te redémarrer ou d'ouvrir une nouvelle conversation pour que le changement soit pris en compte.
+        N'envoie rien sur Internet et ne touche à rien d'autre.
+        """,
+        $"""
+        Install BgWatch for yourself, just once. BgWatch is a Windows app that shows in a small window what my AI agents are doing.
+
+        Step 1. Add this MCP server to your own configuration, for all my projects (user / global scope), using your usual method:
+        - name: bgwatch
+        - type: stdio (local)
+        - command: {McpExe}
+        - argument: {McpServer.Arg}
+        (For example, Claude Code: claude mcp add --scope user bgwatch -- "{McpExe}" {McpServer.Arg})
+
+        Step 2. Add this sentence to your global permanent instructions (the file you read in every conversation: CLAUDE.md, AGENTS.md, GEMINI.md…), without deleting the rest:
+        "{AgentInstruction()}"
+
+        Step 3. Tell me what you changed, then tell me to restart you or open a new conversation so the change takes effect.
+        Send nothing over the Internet and do not touch anything else.
+        """);
+
     SettingsForm.Section AgentsSection() => new(L.T("Agents", "Agents"), "\uE99A",
     [
-        new SettingsForm.Heading(L.T("Annonces des agents", "Agent announcements")),
+        new SettingsForm.Heading(L.T("Brancher un agent", "Connect an agent")),
+        new SettingsForm.Button(L.T("Copier le prompt d'installation", "Copy the install prompt"),
+            L.T("Collez-le dans une nouvelle conversation de votre agent (Claude Code, Codex, Gemini…) : il s'installe tout seul", "Paste it into a new conversation with your agent (Claude Code, Codex, Gemini…): it sets itself up"),
+            L.T("Copier", "Copy"), () => Clipboard.SetText(InstallPrompt())),
+        new SettingsForm.Heading(L.T("Ce qu'ils annoncent", "What they announce")),
         new SettingsForm.Toggle(L.T("Afficher ce que les agents annoncent", "Show what agents announce"),
             L.T("Les tâches longues, leur avancement et les attentes de réponse apparaissent dans le panneau", "Long tasks, their progress and waits for your answer show in the panel"),
             () => _settings.AgentsEnabled, v => { _settings.AgentsEnabled = v; _settings.Save(); }),
         new SettingsForm.Info(L.T("Dernier message reçu", "Last message received"), () =>
             _agents.LastMessageUtc is DateTime t ? $"{_agents.LastAgent} · " + JobListControl.WhenText(t.ToLocalTime())
                 : L.T("Aucun pour l'instant", "None yet"), () => null),
-        new SettingsForm.Button(L.T("Envoyer une annonce d'essai", "Send a test announcement"),
+        new SettingsForm.Button(L.T("Essayer avec une fausse tâche", "Try with a fake task"),
             L.T("Fait apparaître une tâche de démonstration dans le panneau", "Shows a demo task in the panel"),
             L.T("Essayer", "Try"), RunAgentDemo),
-
-        new SettingsForm.Heading(L.T("Brancher un agent (une seule fois)", "Connect an agent (once)")),
-        new SettingsForm.Button(L.T("Claude Code : ajouter BgWatch", "Claude Code: add BgWatch"),
-            L.T("Lance la commande « claude mcp add » pour vous. Redémarrez ensuite Claude Code", "Runs the “claude mcp add” command for you. Then restart Claude Code"),
-            L.T("Ajouter", "Add"), AddToClaudeCode),
-        new SettingsForm.Button(L.T("Autre agent : copier la configuration", "Other agent: copy the configuration"),
-            L.T("Pour Codex, Gemini, Cursor… : à coller dans leur fichier de serveurs MCP", "For Codex, Gemini, Cursor…: paste it into their MCP servers file"),
-            L.T("Copier", "Copy"), () => Clipboard.SetText(McpJson())),
-        new SettingsForm.Button(L.T("Copier la commande pour Claude Code", "Copy the Claude Code command"),
-            L.T("Si vous préférez la lancer vous-même dans un terminal", "If you prefer to run it yourself in a terminal"),
-            L.T("Copier", "Copy"), () => Clipboard.SetText(ClaudeAddCommand())),
-
-        new SettingsForm.Heading(L.T("Apprendre à l'agent à s'en servir", "Teach the agent to use it")),
-        new SettingsForm.Button(L.T("Copier la consigne pour l'agent", "Copy the instruction for the agent"),
-            L.T("À coller dans CLAUDE.md, AGENTS.md ou GEMINI.md : sinon l'agent n'y pense pas de lui-même", "Paste it into CLAUDE.md, AGENTS.md or GEMINI.md: otherwise the agent will not think of it"),
-            L.T("Copier", "Copy"), () => Clipboard.SetText(AgentInstruction())),
         new SettingsForm.Info(L.T("Confidentialité", "Privacy"), () =>
-            L.T("Tout reste sur ce PC : le serveur n'ouvre aucune connexion et ne lit rien.", "Everything stays on this PC: the server opens no connection and reads nothing."), () => null),
-    ], GroupAgents, L.T("Branchez vos agents sur BgWatch pour qu'ils y annoncent leur travail.", "Connect your agents to BgWatch so they can report their work."));
-
-    void AddToClaudeCode()
-    {
-        if (MessageBox.Show(L.T("Ajouter BgWatch à Claude Code ?\n\nCela lance la commande :\n", "Add BgWatch to Claude Code?\n\nThis runs the command:\n") + ClaudeAddCommand(),
-                "BgWatch", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-        string cmd = ClaudeAddCommand();
-        Task.Run(() =>
-        {
-            string msg;
-            try
-            {
-                using var p = Process.Start(new ProcessStartInfo("cmd.exe", "/d /s /c \"" + cmd + "\"")
-                {
-                    CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
-                });
-                string output = p!.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
-                if (!p.WaitForExit(30000)) { try { p.Kill(); } catch { } throw new TimeoutException(); }
-                msg = p.ExitCode == 0
-                    ? L.T("BgWatch est ajouté à Claude Code. Redémarrez Claude Code pour qu'il le voie.", "BgWatch is added to Claude Code. Restart Claude Code so it sees it.")
-                    : L.T("Claude Code a refusé la commande :\n", "Claude Code refused the command:\n") + output.Trim();
-            }
-            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or TimeoutException or InvalidOperationException)
-            {
-                msg = L.T("Impossible de lancer « claude ». La commande est copiée : collez-la dans un terminal.", "Could not run “claude”. The command is copied: paste it into a terminal.");
-                _popup.BeginInvoke(() => Clipboard.SetText(cmd));
-            }
-            _popup.BeginInvoke(() => MessageBox.Show(msg, "BgWatch"));
-        });
-    }
+            L.T("Tout reste sur ce PC : rien n'est envoyé sur Internet.", "Everything stays on this PC: nothing is sent over the Internet."), () => null),
+    ], GroupAgents, L.T("Une seule étape : copiez le prompt et collez-le dans votre agent.", "One step: copy the prompt and paste it into your agent."));
 
     System.Windows.Forms.Timer? _demoTimer;
 

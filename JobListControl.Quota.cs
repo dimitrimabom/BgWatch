@@ -139,6 +139,7 @@ internal sealed partial class JobListControl : Control
     string QuotaTip(QuotaReport q)
     {
         if (q.ProviderId == "antigravity") return AntigravityTip(q);
+        if (q.ProviderId == "codex") return CodexTip(q);
         var lines = new List<string>
         {
             L.T("Quota de votre abonnement Claude (claude.ai, appli et Claude Code ensemble).",
@@ -158,6 +159,13 @@ internal sealed partial class JobListControl : Control
         lines.Add(QuotaTimes(q));
         return string.Join("\n", lines);
     }
+
+    string CodexTip(QuotaReport q) => string.Join("\n",
+        L.T("Quota de Codex (OpenAI), tel que Codex le note lui-même dans ses sessions sur ce PC.",
+            "Codex's quota (OpenAI), as Codex itself records it in its sessions on this PC."),
+        L.T("Chiffre exact au dernier échange de Codex : rien à saisir. Il se met à jour dès que vous utilisez Codex.",
+            "Exact figure at Codex's last exchange: nothing to enter. It updates as soon as you use Codex."),
+        QuotaTimes(q));
 
     string AntigravityTip(QuotaReport q)
     {
