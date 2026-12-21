@@ -8,6 +8,24 @@ internal sealed partial class JobListControl : Control
     public IReadOnlyList<QuotaReport> Quotas { get; set; } = [];
     /// <summary>Clic sur une carte (identifiant de l'agent) : saisir le vrai chiffre.</summary>
     public event Action<string>? QuotaClicked;
+    /// <summary>Clic sur le bouton d'actualisation de la carte Claude (2.19.1).</summary>
+    public event Action? QuotaRefreshRequested;
+    /// <summary>Une actualisation a été demandée et le relevé n'est pas encore arrivé.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool QuotaRefreshPending { get; set; }
+
+    /// <summary>Seule la carte de Claude a le bouton : c'est la seule dont le chiffre exact passe par Claude lui-même.</summary>
+    static bool HasRefresh(QuotaReport q) => q.ProviderId == "claude";
+
+    /// <summary>Zone du bouton d'actualisation, à droite du nom de l'agent (les jauges gardent toute leur largeur).</summary>
+    Rectangle RefreshRect(Rectangle card) => new(card.X + S(14) + S(66), card.Y + S(6), S(22), S(22));
+
+    /// <summary>« 12 min », « 3 h » : ancienneté d'un relevé, pour la ligne sous le nom.</summary>
+    internal static string AgeText(TimeSpan age) =>
+        age < TimeSpan.FromMinutes(1) ? L.T("à l'instant", "just now")
+        : age < TimeSpan.FromHours(1) ? $"{(int)age.TotalMinutes} min"
+        : age < TimeSpan.FromDays(1) ? $"{(int)age.TotalHours} h"
+        : $"{(int)age.TotalDays} " + L.T("j", "d");
 
     /// <summary>Conseil « vers qui basculer » (2.17) sous les quotas ; désactivable dans les réglages.</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
@@ -88,10 +106,17 @@ internal sealed partial class JobListControl : Control
         TextRenderer.DrawText(g, q.Provider, _fTitle, new Rectangle(x, top, nameW, S(20)), Theme.Text, One | TextFormatFlags.Left);
         // « Pro », « Free »… sous le nom ; sans relevé, on invite à saisir le vrai chiffre.
         string sub = q.Plan ?? (q.FiveHour.Percent == null && q.SevenDay.Percent == null ? "" : L.T("estimation", "estimate"));
+        if (HasRefresh(q))
+        {
+            DateTime? at = q.HasFiveHour ? q.FiveHour.MeasuredAt : q.SevenDay.MeasuredAt;
+            if (QuotaRefreshPending) sub = L.T("demande envoyée…", "request sent…");
+            else if (q.Calibrated && at is DateTime m) sub = (q.Plan is string pl ? pl + " · " : "") + AgeText(DateTime.UtcNow - m.ToUniversalTime());
+        }
         if (sub.Length > 0)
             TextRenderer.DrawText(g, sub, _fSmall, new Rectangle(x, top + S(19), nameW, S(16)), Theme.Dim, One | TextFormatFlags.Left);
 
         int gx = x + nameW + S(10), gw = r.Right - S(14) - gx;
+        if (HasRefresh(q)) DrawRefresh(g, RefreshRect(r), q, hover);
         if (q.FiveHour.Percent == null && q.SevenDay.Percent == null)
         {
             TextRenderer.DrawText(g, L.T("Cliquez pour saisir votre quota", "Click to enter your quota"), _fSmall,
@@ -113,6 +138,22 @@ internal sealed partial class JobListControl : Control
             TextRenderer.DrawText(g, text, _fSmall, new Rectangle(x, r.Y + S(44), cw, S(18)), Theme.Warn, One | TextFormatFlags.Left);
         }
     }
+
+    void DrawRefresh(Graphics g, Rectangle r, QuotaReport q, bool cardHover)
+    {
+        bool over = cardHover && _hoverSub == 4;
+        if (over)
+            using (var path = Theme.RoundRect(r, S(6))) using (var b = new SolidBrush(Theme.Faint(30))) g.FillPath(b, path);
+        using var icons = new Font("Segoe MDL2 Assets", 10f);
+        TextRenderer.DrawText(g, "\uE72C", icons, r, QuotaRefreshPending ? Theme.Accent : over ? Theme.Text : Theme.Dim,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+    }
+
+    string RefreshTip() => QuotaRefreshPending
+        ? L.T("Demande envoyée. Collez le prompt copié dans une conversation Claude, ou attendez : Claude répondra à son prochain travail annoncé à BgWatch.",
+              "Request sent. Paste the copied prompt into a Claude conversation, or wait: Claude will answer at its next task announced to BgWatch.")
+        : L.T("Actualiser avec le chiffre réel : copie un prompt à coller dans Claude (une toute petite requête), et le demande aussi à Claude au prochain travail qu'il annonce.",
+              "Refresh with the real figure: copies a prompt to paste into Claude (one tiny request), and also asks Claude at the next task it announces.");
 
     void DrawGauge(Graphics g, Rectangle r, string label, QuotaWindowState w)
     {

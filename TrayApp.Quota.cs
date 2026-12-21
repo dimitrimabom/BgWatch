@@ -113,6 +113,7 @@ internal sealed partial class TrayApp
     void ApplyQuota(List<QuotaReport> reports, List<QuotaSnapshot> snaps)
     {
         _quotaSnaps = snaps;
+        UpdateRefreshState(snaps);
         _quotas = reports.ToDictionary(r => r.ProviderId);
         _popup.List.Quotas = _settings.ShowQuota ? reports : [];
         if (_popup.Visible) _popup.Relayout();

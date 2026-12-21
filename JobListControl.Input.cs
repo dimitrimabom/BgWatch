@@ -33,6 +33,7 @@ internal sealed partial class JobListControl : Control
             else PinToggled?.Invoke();
             return;
         }
+        if (h >= 0 && _items[h].Kind == Kind.Quota && OverRefresh(h, e.Location)) { QuotaRefreshRequested?.Invoke(); return; }
         if (h >= 0 && _items[h].Kind == Kind.Quota) { QuotaClicked?.Invoke(Quotas[_items[h].Index].ProviderId); return; }
         if (h >= 0 && _items[h].Kind == Kind.Update && UpdateState?.Kind != UpdateKind.Busy) { UpdateDismissed?.Invoke(); return; }
         if (h >= 0 && _items[h].Kind is Kind.HistProject or Kind.HistMerged)
@@ -48,6 +49,10 @@ internal sealed partial class JobListControl : Control
             LayoutChanged?.Invoke();
         }
     }
+
+    /// <summary>Le pointeur est sur le bouton d'actualisation de la carte Claude de l'élément <paramref name="h"/>.</summary>
+    bool OverRefresh(int h, Point p) =>
+        _items[h].Kind == Kind.Quota && HasRefresh(Quotas[_items[h].Index]) && RefreshRect(_items[h].Rect).Contains(p.X, p.Y + _scrollY);
 
     string UpdateTip() =>
         UpdateState is { Kind: UpdateKind.Busy } st ? st.Text + (st.Percent is double p ? $" ({p:0} %)" : "")
@@ -87,11 +92,13 @@ internal sealed partial class JobListControl : Control
         if (_searchBox.Contains(e.Location)) Cursor = Cursors.IBeam;
         int h = HitTest(e.Location);
         // Dans l'en-tête, passer de l'épingle à la roue dentée change d'élément survolé.
-        int sub = h >= 0 && _items[h].Kind == Kind.Header ? (_gearButton.Contains(e.Location) ? 2 : _updateButton.Contains(e.Location) ? 3 : 1) : 0;
+        int sub = h >= 0 && _items[h].Kind == Kind.Header ? (_gearButton.Contains(e.Location) ? 2 : _updateButton.Contains(e.Location) ? 3 : 1)
+            : h >= 0 && OverRefresh(h, e.Location) ? 4 : 0;
         if (h == _hover && sub == _hoverSub) return;
         _hoverSub = sub;
         _hover = h;
         string? tip = h >= 0 && _items[h].Job is { } hj ? WithResources(TipText(hj.CommandLine), hj)
+            : h >= 0 && sub == 4 ? RefreshTip()
             : h >= 0 && _items[h].Kind == Kind.Quota ? QuotaTip(Quotas[_items[h].Index])
             : h >= 0 && _items[h].Kind == Kind.Advice && _advice != null ? AdviceTip(_advice)
             : h >= 0 && _items[h].Kind == Kind.Header && _gearButton.Contains(e.Location) ? L.T("Réglages", "Settings")

@@ -208,7 +208,7 @@ internal static class QuotaSnapshots
 {
     /// <summary>Pour les tests : dossier à la place de ~/.bgwatch.</summary>
     internal static string? DirOverride;
-    static string Dir => DirOverride ?? Settings.Dir;
+    internal static string Dir => DirOverride ?? Settings.Dir;
     public static string FilePath => Path.Combine(Dir, "quota-snapshots.json");
     /// <summary>Fichier qu'une session Claude (ou un autre outil) peut déposer : il est fusionné puis supprimé.</summary>
     public static string InboxPath => Path.Combine(Dir, "quota-snapshot.json");
