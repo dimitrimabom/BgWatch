@@ -34,6 +34,7 @@ internal sealed class ClaudeQuotaProvider : IQuotaProvider
     public QuotaReport Read(IReadOnlyList<QuotaSnapshot> snapshots, DateTime nowUtc, string? plan)
     {
         var entries = _log.Refresh(nowUtc);
+        UsageHistory.Record(Id, entries, nowUtc);
         LastReplies = entries.Where(e => e.SessionId.Length > 0).GroupBy(e => e.SessionId).ToDictionary(g => g.Key, g => g.Max(e => e.Utc));
         return QuotaEstimator.Compute(entries, snapshots, nowUtc, plan: plan, provider: Id) with { Provider = Name };
     }
@@ -64,6 +65,7 @@ internal sealed class AntigravityQuotaProvider : IQuotaProvider
     public QuotaReport Read(IReadOnlyList<QuotaSnapshot> snapshots, DateTime nowUtc, string? plan)
     {
         var entries = _log.Refresh(nowUtc);
+        UsageHistory.Record(Id, entries, nowUtc);
         var q = QuotaEstimator.Compute(entries, snapshots, nowUtc, plan: plan, provider: Id, defaults: (_, _) => null);
         // L'alerte « conversation lourde » parle de /compact : elle est propre à Claude Code.
         return q with { Provider = Name, Heavy = null, HasFiveHour = HasFiveHour(q.Plan) };

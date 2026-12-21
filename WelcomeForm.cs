@@ -38,14 +38,21 @@ internal sealed class WelcomeForm : Form
     readonly string _reads = L.T(
         "Pour trouver les pourcentages, BgWatch lit le texte affiché dans vos consoles (PowerShell, cmd, bash) et la sortie des commandes lancées par Claude. Tout reste sur ce PC : rien n'est envoyé sur Internet. La durée et l'historique des commandes restent enregistrés sur ce PC ; les mots de passe et jetons reconnus sont masqués.",
         "To find progress percentages, BgWatch reads the text shown in your consoles (PowerShell, cmd, bash) and the output of commands run by Claude. Everything stays on this PC: nothing is sent over the internet. Command durations and history are saved on this PC; recognised passwords and tokens are masked.");
+    readonly string _agentsTitle = L.T("Brancher votre agent IA (Claude Code, Codex, Gemini…)", "Connect your AI agent (Claude Code, Codex, Gemini…)");
+    readonly string _agents = L.T(
+        "1. Cliquez sur « Copier le prompt ».\n2. Collez-le dans une nouvelle conversation de votre agent : il installe tout seul le serveur MCP BgWatch et la consigne qui lui dit d'annoncer ses longs travaux.\n3. Quittez puis rouvrez l'agent (ou ouvrez une nouvelle conversation) pour qu'il prenne ça en compte.\nLe prompt est en français parce que Windows est en français. Vous pourrez le recopier plus tard : Réglages → Agents.",
+        "1. Click “Copy the prompt”.\n2. Paste it into a new conversation with your agent: it sets up the BgWatch MCP server and the instruction that tells it to announce its long jobs, all by itself.\n3. Quit and reopen the agent (or start a new conversation) so it takes effect.\nThe prompt is in English because Windows is in English. You can copy it again later: Settings → Agents.");
+    readonly string _copyBtn = L.T("Copier le prompt", "Copy the prompt");
+    readonly string _copiedBtn = L.T("Copié ✓", "Copied ✓");
+    bool _copied;
     readonly string _choicesTitle = L.T("Vos choix", "Your choices");
     readonly string _optClaude = L.T("Suivre les commandes lancées par Claude", "Track commands run by Claude");
     readonly string _optStartup = L.T("Lancer BgWatch au démarrage de Windows", "Start BgWatch with Windows");
     readonly string _later = L.T("Modifiable à tout moment : clic droit sur l'icône.", "You can change this anytime: right-click the icon.");
     readonly string _button = L.T("Commencer", "Get started");
 
-    Rectangle _rTitle, _rIntro, _rWhereTitle, _rIllus, _rWhere, _rReadsTitle, _rReads, _rChoicesTitle, _rOptClaude, _rOptStartup, _rLater, _rButton;
-    int _hover; // 0 rien, 1 Claude, 2 démarrage, 3 bouton
+    Rectangle _rTitle, _rIntro, _rWhereTitle, _rIllus, _rWhere, _rReadsTitle, _rReads, _rAgentsTitle, _rAgents, _rCopy, _rChoicesTitle, _rOptClaude, _rOptStartup, _rLater, _rButton;
+    int _hover; // 0 rien, 1 Claude, 2 démarrage, 3 bouton, 4 copier le prompt
 
     public WelcomeForm()
     {
@@ -81,6 +88,10 @@ internal sealed class WelcomeForm : Form
 
         _rReadsTitle = new Rectangle(pad, y, cw, S(22)); y += S(28);
         _rReads = new Rectangle(pad, y, cw, Measure(_reads, _fText, cw)); y = _rReads.Bottom + S(20);
+
+        _rAgentsTitle = new Rectangle(pad, y, cw, S(22)); y += S(28);
+        _rAgents = new Rectangle(pad, y, cw, Measure(_agents, _fText, cw)); y = _rAgents.Bottom + S(10);
+        _rCopy = new Rectangle(pad, y, S(190), S(36)); y += S(36) + S(20);
 
         _rChoicesTitle = new Rectangle(pad, y, cw, S(22)); y += S(28);
         _rOptClaude = new Rectangle(pad, y, cw, S(40)); y += S(46);
@@ -123,6 +134,15 @@ internal sealed class WelcomeForm : Form
 
         TextRenderer.DrawText(g, _readsTitle, _fSection, _rReadsTitle, Theme.Text, One);
         TextRenderer.DrawText(g, _reads, _fText, _rReads, Theme.Sub, Wrap);
+
+        TextRenderer.DrawText(g, _agentsTitle, _fSection, _rAgentsTitle, Theme.Text, One);
+        TextRenderer.DrawText(g, _agents, _fText, _rAgents, Theme.Sub, Wrap);
+        using (var cp = Theme.RoundRect(_rCopy, S(6)))
+        using (var cb = new SolidBrush(_hover == 4 ? Theme.CardHover : Theme.Card)) g.FillPath(cb, cp);
+        using (var cp = Theme.RoundRect(_rCopy, S(6)))
+        using (var pen = new Pen(Theme.Accent, S(1))) g.DrawPath(pen, cp);
+        TextRenderer.DrawText(g, _copied ? _copiedBtn : _copyBtn, _fButton, _rCopy, Theme.Text,
+            TextFormatFlags.SingleLine | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
 
         TextRenderer.DrawText(g, _choicesTitle, _fSection, _rChoicesTitle, Theme.Text, One);
         DrawOption(g, _rOptClaude, _optClaude, TrackClaude, _hover == 1);
@@ -197,7 +217,7 @@ internal sealed class WelcomeForm : Form
     }
 
     int HitTest(Point p) =>
-        _rOptClaude.Contains(p) ? 1 : _rOptStartup.Contains(p) ? 2 : _rButton.Contains(p) ? 3 : 0;
+        _rOptClaude.Contains(p) ? 1 : _rOptStartup.Contains(p) ? 2 : _rButton.Contains(p) ? 3 : _rCopy.Contains(p) ? 4 : 0;
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
@@ -222,6 +242,10 @@ internal sealed class WelcomeForm : Form
             case 1: TrackClaude = !TrackClaude; Invalidate(); break;
             case 2: StartWithWindows = !StartWithWindows; Invalidate(); break;
             case 3: DialogResult = DialogResult.OK; Close(); break;
+            case 4:
+                try { Clipboard.SetText(TrayApp.InstallPrompt()); _copied = true; } catch (Exception ex) { Log.Error(ex); }
+                Invalidate();
+                break;
         }
     }
 
