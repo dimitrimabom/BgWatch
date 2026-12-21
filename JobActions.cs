@@ -45,7 +45,7 @@ internal static class JobActions
         {
             // Ligne de commande d'un processus, enregistrée par Windows : cmd la relance telle quelle.
             // Une ancienne entrée d'historique sans shell connu n'est relancée que si c'en est une sûrement.
-            if (j.FromClaude || j.IsBuiltin) return null;
+            if (j.FromClaude || j.FromAgent || j.IsBuiltin) return null;
             return new RerunPlan("cmd.exe", $"/s {k} \"" + cmd + "\"", cmd, j.Cwd);
         }
         switch (shell)

@@ -37,6 +37,8 @@ public sealed record JobSnapshot
     public bool IsBuiltin { get; init; }
     /// <summary>Commande lancée par Claude Code.</summary>
     public bool FromClaude { get; init; }
+    /// <summary>Tâche annoncée par un agent via le serveur MCP de BgWatch (2.12) : pas de processus derrière.</summary>
+    public bool FromAgent { get; init; }
     /// <summary>Fichier de sortie d'une tâche de fond de Claude, s'il a été retrouvé.</summary>
     public string? OutputFile { get; init; }
     /// <summary>Clé courte pour l'historique des durées (« flutter build apk »), null si trop vague.</summary>
@@ -92,6 +94,8 @@ public sealed record TickResult(List<JobSnapshot> Running, List<JobSnapshot> Fin
 /// <summary>Une session Claude attend l'utilisateur : autorisation d'un outil, question, saisie.</summary>
 public sealed record ClaudeAttention(string SessionId, string? Cwd, string Message, string Type, DateTime TimeUtc)
 {
+    /// <summary>Agent qui attend (« Claude » pour le hook de Claude Code).</summary>
+    public string Agent { get; init; } = "Claude";
     public string? Project => string.IsNullOrWhiteSpace(Cwd) ? null : Path.GetFileName(Cwd.TrimEnd('\\', '/'));
 }
 

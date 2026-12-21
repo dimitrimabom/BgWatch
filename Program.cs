@@ -7,6 +7,14 @@ internal static class Program
     [STAThread]
     static void Main(string[] args)
     {
+        // Serveur MCP : parlé par les agents sur l'entrée et la sortie standard, sans interface.
+        if (args.Length == 1 && args[0] == McpServer.Arg)
+        {
+            Environment.ExitCode = McpServer.Run(new StreamReader(Console.OpenStandardInput(), new System.Text.UTF8Encoding(false)),
+                new StreamWriter(Console.OpenStandardOutput(), new System.Text.UTF8Encoding(false)) { AutoFlush = true });
+            return;
+        }
+
         // Barre d'état de Claude Code : appelée à chaque rafraîchissement, doit répondre vite et sans interface.
         if (args.Length == 1 && args[0] == ClaudeStatusLine.Arg) { ClaudeStatusLine.Run(); return; }
 
@@ -138,51 +146,76 @@ internal static class Program
         {
             Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
             bool a = true, b = false, off = args.Contains("--sample-off"); int c = 1, t = 0;
+            // Aperçu des rubriques avec des valeurs d'exemple (la vraie fenêtre se construit dans TrayApp.Settings.cs).
+            int tab = args.Contains("--tab2") ? 1 : 0;
+            string[] plans = ["Free", "Pro", "Max 5x", "Max 20x", "Team", "Enterprise"];
+            SettingsForm.Row Agent(string title, string? d, string label) => new SettingsForm.Button(title, d, label, () => { });
             var sections = new SettingsForm.Section[]
             {
-                new(L.T("Suivi", "Tracking"), "\uE9D9", [
-                    new SettingsForm.Toggle(L.T("Commandes lancées par Claude", "Commands run by Claude"), L.T("Afficher ce que Claude Code exécute en arrière-plan", "Show what Claude Code runs"), () => a, v => a = v),
-                    new SettingsForm.Toggle(L.T("Titres précis pour Claude (hook)", "Precise titles for Claude (hook)"), L.T("Description et projet de chaque commande de Claude", "Description and project"), () => a, v => a = v),
-                    new SettingsForm.Toggle(L.T("Autres commandes non interactives", "Other non-interactive commands"), L.T("Scripts lancés sans fenêtre de console", "Scripts without a console"), () => b, v => b = v),
-                    new SettingsForm.Button(L.T("Durées enregistrées", "Recorded durations"), L.T("Servent à estimer l'avancement (« ≈ 60 % »)", "Used for estimates"), L.T("Oublier", "Forget"), () => { })]),
-                new(L.T("Quota", "Quota"), "\uEC4A", [
-                    new SettingsForm.Toggle(L.T("Afficher le quota dans le panneau", "Show quota in the panel"), L.T("Jauges 5 h et semaine de chaque agent installé", "Gauges for each installed agent"), () => !off, v => { }),
-                    new SettingsForm.Toggle(L.T("Alertes de quota", "Quota alerts"), L.T("Limite proche avant la remise à zéro, conversation très lourde", "Limit near"), () => a, v => a = v) { Enabled = () => !off },
-                    new SettingsForm.Heading("Claude"),
-                    new SettingsForm.Info(L.T("Selon BgWatch", "According to BgWatch"), () => L.T("Estimation à corriger ci-dessous", "Estimate: correct it below"), () => "5 h ≈ 23 %  ·  " + L.T("semaine", "week") + " ≈ 6 %"),
-                    new SettingsForm.Stepper(L.T("Session (5 h) : % utilisé", "Session (5 h): % used"), L.T("Maj+clic sur − ou + : pas plus grand", "Shift+click: bigger steps"), () => "14 %", (d, big) => { }),
-                    new SettingsForm.Choice(L.T("Abonnement", "Plan"), L.T("Base des estimations", "Basis for estimates"), ["Free", "Pro", "Max 5x", "Max 20x", "Team", "Enterprise"], () => 1, v => { }),
-                    new SettingsForm.Heading("Antigravity (Gemini)"),
-                    new SettingsForm.Info(L.T("Selon BgWatch", "According to BgWatch"), () => L.T("Saisissez un relevé pour avoir un %", "Enter a reading to get a %"), () => L.T("semaine", "week") + " —"),
-                    new SettingsForm.Stepper(L.T("Session (5 h) : % restant", "Session (5 h): % left"), null, () => "100 %", (d, big) => { }) { Enabled = () => false },
-                    new SettingsForm.Stepper(L.T("Semaine : % restant", "Week: % left"), null, () => "80 %", (d, big) => { }),
-                    new SettingsForm.Choice(L.T("Abonnement", "Plan"), L.T("AI Pro et AI Ultra : 5 h et semaine ; sinon la semaine", "AI Pro and AI Ultra: 5 h and week; otherwise week only"), AntigravityQuotaProvider.Plans, () => 0, v => { })]),
+                new(L.T("Général", "General"), "\uE713", [
+                    new SettingsForm.Heading(L.T("Démarrage et mises à jour", "Startup and updates")),
+                    new SettingsForm.Toggle(L.T("Lancer BgWatch au démarrage de Windows", "Start BgWatch with Windows"), L.T("L'icône apparaît dans la barre des tâches dès l'ouverture de votre session", "The icon appears in the taskbar as soon as you sign in"), () => a, v => a = v),
+                    new SettingsForm.Toggle(L.T("Installer les mises à jour automatiquement", "Install updates automatically"), L.T("Désactivé : un bouton ⬇ apparaît dans le panneau et vous choisissez quand installer", "Off: a ⬇ button appears in the panel and you choose when to install"), () => a, v => a = v),
+                    new SettingsForm.Heading(L.T("Apparence", "Appearance")),
+                    new SettingsForm.Choice(L.T("Thème", "Theme"), L.T("« Comme Windows » suit le mode clair ou sombre de votre système", "“Like Windows” follows your system's light or dark mode"), [L.T("Comme Windows", "Like Windows"), L.T("Sombre", "Dark"), L.T("Clair", "Light")], () => t, v => t = v),
+                    new SettingsForm.Heading(L.T("Aide", "Help")),
+                    Agent(L.T("Signaler un problème", "Report a problem"), L.T("Ouvre une issue GitHub, avec la version déjà remplie", "Opens a GitHub issue with the version prefilled"), L.T("Signaler", "Report")),
+                    Agent(L.T("Nouveautés", "What's new"), L.T("Ce que change chaque version", "What each version changes"), L.T("Voir", "View"))],
+                    L.T("Application", "Application"), L.T("Démarrage, apparence, mises à jour et aide.", "Startup, appearance, updates and help.")),
+                new(L.T("Panneau", "Panel"), "\uE8A1", [
+                    new SettingsForm.Heading(L.T("Fenêtre", "Window")),
+                    new SettingsForm.Toggle(L.T("Garder le panneau au-dessus des autres fenêtres", "Keep the panel above other windows"), L.T("Quand il est épinglé. Sinon il reste ouvert mais peut passer derrière", "When pinned. Otherwise it stays open but can go behind"), () => a, v => a = v),
+                    new SettingsForm.Toggle(L.T("Raccourci clavier Ctrl+Alt+B", "Keyboard shortcut Ctrl+Alt+B"), L.T("Ouvre ou ferme le panneau depuis n'importe où", "Opens or closes the panel from anywhere"), () => a, v => a = v),
+                    new SettingsForm.Heading(L.T("Tâches en cours", "Running tasks")),
+                    new SettingsForm.Toggle(L.T("Regrouper par projet", "Group by project"), L.T("Un intitulé par projet quand plusieurs projets tournent en même temps", "One heading per project when several projects run at once"), () => a, v => a = v),
+                    new SettingsForm.Toggle(L.T("Afficher le détail technique sous chaque tâche", "Show technical detail under each task"), L.T("CPU, mémoire et programme. Dans tous les cas, ils s'affichent en survolant la tâche", "CPU, memory and program. Either way, they show when you hover the task"), () => b, v => b = v),
+                    new SettingsForm.Choice(L.T("Garder une tâche terminée à l'écran pendant", "Keep a finished task on screen for"), L.T("Avant qu'elle ne passe dans l'historique", "Before it moves to the history"), ["6 s", "30 s", "2 min"], () => 0, v => { }),
+                    new SettingsForm.Heading(L.T("Historique", "History")),
+                    new SettingsForm.Choice(L.T("Conserver l'historique pendant", "Keep the history for"), L.T("Les tâches plus anciennes sont effacées de ce PC", "Older tasks are deleted from this PC"), [L.T("Aujourd'hui", "Today"), L.T("7 jours", "7 days"), L.T("30 jours", "30 days")], () => 1, v => { })],
+                    L.T("Application", "Application"), L.T("Ce que montre la fenêtre qui s'ouvre depuis l'icône.", "What the window that opens from the icon shows.")),
+                new(L.T("Tâches", "Tasks"), "\uE9D9", [
+                    new SettingsForm.Heading(L.T("Agents IA", "AI agents")),
+                    new SettingsForm.Toggle(L.T("Suivre les commandes lancées par les agents", "Track commands run by agents"), L.T("Ce que Claude Code et les agents compatibles exécutent en arrière-plan", "What Claude Code and compatible agents run in the background"), () => a, v => a = v),
+                    new SettingsForm.Toggle(L.T("Titres précis pour Claude Code", "Precise titles for Claude Code"), L.T("Ajoute un petit « hook » : chaque commande garde sa description et son projet", "Adds a small “hook”: each command keeps its description and project"), () => a, v => a = v),
+                    new SettingsForm.Heading(L.T("Autres programmes", "Other programs")),
+                    new SettingsForm.Toggle(L.T("Suivre aussi les scripts sans fenêtre", "Also track scripts with no window"), L.T("Commandes lancées en tâche de fond, sans console visible", "Commands started in the background with no visible console"), () => b, v => b = v),
+                    new SettingsForm.Heading(L.T("Estimations", "Estimates")),
+                    Agent(L.T("Effacer les durées mémorisées", "Clear remembered durations"), L.T("BgWatch s'en sert pour estimer l'avancement (« ≈ 60 % ») des commandes qui n'en affichent pas", "BgWatch uses them to estimate progress (“≈ 60%”) for commands that show none"), L.T("Effacer", "Clear"))],
+                    L.T("Surveillance", "Monitoring"), L.T("Ce que BgWatch surveille sur ce PC. Rien ne quitte votre ordinateur.", "What BgWatch watches on this PC. Nothing leaves your computer.")),
+                new(L.T("Quotas", "Quotas"), "\uEC4A", [
+                    new SettingsForm.Toggle(L.T("Afficher les quotas dans le panneau", "Show quotas in the panel"), L.T("Une ligne par agent, avec les jauges 5 heures et semaine", "One line per agent, with the 5-hour and weekly gauges"), () => !off, v => { }),
+                    new SettingsForm.Toggle(L.T("Me prévenir quand une limite approche", "Alert me when a limit is near"), L.T("Avant la remise à zéro, ou quand une conversation devient très lourde", "Before the reset, or when a conversation gets very heavy"), () => a, v => a = v) { Enabled = () => !off },
+                    new SettingsForm.Heading(L.T("Corriger les chiffres d'un agent", "Correct an agent's figures")),
+                    new SettingsForm.Tabs(["Claude", "Antigravity"], () => tab, i => tab = i),
+                    new SettingsForm.Info(L.T("Selon BgWatch", "According to BgWatch"), () => L.T("Estimation à corriger ci-dessous", "Estimate: correct it below"), () => "5 h ≈ 23 %  ·  " + L.T("semaine", "week") + " ≈ 9 %") { Visible = () => tab == 0 },
+                    new SettingsForm.Stepper(L.T("Session (5 h) : % utilisé", "Session (5 h): % used"), L.T("Maj+clic sur − ou + : pas plus grand", "Shift+click on − or +: bigger steps"), () => "23 %", (d, big) => { }) { Visible = () => tab == 0 },
+                    new SettingsForm.Stepper(L.T("Semaine : % utilisé", "Week: % used"), null, () => "9 %", (d, big) => { }) { Visible = () => tab == 0 },
+                    new SettingsForm.Choice(L.T("Abonnement", "Plan"), L.T("Base des estimations", "Basis for estimates"), plans, () => 1, v => { }) { Visible = () => tab == 0 },
+                    new SettingsForm.Info(L.T("Selon BgWatch", "According to BgWatch"), () => L.T("Saisissez un relevé pour avoir un %", "Enter a reading to get a %"), () => L.T("semaine", "week") + " —") { Visible = () => tab == 1 },
+                    new SettingsForm.Stepper(L.T("Semaine : % restant", "Week: % left"), null, () => "80 %", (d, big) => { }) { Visible = () => tab == 1 },
+                    new SettingsForm.Choice(L.T("Abonnement", "Plan"), L.T("AI Pro et AI Ultra : 5 h et semaine ; sinon la semaine", "AI Pro and AI Ultra: 5 h and week; otherwise week only"), AntigravityQuotaProvider.Plans, () => 0, v => { }) { Visible = () => tab == 1 }],
+                    L.T("Surveillance", "Monitoring"), L.T("Ce qu'il reste sur chaque abonnement, à caler sur le vrai chiffre.", "What is left on each plan, to calibrate on the real figure.")),
                 new(L.T("Notifications", "Notifications"), "\uEA8F", [
-                    new SettingsForm.Toggle(L.T("Me notifier quand une tâche se termine", "Notify me"), null, () => !off, v => { }),
-                    new SettingsForm.Choice(L.T("Seulement les tâches de plus de", "Only tasks longer than"), null, ["10 s", "30 s", "1 min", "5 min"], () => c, v => c = v) { Enabled = () => !off },
-                    new SettingsForm.Choice(L.T("Bilan de la journée", "Daily summary"), L.T("Tâches, échecs, la plus longue", "Tasks, failures, the longest one"), [L.T("Jamais", "Never"), "17 h", "18 h", "19 h", "20 h"], () => 2, v => { }),
+                    new SettingsForm.Heading(L.T("Quand une tâche se termine", "When a task finishes")),
+                    new SettingsForm.Toggle(L.T("Me notifier à la fin d'une tâche", "Notify me when a task finishes"), L.T("Une notification Windows, au plus une toutes les 30 s (les fins rapprochées sont groupées)", "A Windows notification, at most one every 30 s (close finishes are grouped)"), () => !off, v => { }),
+                    new SettingsForm.Choice(L.T("Ignorer les tâches plus courtes que", "Ignore tasks shorter than"), L.T("Évite d'être prévenu pour une commande de quelques secondes", "Avoids alerts for a command that lasts a few seconds"), ["10 s", "30 s", "1 min", "5 min"], () => c, v => c = v) { Enabled = () => !off },
+                    new SettingsForm.Heading(L.T("Agents IA", "AI agents")),
+                    new SettingsForm.Toggle(L.T("Me prévenir quand un agent attend ma réponse", "Alert me when an agent is waiting for me"), L.T("Autorisation ou question en attente (nécessite l'intégration de l'agent, voir « Agents »)", "Pending permission or question (needs the agent integration, see “Agents”)"), () => a, v => a = v),
                     new SettingsForm.Heading(L.T("Sur le téléphone", "On your phone")),
                     new SettingsForm.Toggle(L.T("Appli BgWatch pour Android", "BgWatch app for Android"), L.T("Sur le même Wi-Fi que ce PC, sans passer par Internet", "On the same Wi-Fi as this PC, never through the Internet"), () => !off, v => { }),
-                    new SettingsForm.Info(L.T("Téléphones connectés", "Connected phones"), () => "Pixel 7", () => null) { Visible = () => !off },
-                    new SettingsForm.Button(L.T("Associer un téléphone", "Pair a phone"), L.T("Installer l'appli, puis scanner le QR code", "Install the app, then scan the QR code"), L.T("Afficher", "Show"), () => { }) { Visible = () => !off },
-                    new SettingsForm.Toggle(L.T("Ou via ntfy (aussi hors Wi-Fi)", "Or through ntfy (also away from Wi-Fi)"), L.T("Appli ntfy, passe par le serveur ntfy.sh", "ntfy app, goes through the ntfy.sh server"), () => false, v => { }),
-                    new SettingsForm.Button(L.T("Envoyer un essai", "Send a test"), L.T("Part tout de suite, même si vous êtes au PC", "Sent right away, even if you are at the PC"), L.T("Essayer", "Try"), () => { }) { Visible = () => !off },
                     new SettingsForm.Heading(L.T("Règles par commande ou par projet (passent avant le reste)", "Rules per command or project (override the rest)")),
-                    new SettingsForm.Choice("flutter build apk", TrayApp.RuleDesc(NotifyRules.Command), TrayApp.RuleChoices, () => 0, v => { }) { Enabled = () => !off },
-                    new SettingsForm.Choice("site-vitrine", TrayApp.RuleDesc(NotifyRules.Project), TrayApp.RuleChoices, () => 1, v => { }) { Enabled = () => !off }]),
-                new(L.T("Panneau", "Panel"), "\uE8A1", [
-                    new SettingsForm.Choice(L.T("Thème", "Theme"), null, [L.T("Comme Windows", "Like Windows"), L.T("Sombre", "Dark"), L.T("Clair", "Light")], () => t, v => t = v),
-                    new SettingsForm.Toggle(L.T("Panneau épinglé au-dessus des autres fenêtres", "Pinned panel on top"), L.T("Sinon, il reste ouvert mais peut passer derrière", "Otherwise it can go behind"), () => a, v => a = v),
-                    new SettingsForm.Toggle(L.T("Raccourci clavier Ctrl+Alt+B", "Shortcut Ctrl+Alt+B"), L.T("Ouvre ou ferme le panneau depuis n'importe où", "Opens or closes the panel"), () => a, v => a = v),
-                    new SettingsForm.Choice(L.T("Tâches terminées affichées pendant", "Show finished tasks for"), null, ["6 s", "30 s", "2 min"], () => 0, v => { }),
-                    new SettingsForm.Choice(L.T("Historique conservé", "Keep history for"), null, [L.T("Aujourd'hui", "Today"), L.T("7 jours", "7 days"), L.T("30 jours", "30 days")], () => 1, v => { })]),
-                new(L.T("Système", "System"), "\uE770", [
-                    new SettingsForm.Toggle(L.T("Lancer au démarrage de Windows", "Start with Windows"), null, () => a, v => a = v),
-                    new SettingsForm.Toggle(L.T("Mettre à jour automatiquement", "Update automatically"), L.T("Sinon, un bouton ⬇ apparaît dans le panneau", "Otherwise a ⬇ button appears in the panel"), () => a, v => a = v)]),
-                new(L.T("Aide", "Help"), "\uE897", [
-                    new SettingsForm.Button(L.T("Signaler un problème", "Report a problem"), L.T("Ouvre une issue GitHub, version déjà remplie", "Opens a GitHub issue, version prefilled"), L.T("Signaler", "Report"), () => { }),
-                    new SettingsForm.Button(L.T("BgWatch sur GitHub", "BgWatch on GitHub"), L.T("Code source et documentation", "Source code and documentation"), L.T("Ouvrir", "Open"), () => { }),
-                    new SettingsForm.Button(L.T("Nouveautés", "What's new"), L.T("Ce que change chaque version", "What each version changes"), L.T("Voir", "View"), () => { })]),
+                    new SettingsForm.Choice("flutter build apk", TrayApp.RuleDesc(NotifyRules.Command), TrayApp.RuleChoices, () => 0, v => { }) { Enabled = () => !off }],
+                    L.T("Alertes", "Alerts"), L.T("Quand et comment BgWatch vous prévient, sur ce PC et sur votre téléphone.", "When and how BgWatch alerts you, on this PC and on your phone.")),
+                new(L.T("Agents", "Agents"), "\uE99A", [
+                    new SettingsForm.Heading(L.T("Annonces des agents", "Agent announcements")),
+                    new SettingsForm.Toggle(L.T("Afficher ce que les agents annoncent", "Show what agents announce"), L.T("Les tâches longues, leur avancement et les attentes de réponse apparaissent dans le panneau", "Long tasks, their progress and waits for your answer show in the panel"), () => a, v => a = v),
+                    new SettingsForm.Info(L.T("Dernier message reçu", "Last message received"), () => "Claude Code · " + L.T("à l'instant", "just now"), () => null),
+                    new SettingsForm.Heading(L.T("Brancher un agent (une seule fois)", "Connect an agent (once)")),
+                    Agent(L.T("Claude Code : ajouter BgWatch", "Claude Code: add BgWatch"), L.T("Lance la commande « claude mcp add » pour vous. Redémarrez ensuite Claude Code", "Runs the “claude mcp add” command for you. Then restart Claude Code"), L.T("Ajouter", "Add")),
+                    Agent(L.T("Autre agent : copier la configuration", "Other agent: copy the configuration"), L.T("Pour Codex, Gemini, Cursor… : à coller dans leur fichier de serveurs MCP", "For Codex, Gemini, Cursor…: paste it into their MCP servers file"), L.T("Copier", "Copy")),
+                    new SettingsForm.Heading(L.T("Apprendre à l'agent à s'en servir", "Teach the agent to use it")),
+                    Agent(L.T("Copier la consigne pour l'agent", "Copy the instruction for the agent"), L.T("À coller dans CLAUDE.md, AGENTS.md ou GEMINI.md : sinon l'agent n'y pense pas de lui-même", "Paste it into CLAUDE.md, AGENTS.md or GEMINI.md: otherwise the agent will not think of it"), L.T("Copier", "Copy"))],
+                    L.T("Agents IA", "AI agents"), L.T("Branchez vos agents sur BgWatch pour qu'ils y annoncent leur travail.", "Connect your agents to BgWatch so they can report their work.")),
             };
             int sec = rs + 2 < args.Length && int.TryParse(args[rs + 2], out var n) ? n : 0;
             using var f = new SettingsForm(sections, sec)
@@ -255,6 +288,12 @@ internal static class Program
                 for (int i = 0; i < 3; i++) { Thread.Sleep(1000); r = scanner.Tick(false); finished.AddRange(r.Finished); }
             }
             else r = new(DemoJobs(), []);
+            if (args.Contains("--sample-agent"))
+            {
+                var ib = new AgentInbox();
+                ib.Apply(new AgentEvent("start", "a1", "Claude Code", DateTime.UtcNow.AddMinutes(-4), "Refonte de la page d'accueil", "Étape 3 sur 7 : réécriture des tests", 42, null, "kit-starter"));
+                r = r with { Running = r.Running.Concat(ib.Poll().Running).ToList() };
+            }
             using var list = new JobListControl { Running = r.Running, Finished = finished, Phase = 20, CardDetails = args.Contains("--sample-details") };
             if (args.Contains("--sample-update"))
             {

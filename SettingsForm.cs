@@ -26,7 +26,10 @@ internal sealed class SettingsForm : Form
     public sealed record Info(string Title, Func<string> Live, Func<string?> Accent) : Row(Title, "");
     /// <summary>Sous-titre dans une rubrique (ex. un agent dans « Quota »), sans carte.</summary>
     public sealed record Heading(string Title) : Row(Title, null);
-    public sealed record Section(string Name, string Icon, Row[] Rows);
+    /// <summary>Onglets en haut d'une page (ex. Claude | Antigravity) : les lignes dessous choisissent ce qu'elles montrent avec Visible.</summary>
+    public sealed record Tabs(string[] Names, Func<int> Get, Action<int> Set) : Row("", null);
+    /// <summary>Une page de réglages. Group : intitulé de regroupement dans la colonne de gauche ; Intro : une phrase sous le titre.</summary>
+    public sealed record Section(string Name, string Icon, Row[] Rows, string? Group = null, string? Intro = null);
 
     readonly Section[] _sections;
     int _current;
@@ -65,38 +68,35 @@ internal sealed class SettingsForm : Form
             UpdateCurrent();
             Invalidate();
         };
-        _scroll = _target = Math.Min(SectionTop(_current), MaxScroll);
+        _scroll = _target = 0;
         Open = this;
     }
 
     // ── Page unique : position de chaque rubrique ──────────────────────────────────────────────────
     const int TopPad = 16, SectionHead = 50, SectionGap = 28;
 
-    int SectionHeight(Section s) => S(SectionHead) + s.Rows.Sum(RowHeight);
+    int SectionHeight(Section s) => S(SectionHead) + (s.Intro != null ? S(24) : 0) + s.Rows.Sum(RowHeight);
 
-    /// <summary>Haut de la rubrique i dans la page (avant défilement).</summary>
-    int SectionTop(int i)
-    {
-        int y = S(TopPad);
-        for (int k = 0; k < i; k++) y += SectionHeight(_sections[k]) + S(SectionGap);
-        return y - S(TopPad);
-    }
+    /// <summary>Une seule rubrique est affichée à la fois (comme les Paramètres de Windows) : son haut est toujours 0.</summary>
+    int SectionTop(int i) => 0;
 
     /// <summary>
     /// Hauteur de la page. Un vide en bas laisse la dernière rubrique remonter jusqu'en haut : chaque clic à gauche
     /// amène sa rubrique en haut, et l'onglet actif suit toujours ce qui est en haut.
     /// </summary>
-    int ContentHeight => SectionTop(_sections.Length - 1) + Math.Max(ClientSize.Height, SectionHeight(_sections[^1]) + S(TopPad) * 2);
+    int ContentHeight => SectionHeight(_sections[_current]) + S(TopPad) * 2;
 
     int MaxScroll => Math.Max(0, ContentHeight - ClientSize.Height);
 
     /// <summary>Rubrique active : la dernière dont le titre est passé sous le haut de la page (avec un peu d'avance).</summary>
-    void UpdateCurrent()
+    void UpdateCurrent() { }
+
+    void SelectSection(int i)
     {
-        int cur = 0;
-        for (int i = 0; i < _sections.Length; i++)
-            if (SectionTop(i) <= _scroll + S(40)) cur = i;
-        _current = cur;
+        _current = Math.Clamp(i, 0, _sections.Length - 1);
+        _scroll = _target = 0;
+        _glide.Stop();
+        Invalidate();
     }
 
     void ScrollTo(int y, bool smooth = true)
@@ -127,7 +127,7 @@ internal sealed class SettingsForm : Form
 
     public void ShowSection(int section)
     {
-        ScrollTo(SectionTop(Math.Clamp(section, 0, _sections.Length - 1)));
+        SelectSection(section);
         if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
         Activate();
     }
@@ -176,6 +176,7 @@ internal sealed class SettingsForm : Form
         if (e.KeyCode == Keys.PageDown) ScrollTo(_target + page);
         if (e.KeyCode == Keys.PageUp) ScrollTo(_target - page);
         if (e.KeyCode == Keys.Home) ScrollTo(0);
+        if (e.Control && e.KeyCode == Keys.Tab) SelectSection((_current + (e.Shift ? _sections.Length - 1 : 1)) % _sections.Length);
         if (e.KeyCode == Keys.End) ScrollTo(MaxScroll);
     }
 
@@ -203,11 +204,19 @@ internal sealed class SettingsForm : Form
 
         // ── Rubriques (à gauche)
         int navW = S(196), y = S(20);
+        string? lastGroup = null;
         for (int i = 0; i < _sections.Length; i++)
         {
-            var r = new Rectangle(S(10), y, navW - S(20), S(38));
+            if (_sections[i].Group is string grp && grp != lastGroup)
+            {
+                if (lastGroup != null) y += S(6);
+                TextRenderer.DrawText(g, grp.ToUpperInvariant(), _fDesc, new Rectangle(S(22), y, navW - S(30), S(22)), Theme.Dim, One);
+                y += S(24);
+            }
+            lastGroup = _sections[i].Group ?? lastGroup;
+            var r = new Rectangle(S(10), y, navW - S(20), S(36));
             int idx = i;
-            int hit = AddHit(r, () => ScrollTo(SectionTop(idx)));
+            int hit = AddHit(r, () => SelectSection(idx));
             bool sel = i == _current, hov = hit == _hoverHit;
             if (sel || hov)
             {
@@ -223,7 +232,7 @@ internal sealed class SettingsForm : Form
             }
             TextRenderer.DrawText(g, _sections[i].Icon, _fIcon, new Rectangle(r.X + S(12), r.Y, S(22), r.Height), Theme.Sub, One);
             TextRenderer.DrawText(g, _sections[i].Name, _fNav, new Rectangle(r.X + S(40), r.Y, r.Width - S(44), r.Height), Theme.Text, One);
-            y += S(42);
+            y += S(38);
         }
         if (UpdateClick != null) DrawUpdateBox(g, new Rectangle(S(10), ClientSize.Height - S(64) - S(118), navW - S(20), S(118)));
         TextRenderer.DrawText(g, $"BgWatch {AppInfo.VersionText}", _fDesc, new Rectangle(S(22), ClientSize.Height - S(52), navW - S(30), S(20)), Theme.Dim, One);
@@ -248,13 +257,14 @@ internal sealed class SettingsForm : Form
         _pane = pane;
         g.SetClip(pane);
         int x = navW + S(8), w = ClientSize.Width - x - S(24);
-        for (int si = 0; si < _sections.Length; si++)
+        for (int si = _current; si == _current; si++)
         {
             var sec = _sections[si];
-            y = S(TopPad) + SectionTop(si) - _scroll;
-            if (y > ClientSize.Height || y + SectionHeight(sec) < 0) continue;
+            y = S(TopPad) - _scroll;
             TextRenderer.DrawText(g, sec.Name, _fTitle, new Rectangle(x, y, w, S(36)), Theme.Text, One);
-            y += S(SectionHead);
+            if (sec.Intro != null)
+                TextRenderer.DrawText(g, sec.Intro, _fDesc, new Rectangle(x + S(2), y + S(36), w, S(22)), Theme.Dim, One);
+            y += S(SectionHead) + (sec.Intro != null ? S(24) : 0);
             foreach (var row in sec.Rows)
             {
                 if (row.Visible?.Invoke() == false) continue;
@@ -264,6 +274,7 @@ internal sealed class SettingsForm : Form
                 {
                     if (row is Heading hd)
                         TextRenderer.DrawText(g, hd.Title, _fNav, new Rectangle(x + S(4), r.Y + S(4), w, h - S(4)), Theme.Sub, One);
+                    else if (row is Tabs tabs) DrawTabs(g, tabs, r);
                     else
                     {
                         using (var p = Theme.RoundRect(r, S(6)))
@@ -300,7 +311,55 @@ internal sealed class SettingsForm : Form
 
     Rectangle _pane;
 
-    int RowHeight(Row row) => row.Visible?.Invoke() == false ? 0 : (row is Heading ? S(30) : row.Desc != null ? S(62) : S(48)) + S(6);
+    int RowHeight(Row row)
+    {
+        if (row.Visible?.Invoke() == false) return 0;
+        if (row is Heading) return S(34) + S(6);
+        if (row is Tabs) return S(50) + S(6);
+        return (row.Desc == null ? S(48) : DescLines(row) > 1 ? S(80) : S(62)) + S(6);
+    }
+
+    /// <summary>Largeur de la zone de texte d'une ligne (carte moins le contrôle à droite).</summary>
+    int TextWidth(Row row)
+    {
+        int paneW = ClientSize.Width - S(196) - S(8) - S(24);
+        return paneW - ControlWidth(row) - S(44) - S(16);
+    }
+
+    /// <summary>Une description trop longue passe sur deux lignes au lieu d'être coupée.</summary>
+    int DescLines(Row row)
+    {
+        string? d = row is Info i ? i.Live() : row.Desc;
+        if (string.IsNullOrEmpty(d)) return 1;
+        int w = TextRenderer.MeasureText(d, _fDesc ?? Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
+        return w > TextWidth(row) ? 2 : 1;
+    }
+
+    int ControlWidth(Row row, Graphics? g = null) => row switch
+    {
+        Toggle => S(44),
+        Stepper => S(172),
+        Info i when i.Accent() is string a => TextRenderer.MeasureText(a, _fRow ?? Font).Width + S(8),
+        Choice c => c.Options.Sum(o => TextRenderer.MeasureText(o, _fDesc ?? Font, Size.Empty, TextFormatFlags.NoPadding).Width + S(20)),
+        Button b => TextRenderer.MeasureText(b.Label, _fRow ?? Font, Size.Empty, TextFormatFlags.NoPadding).Width + S(28),
+        _ => 0,
+    };
+
+    /// <summary>Onglets côte à côte, de même largeur ; celui qui est choisi est plein.</summary>
+    void DrawTabs(Graphics g, Tabs t, Rectangle r)
+    {
+        int n = t.Names.Length, gap = S(8), tw = Math.Min(S(220), (r.Width - gap * (n - 1)) / n), sel = t.Get();
+        for (int i = 0; i < n; i++)
+        {
+            var tr = new Rectangle(r.X + i * (tw + gap), r.Y, tw, r.Height - S(4));
+            int idx = i;
+            int hit = AddHit(tr, () => { t.Set(idx); Invalidate(); });
+            using var p = Theme.RoundRect(tr, S(6));
+            using (var b = new SolidBrush(i == sel ? Theme.Card : hit == _hoverHit ? Theme.CardHover : Theme.Bg)) g.FillPath(b, p);
+            using (var pen = new Pen(i == sel ? Theme.Accent : Theme.Border, S(i == sel ? 2 : 1))) g.DrawPath(pen, p);
+            TextRenderer.DrawText(g, t.Names[i], _fRow, tr, i == sel ? Theme.Text : Theme.Sub, One | TextFormatFlags.HorizontalCenter);
+        }
+    }
 
     /// <summary>Remplace les lignes d'une rubrique (ex. la liste des règles a changé) sans fermer la fenêtre.</summary>
     public void ReplaceSection(int index, Section section)
@@ -371,20 +430,16 @@ internal sealed class SettingsForm : Form
     void DrawRow(Graphics g, Row row, Rectangle r)
     {
         if (row is Info info) row = info with { Desc = info.Live() };
-        int controlW = row switch
-        {
-            Toggle => S(44),
-            Stepper => S(172),
-            Info i when i.Accent() is string a => TextRenderer.MeasureText(g, a, _fRow).Width + S(8),
-            Choice c => ChoiceWidth(g, c),
-            Button b => TextRenderer.MeasureText(g, b.Label, _fRow, Size.Empty, TextFormatFlags.NoPadding).Width + S(28),
-            _ => 0,
-        };
+        int controlW = ControlWidth(row, g);
         var text = new Rectangle(r.X + S(16), r.Y, r.Width - controlW - S(44), r.Height);
         if (row.Desc != null)
         {
+            bool two = DescLines(row) > 1;
             TextRenderer.DrawText(g, row.Title, _fRow, new Rectangle(text.X, r.Y + S(10), text.Width, S(22)), Theme.Text, One);
-            TextRenderer.DrawText(g, row.Desc, _fDesc, new Rectangle(text.X, r.Y + S(32), text.Width, S(20)), Theme.Dim, One);
+            if (two)
+                TextRenderer.DrawText(g, row.Desc, _fDesc, new Rectangle(text.X, r.Y + S(33), text.Width, S(36)), Theme.Dim,
+                    TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.Top);
+            else TextRenderer.DrawText(g, row.Desc, _fDesc, new Rectangle(text.X, r.Y + S(32), text.Width, S(20)), Theme.Dim, One);
         }
         else TextRenderer.DrawText(g, row.Title, _fRow, text, Theme.Text, One);
 

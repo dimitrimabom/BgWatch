@@ -18,6 +18,16 @@ internal sealed partial class TrayApp
 
     void Apply(TickResult r)
     {
+        // Tâches annoncées par les agents (serveur MCP) : elles s'ajoutent à ce que le scanner a vu.
+        var ag = _agents.Poll();
+        if (_settings.AgentsEnabled)
+            r = r with
+            {
+                Running = r.Running.Concat(ag.Running).ToList(),
+                Finished = r.Finished.Concat(ag.Finished).ToList(),
+                Attention = (r.Attention ?? []).Concat(ag.Attention).ToList(),
+                ActiveSessions = (r.ActiveSessions ?? []).Concat(ag.Answered).ToList(),
+            };
         ApplyAttention(r);
         _running = r.Running;
         _claudeVersion = r.ClaudeCodeVersion ?? _claudeVersion;

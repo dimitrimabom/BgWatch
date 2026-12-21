@@ -15,7 +15,7 @@ internal sealed partial class TrayApp
             _waiting[a.SessionId] = a;
             changed = true;
             if (_settings.NotifyClaudeWaiting)
-                Balloon(L.T("Claude attend votre réponse", "Claude is waiting for you") + (a.Project is string p ? " · " + p : ""),
+                Balloon(L.T($"{a.Agent} attend votre réponse", $"{a.Agent} is waiting for you") + (a.Project is string p ? " · " + p : ""),
                     WaitingText(a), ToolTipIcon.Info);
         }
         foreach (var k in _waiting.Where(kv => DateTime.UtcNow - kv.Value.TimeUtc > WaitingFor).Select(kv => kv.Key).ToList())
@@ -44,7 +44,7 @@ internal sealed partial class TrayApp
             ? a.Message : L.T("Une autorisation est demandée", "A permission is requested")
                           + (a.Message.Length > 0 && a.Message.Contains(" use ") ? " : " + a.Message[(a.Message.IndexOf(" use ") + 5)..] : ""),
         "elicitation_dialog" or "elicitation_url_dialog" => L.T("Une question vous est posée", "A question is waiting for you"),
-        "agent_needs_input" => L.T("Un agent a besoin de vous", "An agent needs your input"),
+        "agent_needs_input" => a.Message.Length > 0 ? a.Message : L.T("Un agent a besoin de vous", "An agent needs your input"),
         _ => a.Message.Length > 0 ? a.Message : L.T("Une réponse est attendue", "A reply is expected"),
     };
 }
