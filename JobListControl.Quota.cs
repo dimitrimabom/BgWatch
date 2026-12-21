@@ -74,7 +74,7 @@ internal sealed partial class JobListControl : Control
             DrawGauge(g, new Rectangle(gx, top + S(2), half, S(28)), L.T("5 h", "5 h"), q.FiveHour);
             DrawGauge(g, new Rectangle(gx + half + gap, top + S(2), half, S(28)), L.T("Sem.", "Week"), q.SevenDay);
         }
-        else DrawGauge(g, new Rectangle(gx, top + S(2), gw, S(28)), L.T("Semaine", "Week"), q.SevenDay); // gratuit, AI Plus : pas de fenêtre de 5 h
+        else DrawGauge(g, new Rectangle(gx, top + S(2), gw, S(28)), q.Monthly ? L.T("Mois", "Month") : L.T("Semaine", "Week"), q.SevenDay); // gratuit, AI Plus : pas de fenêtre de 5 h
 
         if (q.Heavy is HeavySession h)
         {
@@ -121,7 +121,7 @@ internal sealed partial class JobListControl : Control
             if (s.Length > 0) lines.Add(label + " : " + s);
         }
         if (q.HasFiveHour) Add(L.T("5 heures", "5 hours"), q.FiveHour);
-        Add(L.T("Semaine", "Week"), q.SevenDay);
+        Add(q.Monthly ? L.T("Mois", "Month") : L.T("Semaine", "Week"), q.SevenDay);
         // L'heure du relevé ne s'affiche que s'il concerne la fenêtre de 5 h en cours (sinon c'est une estimation).
         DateTime? measured = q.HasFiveHour ? q.FiveHour.MeasuredAt : q.SevenDay.MeasuredAt;
         lines.Add(!q.Calibrated ? L.T("Estimation approximative", "Rough estimate")
@@ -140,6 +140,7 @@ internal sealed partial class JobListControl : Control
     {
         if (q.ProviderId == "antigravity") return AntigravityTip(q);
         if (q.ProviderId == "codex") return CodexTip(q);
+        if (q.Monthly) return ManualTip(q);
         var lines = new List<string>
         {
             L.T("Quota de votre abonnement Claude (claude.ai, appli et Claude Code ensemble).",
@@ -159,6 +160,13 @@ internal sealed partial class JobListControl : Control
         lines.Add(QuotaTimes(q));
         return string.Join("\n", lines);
     }
+
+    string ManualTip(QuotaReport q) => string.Join("\n",
+        L.T($"Quota mensuel de {q.Provider}, tel que vous l'avez saisi : {q.Provider} ne l'écrit pas sur ce PC.",
+            $"{q.Provider}'s monthly quota, as you entered it: {q.Provider} does not write it on this PC."),
+        L.T("Cliquez pour mettre le chiffre à jour (depuis la page d'usage de votre compte). Après la remise à zéro, la jauge repart de 0.",
+            "Click to update the figure (from your account's usage page). After the reset, the gauge starts again at 0."),
+        QuotaTimes(q));
 
     string CodexTip(QuotaReport q) => string.Join("\n",
         L.T("Quota de Codex (OpenAI), tel que Codex le note lui-même dans ses sessions sur ce PC.",

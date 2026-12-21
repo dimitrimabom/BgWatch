@@ -6,7 +6,9 @@ internal sealed partial class TrayApp
     readonly ClaudeQuotaProvider _claudeQuota = new();
     readonly AntigravityQuotaProvider _antigravityQuota = new();
     readonly CodexQuotaProvider _codexQuota = new();
-    IQuotaProvider[] QuotaProviders => [_claudeQuota, _antigravityQuota, _codexQuota];
+    readonly ManualMonthlyQuotaProvider _cursorQuota = ManualMonthlyQuotaProvider.Cursor();
+    readonly ManualMonthlyQuotaProvider _copilotQuota = ManualMonthlyQuotaProvider.Copilot();
+    IQuotaProvider[] QuotaProviders => [_claudeQuota, _antigravityQuota, _codexQuota, _cursorQuota, _copilotQuota];
     List<QuotaSnapshot> _quotaSnaps = new();
     /// <summary>Dernier état de chaque agent, par identifiant.</summary>
     Dictionary<string, QuotaReport> _quotas = new();
@@ -115,7 +117,7 @@ internal sealed partial class TrayApp
             if (w.LimitAt is not DateTime at || w.Percent is not double p || p < 50) continue;
             string key = $"{q.ProviderId}:{w.Kind}:{w.ResetsAt:O}";
             if (!_limitNotified.Add(key)) continue;
-            string win = w.Kind == QuotaKind.FiveHour ? L.T("5 heures", "5-hour") : L.T("de la semaine", "weekly");
+            string win = w.Kind == QuotaKind.FiveHour ? L.T("5 heures", "5-hour") : q.Monthly ? L.T("du mois", "monthly") : L.T("de la semaine", "weekly");
             Balloon(L.T($"Quota {q.Provider} {win} : ≈ {Fmt.Percent(p)}", $"{q.Provider} {win} quota: ≈ {Fmt.Percent(p)}"),
                 L.T($"À ce rythme, la limite sera atteinte vers {JobListControl.WhenText(at.ToLocalTime())}, avant la remise à zéro.",
                     $"At this pace, you will hit the limit around {JobListControl.WhenText(at.ToLocalTime())}, before it resets."),
@@ -160,7 +162,8 @@ internal sealed partial class TrayApp
             Five = Math.Clamp(Math.Round(q?.FiveHour.Percent ?? 0), 0, 100),
             Week = Math.Clamp(Math.Round(q?.SevenDay.Percent ?? 0), 0, 100),
             FiveReset = q?.FiveHour.ResetsAt?.ToLocalTime() is DateTime f && f > now ? f : RoundUp(now.AddHours(5), 15),
-            WeekReset = q?.SevenDay.ResetsAt?.ToLocalTime() is DateTime w && w > now ? w : RoundUp(now.AddDays(7), 60),
+            WeekReset = q?.SevenDay.ResetsAt?.ToLocalTime() is DateTime w && w > now ? w
+                : provider is "cursor" or "copilot" ? new DateTime(now.Year, now.Month, 1).AddMonths(1) : RoundUp(now.AddDays(7), 60),
         };
     }
 
@@ -181,6 +184,8 @@ internal sealed partial class TrayApp
         if (_claudeQuota.IsAvailable) l.Add((_claudeQuota.Id, _claudeQuota.Name));
         if (_antigravityQuota.IsAvailable) l.Add((_antigravityQuota.Id, _antigravityQuota.Name));
         if (_codexQuota.IsAvailable) l.Add((_codexQuota.Id, _codexQuota.Name));
+        if (_cursorQuota.IsAvailable) l.Add((_cursorQuota.Id, _cursorQuota.Name));
+        if (_copilotQuota.IsAvailable) l.Add((_copilotQuota.Id, _copilotQuota.Name));
         return l;
     }
 
@@ -212,7 +217,7 @@ internal sealed partial class TrayApp
         };
         if (agents.Count == 0)
             rows.Add(new SettingsForm.Info(L.T("Aucun agent compatible", "No compatible agent"),
-                () => L.T("Installez Claude Code, Antigravity ou Codex pour suivre leur quota", "Install Claude Code, Antigravity or Codex to track their quota"), () => null));
+                () => L.T("Installez un agent (Claude Code, Codex, Antigravity, Cursor, Copilot) pour suivre son quota", "Install an agent (Claude Code, Codex, Antigravity, Cursor, Copilot) to track its quota"), () => null));
         else
         {
             rows.Add(new SettingsForm.Heading(L.T("Corriger les chiffres d'un agent", "Correct an agent's figures")));
@@ -220,7 +225,7 @@ internal sealed partial class TrayApp
             for (int i = 0; i < agents.Count; i++)
             {
                 int tab = i;
-                var agentRows = agents[i].Id == _claudeQuota.Id ? ClaudeQuotaRows() : agents[i].Id == _codexQuota.Id ? CodexQuotaRows() : AntigravityQuotaRows();
+                var agentRows = agents[i].Id == _claudeQuota.Id ? ClaudeQuotaRows() : agents[i].Id == _codexQuota.Id ? CodexQuotaRows() : agents[i].Id is "cursor" or "copilot" ? MonthlyQuotaRows(agents[i].Id, agents[i].Tab) : AntigravityQuotaRows();
                 rows.AddRange(agentRows.Select(r => r with { Visible = () => _quotaTab == tab }));
             }
         }
@@ -308,6 +313,35 @@ internal sealed partial class TrayApp
         new SettingsForm.Info(L.T("Rien à corriger", "Nothing to correct"),
             () => L.T("Codex note lui-même ses limites : BgWatch les recopie sans rien estimer.", "Codex writes its own limits: BgWatch copies them without estimating anything."), () => null),
     ];
+
+    /// <summary>Cursor et Copilot : quota mensuel que BgWatch ne peut pas lire, on le saisit depuis la page d'usage du compte.</summary>
+    SettingsForm.Row[] MonthlyQuotaRows(string id, string name)
+    {
+        var d = Draft(id);
+        return
+        [
+            new SettingsForm.Info(L.T("Selon BgWatch", "According to BgWatch"),
+                () => d.SavedAt is DateTime s ? L.T("Relevé enregistré à ", "Reading saved at ") + s.ToString("HH:mm")
+                    : QuotaOf(id)?.SevenDay.MeasuredAt is DateTime t ? L.T("Dernière saisie : ", "Last entry: ") + JobListControl.WhenText(t.ToLocalTime())
+                    : L.T("Saisissez votre usage du mois", "Enter this month's usage"),
+                () => QuotaOf(id) is QuotaReport q ? $"{L.T("mois", "month")} {QuotaValue(q.SevenDay)}" : null),
+            new SettingsForm.Stepper(L.T("Mois : % utilisé", "Month: % used"),
+                L.T($"Sur la page d'usage de votre compte {name}. Maj+clic : pas plus grand", $"On your {name} account's usage page. Shift+click: bigger steps"),
+                () => Fmt.Percent(d.Week), (dir, big) => { d.Week = Math.Clamp(d.Week + dir * (big ? 10 : 1), 0, 100); d.SavedAt = null; }),
+            new SettingsForm.Stepper(L.T("Mois : remise à zéro", "Month: resets"),
+                L.T("Le jour où votre quota se renouvelle. Maj+clic : une semaine", "The day your quota renews. Shift+click: one week"),
+                () => d.WeekReset.ToString("d MMM", L.Culture),
+                (dir, big) =>
+                {
+                    var n = d.WeekReset.AddDays(dir * (big ? 7 : 1));
+                    d.WeekReset = n <= DateTime.Now ? DateTime.Now.Date.AddDays(1) : n > DateTime.Now.AddDays(33) ? DateTime.Now.AddDays(33).Date : n;
+                    d.SavedAt = null;
+                }),
+            new SettingsForm.Button(L.T("Enregistrer ces chiffres", "Save these figures"),
+                L.T("Sans enregistrement, la jauge garde l'ancien chiffre", "Without saving, the gauge keeps the old figure"),
+                L.T("Enregistrer", "Save"), () => SaveQuotaDraft(id, withFive: false)),
+        ];
+    }
 
     SettingsForm.Row[] AntigravityQuotaRows()
     {

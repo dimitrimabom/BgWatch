@@ -312,6 +312,9 @@ internal static class Program
                         new QuotaWindowState(QuotaKind.SevenDay, 31, true, now.AddDays(3), now.AddDays(-1), 2.2, null), null, "Free", true,
                         Provider: "Antigravity", ProviderId: "antigravity", HasFiveHour: false),
                 ];
+                if (args.Contains("--sample-monthly"))
+                    list.Quotas = list.Quotas.Append(ManualMonthlyQuotaProvider.Build("Cursor", "cursor", new QuotaSnapshot("cursor", now.AddDays(-2), null, "manual",
+                        [new QuotaReading("seven_day", 64, now.AddDays(11))]), now)).ToList();
                 if (args.Contains("--sample-codex"))
                     list.Quotas = list.Quotas.Append(CodexQuotaProvider.Build(new CodexLimits(now.AddMinutes(-3),
                         [new CodexWindow(12, 300, now.AddHours(3)), new CodexWindow(41, 10080, now.AddDays(2))], "Plus"), now)).ToList();
