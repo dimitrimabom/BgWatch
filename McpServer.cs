@@ -6,7 +6,7 @@ namespace BgWatch;
 /// <summary>
 /// Serveur MCP de BgWatch (BgWatch.exe --mcp), parlé par les agents IA sur l'entrée et la sortie standard.
 /// Il ne fait qu'une chose : déposer dans le dossier des annonces (<see cref="AgentInbox"/>) ce que l'agent annonce.
-/// Il n'ouvre aucune connexion réseau et ne lit rien sur le PC.
+/// Il n'ouvre aucune connexion réseau et ne lit rien sur le PC ; report_quota dépose un relevé de quota Claude annoncé par l'agent.
 /// </summary>
 internal static class McpServer
 {
@@ -54,6 +54,14 @@ internal static class McpServer
             Schema(["message"],
                 ("message", Str("What you are waiting for, one short line")),
                 ("project", Str("Project or folder name, if relevant")))),
+        new("report_quota",
+            "Report the user's real Claude plan usage to BgWatch so its quota gauges are exact instead of estimated. Only if you are Claude and have a tool that returns the plan limits (for example get_usage in the Claude desktop app): pass its numbers as they are, never guess or estimate them. Do nothing otherwise.",
+            Schema([],
+                ("five_hour_percent", Obj(("type", "number"), ("description", "Percent used (0-100) of the 5-hour limit"))),
+                ("five_hour_resets_at", Str("When the 5-hour limit resets, ISO 8601 (e.g. 2026-12-21T11:30:00Z)")),
+                ("weekly_percent", Obj(("type", "number"), ("description", "Percent used (0-100) of the weekly limit, all models"))),
+                ("weekly_resets_at", Str("When the weekly limit resets, ISO 8601")),
+                ("plan", Str("Plan name, e.g. Pro, Max 5x")))),
     ];
 
     /// <summary>Boucle principale : une requête JSON-RPC par ligne sur l'entrée standard.</summary>
@@ -88,7 +96,7 @@ internal static class McpServer
                         ("protocolVersion", req["params"]?["protocolVersion"]?.GetValue<string>() ?? DefaultProtocol),
                         ("capabilities", Obj(("tools", new JsonObject()))),
                         ("serverInfo", Obj(("name", "bgwatch"), ("version", AppInfo.VersionText))),
-                        ("instructions", "Use these tools to show the user, in the BgWatch panel on their PC, long tasks you run: task_start, task_update, task_end. Use needs_input only when you are blocked waiting for them.")));
+                        ("instructions", "Use these tools to show the user, in the BgWatch panel on their PC, long tasks you run: task_start, task_update, task_end. Use needs_input only when you are blocked waiting for them. Claude only: report_quota passes the plan limits you can read (never guessed) so the quota gauges are exact.")));
                 case "ping": return Result(id, new JsonObject());
                 case "tools/list":
                 {
@@ -133,9 +141,28 @@ internal static class McpServer
             case "needs_input":
                 if (string.IsNullOrWhiteSpace(S("message"))) return Text("message is required", true);
                 return Drop("needs_input", NewId(), null, S("message"), null, null, S("project")) ? Text("ok") : Text("BgWatch inbox is full, try again later", true);
+            case "report_quota":
+                return ReportQuota(S("plan"), Num("five_hour_percent"), S("five_hour_resets_at"), Num("weekly_percent"), S("weekly_resets_at"), DateTime.UtcNow);
             default: return Text("Unknown tool " + tool, true);
         }
     }
+
+    /// <summary>Relevé de quota Claude annoncé par l'agent : validé, puis déposé dans la boîte des relevés.</summary>
+    internal static JsonObject ReportQuota(string? plan, double? fivePct, string? fiveReset, double? weekPct, string? weekReset, DateTime nowUtc)
+    {
+        var windows = new List<QuotaReading>();
+        if (fivePct is double f) { if (f is < 0 or > 100) return Text("five_hour_percent must be between 0 and 100", true); windows.Add(new QuotaReading("five_hour", f, ParseTime(fiveReset))); }
+        if (weekPct is double w) { if (w is < 0 or > 100) return Text("weekly_percent must be between 0 and 100", true); windows.Add(new QuotaReading("seven_day", w, ParseTime(weekReset))); }
+        if (windows.Count == 0) return Text("give at least one percentage", true);
+        string? p = string.IsNullOrWhiteSpace(plan) ? null : new string(plan.Where(c => !char.IsControl(c)).Take(30).ToArray()).Trim();
+        try { QuotaSnapshots.Drop(new QuotaSnapshot("claude", nowUtc, p, "agent", windows.ToArray())); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Text("BgWatch could not store the reading", true); }
+        return Text("ok");
+    }
+
+    static DateTime? ParseTime(string? s) =>
+        DateTime.TryParse(s, System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var t) ? t : null;
 
     static string NewId() => DateTime.UtcNow.ToString("HHmmss") + "-" + Environment.ProcessId + "-" + (++_counter);
 
