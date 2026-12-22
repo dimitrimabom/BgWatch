@@ -81,6 +81,22 @@ internal static class Program
 
         int exi = Array.IndexOf(args, "--export-icon");
         if (exi >= 0 && exi + 1 < args.Length) { AppIcon.ExportIco(args[exi + 1]); return; }
+        // Diagnostic : BgWatch.exe --render-update sortie.png [--en] [--light] → la fenêtre « mise à jour disponible ».
+        int ru = Array.IndexOf(args, "--render-update");
+        if (ru >= 0 && ru + 1 < args.Length)
+        {
+            Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+            if (args.Contains("--en")) L.Fr = false;
+            Theme.Apply(args.Contains("--light") ? ThemeMode.Light : ThemeMode.Dark);
+            string notes = UpdateDialog.CleanNotes("La fenêtre de mise à jour montre la version et ce qu'elle change, puis « Mettre à jour maintenant » ou « Plus tard ».\nChaque bouton des réglages confirme le clic.\n\nCorrectif : un quota estimé au-dessus de 100 % s'affiche « ≥ 100 % ».");
+            using var uf = new UpdateDialog(new Version(2, 15, 0), new DateTime(2026, 12, 23, 9, 0, 0, DateTimeKind.Utc), "2.14.1", notes, false);
+            uf.ShowInTaskbar = false; uf.Opacity = 0; uf.Show(); Application.DoEvents();
+            using var bmp = new Bitmap(uf.Width, uf.Height);
+            uf.DrawToBitmap(bmp, new Rectangle(Point.Empty, bmp.Size));
+            bmp.Save(args[ru + 1]);
+            return;
+        }
+
         int rw = Array.IndexOf(args, "--render-welcome");
         if (rw >= 0 && rw + 1 < args.Length)
         {

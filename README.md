@@ -76,7 +76,7 @@ BgWatch includes a small [MCP](https://modelcontextprotocol.io) server (`BgWatch
 
 ## Updates
 
-Once a day, BgWatch checks the latest [release](../../releases), verifies the installer's SHA-256 checksum, installs it silently and restarts. You can turn this off in **Settings → System**. When a new version is waiting, a **⬇** button appears at the top of the panel; it opens the settings, where the **Updates** box (bottom left, always visible) shows the download. You can also check from there, or right-click the icon → **Check for updates**.
+Once a day, BgWatch checks the latest [release](../../releases). When a new version is out, a window shows what's new (the release notes) with **Update now** or **Later**; the installer's SHA-256 checksum is verified before it installs and restarts. Tick **Install future updates without asking** (or **Settings → System**) to skip the window. A **⬇** button also appears at the top of the panel while a version is waiting, and the **Updates** box (bottom left of the settings) shows the download. You can check by hand from there, or right-click the icon → **Check for updates**.
 
 If Claude Code changes how it runs commands, BgWatch notices, looks for an update and otherwise offers to [report the problem](../../issues).
 
@@ -182,7 +182,7 @@ BgWatch contient un petit serveur [MCP](https://modelcontextprotocol.io) (`BgWat
 
 ### Mises à jour
 
-Une fois par jour, BgWatch vérifie la dernière [version publiée](../../releases), contrôle l'empreinte SHA-256 de l'installateur, l'installe en silence et redémarre. Cela se désactive dans **Réglages → Système**. Quand une nouvelle version attend, un bouton **⬇** apparaît en haut du panneau ; il ouvre les réglages, où le bloc **Mises à jour** (en bas à gauche, toujours visible) montre le téléchargement. On peut aussi y lancer une recherche, ou clic droit sur l'icône → **Rechercher les mises à jour**.
+Une fois par jour, BgWatch vérifie la dernière [version publiée](../../releases). Quand une nouvelle version sort, une fenêtre montre les nouveautés (les notes de la version) avec **Mettre à jour maintenant** ou **Plus tard** ; l'empreinte SHA-256 de l'installateur est contrôlée avant l'installation et le redémarrage. Cochez **Installer les prochaines mises à jour sans me demander** (ou **Réglages → Système**) pour ne plus voir la fenêtre. Un bouton **⬇** reste aussi en haut du panneau tant qu'une version attend, et le bloc **Mises à jour** (en bas à gauche des réglages) montre le téléchargement. On peut lancer une recherche à la main, ou clic droit sur l'icône → **Rechercher les mises à jour**.
 
 Si Claude Code change sa façon de lancer les commandes, BgWatch le détecte, cherche une mise à jour et, sinon, propose de [signaler le problème](../../issues).
 
