@@ -76,12 +76,12 @@ internal sealed partial class TrayApp : ApplicationContext
         _anim.Tick += OnAnim;
         _anim.Start();
 
-        // Mises à jour : 1re vérification 30 s après le démarrage, puis une fois par jour.
+        // Mises à jour : 1re vérification 30 s après le démarrage, puis toutes les 4 heures.
         _updateTimer = new System.Windows.Forms.Timer { Interval = 30_000 };
         _updateTimer.Tick += (_, _) =>
         {
             _updateTimer.Interval = 3_600_000;
-            if (_settings.LastUpdateCheck is not DateTime last || DateTime.UtcNow - last > TimeSpan.FromHours(20))
+            if (_settings.LastUpdateCheck is not DateTime last || DateTime.UtcNow - last > TimeSpan.FromHours(4))
                 CheckForUpdates(manual: false);
         };
         _updateTimer.Start();

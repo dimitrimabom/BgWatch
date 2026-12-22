@@ -55,15 +55,18 @@ internal sealed class UpdateDialog : Form
         var now = new Button
         {
             Text = L.T("Mettre à jour maintenant", "Update now"), Left = 220, Top = 366, Width = 200, Height = 32,
-            DialogResult = DialogResult.Yes, FlatStyle = FlatStyle.Flat, BackColor = Theme.Accent, ForeColor = Theme.OnAccent, UseVisualStyleBackColor = false,
+            FlatStyle = FlatStyle.Flat, BackColor = Theme.Accent, ForeColor = Theme.OnAccent, UseVisualStyleBackColor = false,
         };
         now.FlatAppearance.BorderSize = 0;
         var later = new Button
         {
             Text = L.T("Plus tard", "Later"), Left = 430, Top = 366, Width = 110, Height = 32,
-            DialogResult = DialogResult.No, FlatStyle = FlatStyle.Flat, BackColor = Theme.Bg, ForeColor = Theme.Text, UseVisualStyleBackColor = false,
+            FlatStyle = FlatStyle.Flat, BackColor = Theme.Bg, ForeColor = Theme.Text, UseVisualStyleBackColor = false,
         };
         later.FlatAppearance.BorderColor = Theme.Border;
+        // Fenêtre non bloquante : on ferme nous-mêmes, en gardant la réponse pour l'appelant.
+        now.Click += (_, _) => { DialogResult = DialogResult.Yes; Close(); };
+        later.Click += (_, _) => { DialogResult = DialogResult.No; Close(); };
         Controls.AddRange([title, sub, head, box, _auto, now, later]);
         AcceptButton = now;
         CancelButton = later;

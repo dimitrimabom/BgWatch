@@ -82,6 +82,18 @@ internal static class Program
         int exi = Array.IndexOf(args, "--export-icon");
         if (exi >= 0 && exi + 1 < args.Length) { AppIcon.ExportIco(args[exi + 1]); return; }
         // Diagnostic : BgWatch.exe --render-update sortie.png [--en] [--light] → la fenêtre « mise à jour disponible ».
+        // Diagnostic : BgWatch.exe --show-update → ouvre vraiment la fenêtre (exemple), sans rien installer.
+        if (args.Contains("--show-update"))
+        {
+            Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+            Application.EnableVisualStyles();
+            Theme.Apply(ThemeMode.Auto);
+            string demo = UpdateDialog.CleanNotes("La fenêtre de mise à jour montre la version et ce qu'elle change, puis « Mettre à jour maintenant » ou « Plus tard ».\nChaque bouton des réglages confirme le clic.");
+            using var df = new UpdateDialog(new Version(2, 15, 0), DateTime.UtcNow, "2.14.1", demo, false);
+            Application.Run(df);
+            return;
+        }
+
         int ru = Array.IndexOf(args, "--render-update");
         if (ru >= 0 && ru + 1 < args.Length)
         {
