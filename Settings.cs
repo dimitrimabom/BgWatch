@@ -7,6 +7,8 @@ internal sealed class Settings
 {
     public bool IncludeNonInteractive { get; set; }
     public bool ShowClaude { get; set; } = true;
+    /// <summary>Noter sur ce PC les commandes de Claude annoncées mais non affichées (aucun contenu, rien d'envoyé).</summary>
+    public bool MissedLog { get; set; } = true;
     public bool WelcomeShown { get; set; }
     /// <summary>Panneau épinglé (il reste affiché, et se rouvre au démarrage).</summary>
     public bool PanelPinned { get; set; }

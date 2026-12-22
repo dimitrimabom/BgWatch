@@ -109,6 +109,10 @@ internal sealed class Scanner
     readonly ClaudeCompat _compat = new();
     readonly DurationHistory _history = new();
     readonly HookInbox _hookInbox = new();
+    readonly MissedCommandLog _missed = new();
+
+    /// <summary>Journal des commandes de Claude annoncées mais jamais affichées (réglable).</summary>
+    public bool MissedLogEnabled { get => _missed.Enabled; set => _missed.Enabled = value; }
 
     public void ClearHistory() => _history.Clear();
 
@@ -195,8 +199,11 @@ internal sealed class Scanner
 
         // 2. Ce qu'ils exécutent.
         var current = new Dictionary<string, JobSnapshot>();
+        var launcherInfo = new List<string>();
         foreach (var (he, hp, kind) in hosts)
         {
+            if (kind == HostKind.Claude)
+                launcherInfo.Add($"{Path.GetFileNameWithoutExtension(he.Name)} {(DateTime.UtcNow - DateTime.FromFileTimeUtc(hp.Creation)).TotalSeconds:0} s, {(kids.TryGetValue(he.Pid, out var kk) ? kk.Count : 0)} enfant(s)");
             bool interactive = kind == HostKind.Interactive;
             bool claude = kind == HostKind.Claude;
             int jobCount = 0, launcherChildren = 0;
@@ -245,6 +252,13 @@ internal sealed class Scanner
         // 2 bis. Commandes de Claude devenues orphelines (tâche de fond bash dont le shell a déjà quitté) :
         // le hook nous a dit quelle commande partait ; on retrouve le processus par son nom et son heure de départ.
         if (showClaude) AdoptOrphans(entries, byPid, kids, Get, ts, current);
+
+        // 2 ter. Diagnostic : commandes annoncées par Claude, qui tournent, mais qu'on n'affiche pas.
+        if (showClaude && _missed.Enabled)
+            _missed.Check(_hookInbox.Unassigned,
+                entries.Select(x => Path.GetFileNameWithoutExtension(x.Name).ToLowerInvariant()).ToHashSet(),
+                launcherInfo.Count == 0 ? "aucun" : string.Join(", ", launcherInfo),
+                current.Values.Count(j => j.ShellName == "Claude"));
 
         // 3. Ce qui vient de se terminer.
         var finished = new List<JobSnapshot>();

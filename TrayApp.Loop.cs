@@ -8,6 +8,7 @@ internal sealed partial class TrayApp
         {
             try
             {
+                _scanner.MissedLogEnabled = _settings.MissedLog;
                 var r = _scanner.Tick(_settings.IncludeNonInteractive, _settings.ShowClaude);
                 if (!_stop && _popup.IsHandleCreated) _popup.BeginInvoke(() => Apply(r));
             }

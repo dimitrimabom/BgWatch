@@ -157,6 +157,20 @@ internal sealed partial class TrayApp
                 new SettingsForm.Toggle(L.T("Titres précis pour Claude Code", "Precise titles for Claude Code"),
                     L.T("Ajoute un petit « hook » : chaque commande garde sa description et son projet", "Adds a small “hook”: each command keeps its description and project"),
                     ClaudeHooks.IsInstalled, _ => ToggleClaudeHook()),
+                new SettingsForm.Toggle(L.T("Journal des commandes manquées", "Log of missed commands"),
+                    L.T("Si une commande d'un agent tourne sans apparaître, BgWatch le note sur ce PC (nom du programme et du projet seulement, jamais la commande). Rien n'est envoyé.",
+                        "If an agent's command runs but doesn't show up, BgWatch notes it on this PC (program and project name only, never the command). Nothing is sent."),
+                    () => _settings.MissedLog, v => { _settings.MissedLog = v; Save(); }),
+                new SettingsForm.Button(L.T("Ouvrir le journal", "Open the log"), L.T("Le fichier claude-missed.log, à joindre à un signalement", "The claude-missed.log file, to attach to a report"),
+                    L.T("Ouvrir", "Open"), () =>
+                    {
+                        try
+                        {
+                            if (File.Exists(MissedCommandLog.FilePath)) System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{MissedCommandLog.FilePath}\"");
+                            else System.Diagnostics.Process.Start("explorer.exe", $"\"{Settings.Dir}\"");
+                        }
+                        catch (Exception ex) { Log.Error(ex); }
+                    }),
                 new SettingsForm.Heading(L.T("Autres programmes", "Other programs")),
                 new SettingsForm.Toggle(L.T("Suivre aussi les scripts sans fenêtre", "Also track scripts with no window"),
                     L.T("Commandes lancées en tâche de fond, sans console visible", "Commands started in the background with no visible console"),
