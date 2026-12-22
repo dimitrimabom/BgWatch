@@ -18,6 +18,7 @@ internal sealed partial class ClaudeCompat
 {
     const int Needed = 5;
     static readonly TimeSpan Settle = TimeSpan.FromSeconds(8);
+    static readonly TimeSpan Recent = TimeSpan.FromMinutes(10);
 
     readonly DateTime _startUtc = DateTime.UtcNow;
     // Shell lanceur → (démarré, vu en vie pour la dernière fois)
@@ -63,20 +64,28 @@ internal sealed partial class ClaudeCompat
 
         var now = DateTime.UtcNow;
         foreach (var (path, created) in ClaudeTasks.RecentFiles())
-            if (created >= _startUtc && _seenFiles.Add(path)) _pendingFiles.Enqueue(created);
+            if (created >= _startUtc && !ClaudeTasks.IsAgentOutput(path) && _seenFiles.Add(path)) _pendingFiles.Enqueue(created);
 
-        // Fichier de sortie créé : un shell lanceur reconnu était-il en vie à ce moment-là ?
+        // Fichier de sortie créé : un shell lanceur reconnu a-t-il été vu récemment ?
         while (_pendingFiles.Count > 0 && now - _pendingFiles.Peek() > Settle)
         {
             var c = _pendingFiles.Dequeue();
-            bool matched = _launchers.Values.Any(l => c >= l.Created.AddSeconds(-3) && c <= l.LastSeen.AddSeconds(3));
+            bool matched = _launchers.Values.Any(l => CoversFile(c, l.Created, l.LastSeen));
             _filesWithoutLauncher = matched ? 0 : _filesWithoutLauncher + 1;
         }
 
-        foreach (var k in _launchers.Where(kv => now - kv.Value.LastSeen > TimeSpan.FromMinutes(10)).Select(kv => kv.Key).ToList())
+        foreach (var k in _launchers.Where(kv => now - kv.Value.LastSeen > Recent).Select(kv => kv.Key).ToList())
             _launchers.Remove(k);
         Update();
     }
+
+    /// <summary>
+    /// Une commande courte peut finir entre deux passages du scanner sans que son shell soit vu : un lanceur reconnu
+    /// dans les 10 minutes qui précèdent suffit donc. Si Claude change vraiment sa façon de lancer les commandes,
+    /// plus aucun lanceur n'est reconnu et l'alerte part quand même.
+    /// </summary>
+    internal static bool CoversFile(DateTime file, DateTime created, DateTime lastSeen) =>
+        file >= created.AddSeconds(-3) && file <= lastSeen + Recent;
 
     void Update() =>
         State = _filesWithoutLauncher >= Needed ? ClaudeCompatState.CommandsNotRecognized

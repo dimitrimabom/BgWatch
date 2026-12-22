@@ -23,6 +23,12 @@ internal static partial class ClaudeTasks
                 yield return Path.Combine(d, "LocalCache", "Local", "Temp", "claude");
     }
 
+    [GeneratedRegex("^a[0-9a-f]{16}$")]
+    private static partial Regex AgentIdRx();
+
+    /// <summary>Sortie d'un sous-agent (a + 16 chiffres hexa) : aucun shell ne l'accompagne.</summary>
+    public static bool IsAgentOutput(string path) => AgentIdRx().IsMatch(Path.GetFileNameWithoutExtension(path));
+
     static void Refresh()
     {
         if ((DateTime.UtcNow - _lastScan).TotalSeconds < 2) return;
