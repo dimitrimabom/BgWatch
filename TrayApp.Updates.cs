@@ -42,7 +42,7 @@ internal sealed partial class TrayApp
     {
         if (manual) OpenSettings(); // tout se suit dans les réglages, bloc « Mises à jour » en bas à gauche
         if (_updating) return;
-        if (manual && _available is { } waiting && Updater.IsNewer(waiting)) { await InstallUpdate(waiting); return; }
+        if (manual && _available is { } waiting && Updater.IsNewer(waiting)) { ShowUpdateDialog(waiting); return; }
         if (manual && _popup.List.UpdateState is { Kind: UpdateKind.Busy }) return; // recherche déjà en cours
         if (!AppInfo.RepoConfigured)
         {
@@ -68,15 +68,40 @@ internal sealed partial class TrayApp
             _popup.List.UpdateAvailable = r.Version.ToString(3);
             _popup.List.Invalidate();
             UpdateMenuItem();
-            if (_settings.AutoUpdate || manual) await InstallUpdate(r);
-            else Balloon(L.T($"Mise à jour {r.Version.ToString(3)} disponible", $"Update {r.Version.ToString(3)} available"),
-                    L.T("Cliquez ici pour l'installer.", "Click here to install it."), ToolTipIcon.Info, () => { OpenSettings(); _ = InstallUpdate(r); });
+            if (_settings.AutoUpdate && !manual) { await InstallUpdate(r); return; }
+            if (manual) { SetUpdateStatus(null); ShowUpdateDialog(r); }
+            else
+            {
+                // Recherche automatique : la fenêtre s'ouvre toute seule si vous êtes devant le PC, sinon une bulle prévient.
+                Balloon(L.T($"Mise à jour {r.Version.ToString(3)} disponible", $"Update {r.Version.ToString(3)} available"),
+                    L.T("Cliquez ici pour voir les nouveautés.", "Click here to see what's new."), ToolTipIcon.Info, () => ShowUpdateDialog(r));
+                ShowUpdateDialog(r);
+            }
         }
         catch (Exception ex)
         {
             Log.Error(ex);
             if (manual) SetUpdateStatus(new(L.T("Impossible de vérifier les mises à jour", "Could not check for updates"), null, UpdateKind.Error, ex.Message), 20000);
         }
+    }
+
+    UpdateDialog? _updateDialog;
+
+    /// <summary>Fenêtre « mise à jour disponible » : nouveautés, puis « maintenant » ou « plus tard ».</summary>
+    void ShowUpdateDialog(Updater.Release r)
+    {
+        if (_updateDialog is { IsDisposed: false }) { _updateDialog.Activate(); return; }
+        var dlg = _updateDialog = new UpdateDialog(r.Version, r.Published, AppInfo.VersionText, UpdateDialog.CleanNotes(r.Notes), _settings.AutoUpdate);
+        dlg.FormClosed += (_, _) =>
+        {
+            if (dlg.AutoInstall != _settings.AutoUpdate) { _settings.AutoUpdate = dlg.AutoInstall; _settings.Save(); SettingsForm.Open?.Invalidate(); }
+            bool now = dlg.DialogResult == DialogResult.Yes;
+            _updateDialog = null;
+            dlg.Dispose();
+            if (now) _ = InstallUpdate(r);
+        };
+        dlg.Show();
+        dlg.Activate();
     }
 
     async Task InstallUpdate(Updater.Release r)

@@ -11,7 +11,7 @@ namespace BgWatch;
 /// </summary>
 internal static class Updater
 {
-    public sealed record Release(Version Version, string Tag, string SetupUrl, string ShaUrl, string PageUrl);
+    public sealed record Release(Version Version, string Tag, string SetupUrl, string ShaUrl, string PageUrl, string Notes = "", DateTime? Published = null);
 
     static readonly HttpClient Http = CreateClient();
 
@@ -56,7 +56,10 @@ internal static class Updater
         }
         // Sans empreinte, on n'installe rien.
         if (setup == null || sha == null) return null;
-        return new Release(version, tag, setup, sha, root.GetProperty("html_url").GetString() ?? AppInfo.ReleasesUrl);
+        string notes = root.TryGetProperty("body", out var b) && b.ValueKind == JsonValueKind.String ? b.GetString() ?? "" : "";
+        DateTime? published = root.TryGetProperty("published_at", out var pa) && pa.ValueKind == JsonValueKind.String
+            && DateTime.TryParse(pa.GetString(), null, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var pd) ? pd : null;
+        return new Release(version, tag, setup, sha, root.GetProperty("html_url").GetString() ?? AppInfo.ReleasesUrl, notes, published);
     }
 
     /// <summary>« BgWatch-Setup-2.1.0.exe » (64 bits) ou « BgWatch-x86-Setup-2.1.0.exe » (32 bits).</summary>

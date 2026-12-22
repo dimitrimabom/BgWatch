@@ -21,7 +21,8 @@ internal sealed class Settings
     public bool Hotkey { get; set; } = true;
     /// <summary>Le hook Claude a déjà été proposé une fois (on ne le repropose pas).</summary>
     public bool HookOffered { get; set; }
-    public bool AutoUpdate { get; set; } = true;
+    /// <summary>Faux (par défaut) : une fenêtre montre les nouveautés et demande. Vrai : installation sans demander.</summary>
+    public bool AutoUpdate { get; set; } = false;
     public DateTime? LastUpdateCheck { get; set; }
     /// <summary>Version d'avant la mise à jour automatique (pour afficher « mis à jour en x »).</summary>
     public string? UpdatedFrom { get; set; }

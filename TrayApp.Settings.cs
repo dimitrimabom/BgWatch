@@ -91,8 +91,8 @@ internal sealed partial class TrayApp
                         try { Startup.Set(v); }
                         catch (Exception ex) { Log.Error(ex); MessageBox.Show(L.T("Impossible de modifier le démarrage automatique : ", "Could not change the startup setting: ") + ex.Message, "BgWatch"); }
                     }),
-                new SettingsForm.Toggle(L.T("Installer les mises à jour automatiquement", "Install updates automatically"),
-                    L.T("Désactivé : un bouton ⬇ apparaît dans le panneau et vous choisissez quand installer", "Off: a ⬇ button appears in the panel and you choose when to install"),
+                new SettingsForm.Toggle(L.T("Installer les mises à jour sans me demander", "Install updates without asking"),
+                    L.T("Désactivé : une fenêtre vous montre les nouveautés et vous choisissez quand installer", "Off: a window shows what's new and you choose when to install"),
                     () => _settings.AutoUpdate, v => { _settings.AutoUpdate = v; Save(); }),
                 new SettingsForm.Heading(L.T("Apparence", "Appearance")),
                 new SettingsForm.Choice(L.T("Thème", "Theme"), L.T("« Comme Windows » suit le mode clair ou sombre de votre système", "“Like Windows” follows your system's light or dark mode"),
