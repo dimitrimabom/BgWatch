@@ -35,4 +35,12 @@
     <string name="channel_status">Connection to the PC</string>
     <string name="footer">Nothing goes through the Internet: the PC and this phone talk directly, encrypted.</string>
     <string name="version">BgWatch for Android %1$s</string>
+    <string name="section_live">Live on the PC</string>
+    <string name="live_none">Nothing is running right now</string>
+    <string name="live_waiting">%1$s is waiting for you</string>
+    <string name="live_stuck">no activity</string>
+    <string name="live_quota_5h">5 h: %1$d%%</string>
+    <string name="live_quota_week">week: %1$d%%</string>
+    <string name="live_quota_month">month: %1$d%%</string>
+    <string name="live_reset">resets in %1$s</string>
 </resources>

@@ -28,10 +28,36 @@ internal sealed partial class TrayApp
         _phoneLink = new PhoneLink(PhoneKey()!, _settings.PhonePort, _settings.PhoneId!);
         _phoneLink.Changed += () => { if (_popup.IsHandleCreated) _popup.BeginInvoke(OnPhonesChanged); };
         _phoneLink.Start();
+        PushPhoneState(force: true);
+    }
+
+    string? _phoneStateKey;
+    DateTime _phoneStateAt = DateTime.MinValue;
+    static readonly TimeSpan PhoneStateGap = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// Envoie au téléphone ce qui tourne (2.21), seulement quand le contenu change et au plus toutes les 2 s. Réglage coupé :
+    /// un message vide efface l'écran du téléphone, une seule fois.
+    /// </summary>
+    void PushPhoneState(bool force = false)
+    {
+        if (_phoneLink == null) return;
+        if (!_settings.PhoneMirror)
+        {
+            if (_phoneStateKey != null) { _phoneStateKey = null; _phoneLink.SetState(PhoneState.Build([], [], [], 0, DateTime.Now).Json); }
+            return;
+        }
+        if (!force && DateTime.Now - _phoneStateAt < PhoneStateGap) return;
+        var p = PhoneState.Build(_running, _waiting.Values.ToList(), _settings.ShowQuota ? _quotas.Values.ToList() : [], _settings.StuckMinutes, DateTime.Now);
+        if (p.Key == _phoneStateKey) { if (force) _phoneLink.SetState(p.Json); return; }
+        _phoneStateKey = p.Key;
+        _phoneStateAt = DateTime.Now;
+        _phoneLink.SetState(p.Json);
     }
 
     void StopPhoneLink()
     {
+        _phoneStateKey = null;
         _phoneLink?.Dispose();
         _phoneLink = null;
     }
@@ -93,7 +119,10 @@ internal sealed partial class TrayApp
             yield return new SettingsForm.Button(L.T("Envoyer un essai", "Send a test"),
                 L.T("Part tout de suite, même si vous êtes au PC", "Sent right away, even if you are at the PC"),
                 L.T("Essayer", "Try"), SendPhoneTest);
-            yield return new SettingsForm.Toggle(L.T("Seulement quand je ne suis pas au PC", "Only when I'm away from the PC"),
+            yield return new SettingsForm.Toggle(L.T("Montrer ce qui tourne sur le téléphone", "Show what is running on the phone"),
+                L.T("Tâches en cours, réponses attendues et quotas, mis à jour en direct dans l'appli", "Running tasks, pending replies and quotas, live in the app"),
+                () => _settings.PhoneMirror, v => { _settings.PhoneMirror = v; _settings.Save(); PushPhoneState(force: true); });
+            yield return new SettingsForm.Toggle(L.T("Notifications seulement quand je ne suis pas au PC", "Notifications only when I'm away from the PC"),
                 L.T("Aucune action au clavier ou à la souris depuis 2 min", "No keyboard or mouse input for 2 min"),
                 () => _settings.PhoneOnlyAway, v => { _settings.PhoneOnlyAway = v; _settings.Save(); });
         }

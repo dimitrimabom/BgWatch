@@ -88,6 +88,28 @@ public class PhoneLinkTests
     }
 
     [Fact]
+    public async Task A_phone_gets_the_current_state_on_connect_and_every_change_after()
+    {
+        var key = PhoneCrypto.NewKey();
+        int port = FreePort();
+        using var link = new PhoneLink(key, port, "test");
+        link.Start();
+        link.SetState("{\"t\":\"state\",\"n\":1}"); // avant toute connexion : gardé pour le premier téléphone
+
+        using var tcp = new TcpClient();
+        await tcp.ConnectAsync(IPAddress.Loopback, port);
+        var s = tcp.GetStream();
+        await s.WriteAsync(PhoneCrypto.Seal(key, PhoneCrypto.ToPc, "{\"t\":\"hello\",\"v\":1,\"name\":\"Pixel 7\"}"));
+        Assert.Equal("welcome", JsonDocument.Parse((await Read(s, key))!).RootElement.GetProperty("t").GetString());
+        using var first = JsonDocument.Parse((await Read(s, key))!);
+        Assert.Equal(1, first.RootElement.GetProperty("n").GetInt32());
+
+        link.SetState("{\"t\":\"state\",\"n\":2}");
+        using var second = JsonDocument.Parse((await Read(s, key))!);
+        Assert.Equal(2, second.RootElement.GetProperty("n").GetInt32());
+    }
+
+    [Fact]
     public async Task A_phone_without_the_key_is_dropped()
     {
         int port = FreePort();

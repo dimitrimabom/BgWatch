@@ -116,6 +116,7 @@ internal sealed partial class TrayApp
         UpdateRefreshState(snaps);
         _quotas = reports.ToDictionary(r => r.ProviderId);
         _popup.List.Quotas = _settings.ShowQuota ? reports : [];
+        PushPhoneState();
         if (_popup.Visible) _popup.Relayout();
         SettingsForm.Open?.Invalidate();
         if (_settings.QuotaAlerts)
