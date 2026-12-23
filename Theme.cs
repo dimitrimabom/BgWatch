@@ -23,22 +23,22 @@ internal static class Theme
     static Color C(int dark, int light) => Color.FromArgb(IsLight ? light >> 16 & 255 : dark >> 16 & 255,
         IsLight ? light >> 8 & 255 : dark >> 8 & 255, IsLight ? light & 255 : dark & 255);
 
-    public static Color Bg => C(0x1f1f1f, 0xf3f3f3);
-    public static Color Card => C(0x2b2b2b, 0xffffff);
-    public static Color CardHover => C(0x333333, 0xeaeaea);
-    public static Color Row => C(0x262626, 0xfafafa);
-    public static Color Border => C(0x3a3a3a, 0xd6d6d6);
-    public static Color MenuHover => C(0x3a3a3a, 0xe5e5e5);
-    public static Color Text => C(0xf3f3f3, 0x1b1b1b);
-    public static Color Sub => C(0xb8b8b8, 0x4a4a4a);
-    public static Color Dim => C(0x8a8a8a, 0x767676);
-    public static Color Accent => C(0x4cc2ff, 0x005fb8);
-    public static Color OnAccent => C(0x001a2e, 0xffffff);
-    public static Color Track => C(0x454545, 0xd9d9d9);
-    public static Color Ok => C(0x6ccb5f, 0x0f7b0f);
-    public static Color Err => C(0xff6b7a, 0xc42b1c);
-    public static Color Warn => C(0xfcc83c, 0x9d5d00);
-    public static Color WarnBg => C(0x3a2c10, 0xfff4ce);
+    public static Color Bg => C(0x0c1015, 0xf4f6f9);
+    public static Color Card => C(0x141a22, 0xffffff);
+    public static Color CardHover => C(0x1b232d, 0xe8edf4);
+    public static Color Row => C(0x10161d, 0xfafbfd);
+    public static Color Border => C(0x263040, 0xd9e0ea);
+    public static Color MenuHover => C(0x1b232d, 0xe8edf4);
+    public static Color Text => C(0xedf1f7, 0x121821);
+    public static Color Sub => C(0xa3afbf, 0x4b5767);
+    public static Color Dim => C(0x7c8898, 0x5f6b7b);
+    public static Color Accent => C(0x7aa7ff, 0x2f5fd0);
+    public static Color OnAccent => C(0x08121f, 0xffffff);
+    public static Color Track => C(0x2a3442, 0xdde3ec);
+    public static Color Ok => C(0x46d39a, 0x0e7a52);
+    public static Color Err => C(0xff7a85, 0xc23a47);
+    public static Color Warn => C(0xf4b740, 0x8a5a00);
+    public static Color WarnBg => C(0x2e2410, 0xfff1cc);
     public static Color OnWarn => C(0x2a1e00, 0xffffff);
     /// <summary>Contour discret (infobulle, indicateur de défilement).</summary>
     public static Color Faint(int alpha) => IsLight ? Color.FromArgb(alpha, 0, 0, 0) : Color.FromArgb(alpha, 255, 255, 255);
@@ -100,7 +100,7 @@ internal static class IconRenderer
         }
 
         using (var track = new Pen(Color.FromArgb(70, fg), 4f)) g.DrawEllipse(track, rect);
-        var accent = light ? Color.FromArgb(0x00, 0x67, 0xc0) : Theme.Accent;
+        var accent = light ? Color.FromArgb(0x2f, 0x5f, 0xd0) : Theme.Accent;
         using (var pen = new Pen(accent, 4f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
         {
             if (pct is double p) g.DrawArc(pen, rect, -90, (float)Math.Max(10, p * 3.6));

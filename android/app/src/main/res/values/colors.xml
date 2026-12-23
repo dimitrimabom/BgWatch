@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Mêmes couleurs que BgWatch sur le PC (Theme.cs), thème clair ; values-night : thème sombre. -->
+    <!-- Mêmes couleurs que BgWatch sur le PC (Theme.cs, palette du design), thème clair ; values-night : thème sombre. -->
     <color name="icon_bg">#1F1F23</color>
-    <color name="bg">#F3F3F3</color>
+    <color name="bg">#F4F6F9</color>
     <color name="card">#FFFFFF</color>
-    <color name="border">#D6D6D6</color>
-    <color name="text">#1B1B1B</color>
-    <color name="sub">#4A4A4A</color>
-    <color name="dim">#767676</color>
-    <color name="accent">#005FB8</color>
+    <color name="border">#D9E0EA</color>
+    <color name="text">#121821</color>
+    <color name="sub">#4B5767</color>
+    <color name="dim">#5F6B7B</color>
+    <color name="accent">#2F5FD0</color>
     <color name="on_accent">#FFFFFF</color>
-    <color name="ok">#0F7B0F</color>
-    <color name="err">#C42B1C</color>
-    <color name="warn">#9D5D00</color>
-    <color name="button">#FBFBFB</color>
+    <color name="ok">#0E7A52</color>
+    <color name="err">#C23A47</color>
+    <color name="warn">#8A5A00</color>
+    <color name="button">#EEF2F7</color>
 </resources>
