@@ -58,6 +58,7 @@ internal sealed partial class TrayApp
         DropVanishedChains();
         CheckDaySummary();
         PushToList();
+        PushPhoneState();
         if (_popup.Visible) _popup.Relayout();
         UpdateIcon();
     }

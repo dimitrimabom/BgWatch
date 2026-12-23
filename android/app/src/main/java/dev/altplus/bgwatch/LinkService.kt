@@ -177,6 +177,7 @@ class LinkService : Service() {
                     when (msg.optString("t")) {
                         "ping" -> Crypto.write(out, p.key, "{\"t\":\"pong\"}")
                         "notify" -> notifyTask(msg.optString("title"), msg.optString("text"), msg.optBoolean("failed"))
+                        "state" -> Live.update(msg)
                     }
                 }
             }
@@ -184,6 +185,7 @@ class LinkService : Service() {
         } catch (_: Exception) {
         } finally {
             socket = null
+            Live.clear()
         }
         return accepted
     }

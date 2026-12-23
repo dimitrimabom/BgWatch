@@ -15,6 +15,8 @@ import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.util.TypedValue
@@ -45,7 +47,13 @@ class MainActivity : Activity() {
     private lateinit var permHeading: View
     private lateinit var notifRow: View
     private lateinit var batteryRow: View
+    private lateinit var liveBox: LinearLayout
     private val onStatus: () -> Unit = { refresh() }
+    private val onLive: () -> Unit = { renderLive() }
+    private val tick = Handler(Looper.getMainLooper())
+    private val tickRun = object : Runnable {
+        override fun run() { renderLive(); tick.postDelayed(this, 1_000) }
+    }
     private val medium: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 
     private fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
@@ -85,6 +93,10 @@ class MainActivity : Activity() {
             addView(statusTitle); addView(statusSub)
         }, LinearLayout.LayoutParams(0, -2, 1f))
         col.addView(status, rowParams().apply { topMargin = dp(16) })
+
+        // Ce qui tourne sur le PC (message « state », 2.21) : rempli par renderLive().
+        liveBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        col.addView(liveBox, LinearLayout.LayoutParams(-1, -2))
 
         col.addView(heading(getString(R.string.section_pairing)))
         scanButton = button(getString(R.string.scan), ::scan)
@@ -195,11 +207,15 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         Status.listen(onStatus)
+        Live.listen(onLive)
         LinkService.start(this)
         refresh()
+        tick.post(tickRun)
     }
 
     override fun onPause() {
+        tick.removeCallbacks(tickRun)
+        Live.unlisten(onLive)
         Status.unlisten(onStatus)
         super.onPause()
     }
@@ -228,6 +244,59 @@ class MainActivity : Activity() {
         notifRow.visibility = if (notifOff) View.VISIBLE else View.GONE
         batteryRow.visibility = if (batteryOff) View.VISIBLE else View.GONE
         permHeading.visibility = if (notifOff || batteryOff) View.VISIBLE else View.GONE
+        renderLive()
+    }
+
+    // ── En direct ────────────────────────────────────────────────────────────────────────────────
+
+    /** « 3:42 » ou « 1:05:09 », comme sur le PC. */
+    private fun clock(ms: Long): String {
+        val s = (ms / 1000).coerceAtLeast(0)
+        return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s % 3600 / 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
+    }
+
+    /** Délai avant une remise à zéro : « 40 min », « 2 h 10 », « 3 j ». */
+    private fun until(ms: Long): String {
+        val min = (ms / 60_000).coerceAtLeast(0)
+        return when {
+            min >= 2880 -> "${min / 1440} j"
+            min >= 60 -> "${min / 60} h %02d".format(min % 60)
+            else -> "$min min"
+        }
+    }
+
+    private fun liveCard(title: String, sub: String, titleColor: Int = R.color.text, subColor: Int = R.color.sub) = card().apply {
+        addView(LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(label(title, 15f, titleColor))
+            if (sub.isNotEmpty()) addView(label(sub, 13f, subColor).apply { setPadding(0, dp(2), 0, 0) })
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        layoutParams = rowParams()
+    }
+
+    private fun renderLive() {
+        val st = Live.state
+        if (st == null || Status.state != Status.State.Connected) { liveBox.visibility = View.GONE; liveBox.removeAllViews(); return }
+        liveBox.removeAllViews()
+        liveBox.visibility = View.VISIBLE
+        liveBox.addView(heading(getString(R.string.section_live)))
+        val now = st.pcNow()
+        for (w in st.waiting) {
+            val head = getString(R.string.live_waiting, w.agent) + (w.project?.let { " · $it" } ?: "")
+            liveBox.addView(liveCard(head, w.text, R.color.accent))
+        }
+        if (st.tasks.isEmpty() && st.waiting.isEmpty()) liveBox.addView(liveCard(getString(R.string.live_none), ""))
+        for (t in st.tasks) {
+            val parts = listOfNotNull(t.project, clock(now - t.startMs), t.percent?.let { "$it %" }, if (t.stuck) getString(R.string.live_stuck) else null)
+            liveBox.addView(liveCard(t.title, parts.joinToString(" · "), subColor = if (t.stuck) R.color.warn else R.color.sub))
+        }
+        for (q in st.quotas) {
+            val bits = mutableListOf<String>()
+            q.fiveHour?.let { bits += getString(R.string.live_quota_5h, it) }
+            q.week?.let { bits += getString(if (q.monthly) R.string.live_quota_month else R.string.live_quota_week, it) }
+            (q.fiveHourReset ?: q.weekReset)?.let { bits += getString(R.string.live_reset, until(it - now)) }
+            if (bits.isNotEmpty()) liveBox.addView(liveCard(q.name, bits.joinToString(" · ")))
+        }
     }
 
     private fun askNotifications() {

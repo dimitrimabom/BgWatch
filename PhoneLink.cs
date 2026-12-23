@@ -109,6 +109,7 @@ internal sealed class PhoneLink : IDisposable
     readonly CancellationTokenSource _cts = new();
     readonly List<Client> _clients = new();
     TcpListener? _listener;
+    string? _lastState;
 
     sealed record Client(TcpClient Tcp, NetworkStream Stream, string Name, SemaphoreSlim WriteLock);
 
@@ -177,6 +178,8 @@ internal sealed class PhoneLink : IDisposable
             await Write(client, JsonSerializer.Serialize(new { t = "welcome", pc = Environment.MachineName, v = AppInfo.VersionText }));
             lock (_clients) _clients.Add(client);
             Changed?.Invoke();
+            // Le téléphone qui vient de se connecter reçoit tout de suite l'état courant (sinon il attendrait le prochain changement).
+            if (_lastState is string st) await Write(client, st);
             // Ensuite le téléphone ne fait que répondre aux « ping » : on lit jusqu'à la déconnexion.
             while (!_cts.IsCancellationRequested && await ReadFrame(stream, _cts.Token) != null) { }
         }
@@ -243,6 +246,18 @@ internal sealed class PhoneLink : IDisposable
         string json = JsonSerializer.Serialize(new { t = "notify", title = Clip(title, 120), text = Clip(text, 300), failed });
         _ = Task.Run(() => Broadcast(json));
         return count;
+    }
+
+    /// <summary>
+    /// État en direct (tâches, réponses attendues, quotas) : envoyé à tous les téléphones connectés et gardé pour ceux qui se
+    /// connecteront ensuite. Null : plus rien à montrer (le téléphone vide son écran).
+    /// </summary>
+    public void SetState(string? json)
+    {
+        _lastState = json;
+        if (json == null) return;
+        lock (_clients) if (_clients.Count == 0) return;
+        _ = Task.Run(() => Broadcast(json));
     }
 
     static string Clip(string s, int n) => s.Length > n ? s[..(n - 1)] + "…" : s;

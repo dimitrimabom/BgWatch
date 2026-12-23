@@ -35,4 +35,12 @@
     <string name="channel_status">Connexion au PC</string>
     <string name="footer">Rien ne passe par Internet : le PC et ce téléphone se parlent directement, de façon chiffrée.</string>
     <string name="version">BgWatch pour Android %1$s</string>
+    <string name="section_live">En direct sur le PC</string>
+    <string name="live_none">Rien ne tourne en ce moment</string>
+    <string name="live_waiting">%1$s attend votre réponse</string>
+    <string name="live_stuck">sans activité</string>
+    <string name="live_quota_5h">5 h : %1$d %%</string>
+    <string name="live_quota_week">semaine : %1$d %%</string>
+    <string name="live_quota_month">mois : %1$d %%</string>
+    <string name="live_reset">remise à zéro dans %1$s</string>
 </resources>

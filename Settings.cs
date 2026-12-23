@@ -74,6 +74,8 @@ internal sealed class Settings
     public int PhonePort { get; set; } = PhoneLink.DefaultPort;
     /// <summary>N'envoyer sur le téléphone que si personne n'a touché le PC depuis 2 minutes.</summary>
     public bool PhoneOnlyAway { get; set; } = true;
+    /// <summary>Montre sur le téléphone ce qui tourne en ce moment (2.21) : tâches, réponses attendues, quotas.</summary>
+    public bool PhoneMirror { get; set; } = true;
     /// <summary>Ancien nom du réglage (avant 2.15) : lu une fois pour reprendre le choix, jamais réécrit.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public bool? NtfyOnlyAway { get; set; }
