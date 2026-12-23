@@ -13,7 +13,9 @@ internal sealed record AgentEvent(string Op, string Id, string Agent, DateTime T
 /// </summary>
 internal sealed class AgentInbox
 {
-    public static string Dir => Path.Combine(Settings.Dir, "agents");
+    /// <summary>Réservé aux tests : un autre dossier, pour qu'ils n'écrivent jamais dans la vraie boîte de BgWatch.</summary>
+    internal static string? DirOverride;
+    public static string Dir => DirOverride ?? Path.Combine(Settings.Dir, "agents");
 
     /// <summary>Sans nouvelle de l'agent depuis ce délai, la tâche est considérée comme abandonnée.</summary>
     static readonly TimeSpan Abandoned = TimeSpan.FromMinutes(30);
