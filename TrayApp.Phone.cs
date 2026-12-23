@@ -164,7 +164,9 @@ internal sealed class PairForm : Form
     readonly bool[,] _apk, _pair;
     readonly Func<IReadOnlyList<string>> _connected;
     readonly Func<string?> _error;
-    Rectangle _next, _back, _tab1, _tab2;
+    readonly string _pairLink;
+    bool _copied;
+    Rectangle _next, _back, _tab1, _tab2, _copy, _skip;
     int _hover = -1;
 
     /// <summary>0 : installer l'appli ; 1 : associer.</summary>
@@ -175,6 +177,7 @@ internal sealed class PairForm : Form
     {
         _apk = Matrix(apkUrl);
         _pair = Matrix(pairLink);
+        _pairLink = pairLink;
         _connected = connected;
         _error = error;
         Text = L.T("Associer un téléphone", "Pair a phone");
@@ -183,7 +186,7 @@ internal sealed class PairForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
         DoubleBuffered = true;
-        ClientSize = new Size(S(460), S(548));
+        ClientSize = new Size(S(460), S(570));
         BackColor = Theme.Bg;
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Open = this;
@@ -211,7 +214,7 @@ internal sealed class PairForm : Form
     }
 
     int HitTest(Point p) =>
-        _next.Contains(p) ? 0 : _back.Contains(p) ? 1 : _tab1.Contains(p) ? 2 : _tab2.Contains(p) ? 3 : -1;
+        _next.Contains(p) ? 0 : _back.Contains(p) ? 1 : _tab1.Contains(p) ? 2 : _tab2.Contains(p) ? 3 : _copy.Contains(p) ? 4 : _skip.Contains(p) ? 5 : -1;
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
@@ -232,7 +235,11 @@ internal sealed class PairForm : Form
         base.OnMouseClick(e);
         switch (HitTest(e.Location))
         {
-            case 0 when Step == 0: case 3: Step = 1; break;
+            case 0 when Step == 0: case 3: case 5: Step = 1; break;
+            case 4:
+                // Pour un téléphone dont le lecteur de QR code ne marche pas : le lien se colle dans l'appli (« Coller »).
+                try { Clipboard.SetText(_pairLink); _copied = true; } catch (System.Runtime.InteropServices.ExternalException) { }
+                break;
             case 0: Close(); return;
             case 1: case 2: Step = 0; break;
             default: return;
@@ -296,11 +303,11 @@ internal sealed class PairForm : Form
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
 
         string body = Step == 0
-            ? L.T("Scannez ce code avec l'appareil photo du téléphone, téléchargez l'APK et ouvrez-la (autorisez l'installation si Android le demande).",
-                  "Scan this code with the phone's camera, download the APK and open it (allow the install if Android asks).")
-            : L.T("Dans l'appli BgWatch, touchez « Scanner » et visez ce code. Il contient la clé de chiffrement : ne le montrez à personne d'autre.",
-                  "In the BgWatch app, tap \"Scan\" and aim at this code. It holds the encryption key: don't show it to anyone else.");
-        TextRenderer.DrawText(g, body, fText, new Rectangle(pad, card.Bottom + S(16), w, S(60)), Theme.Sub, Wrap);
+            ? L.T("Scannez ce code avec l'appareil photo du téléphone, téléchargez l'APK et ouvrez-la (autorisez l'installation si Android le demande). L'appli est déjà installée ? Passez à l'étape 2.",
+                  "Scan this code with the phone's camera, download the APK and open it (allow the install if Android asks). Already installed? Go to step 2.")
+            : L.T("Scannez ce code avec l'appareil photo du téléphone : l'appli s'ouvre et s'associe toute seule. Il contient la clé de chiffrement : ne le montrez à personne d'autre. Pas de lecteur de QR code ? Copiez le lien, puis touchez « Coller » dans l'appli.",
+                  "Scan this code with the phone's camera: the app opens and pairs by itself. It holds the encryption key: don't show it to anyone else. No QR reader? Copy the link, then tap \"Paste\" in the app.");
+        TextRenderer.DrawText(g, body, fText, new Rectangle(pad, card.Bottom + S(14), w, S(76)), Theme.Sub, Wrap);
 
         // État, en bas à gauche ; bouton d'étape en bas à droite.
         int by = ClientSize.Height - S(58);
@@ -322,7 +329,22 @@ internal sealed class PairForm : Form
             Button(_back, back, false, _hover == 1);
         }
         else _back = Rectangle.Empty;
-        int left = Step == 1 ? _back.X : _next.X;
+        _copy = _skip = Rectangle.Empty;
+        if (Step == 1)
+        {
+            string copy = _copied ? L.T("Lien copié ✓", "Link copied ✓") : L.T("Copier le lien", "Copy link");
+            int cw = TextRenderer.MeasureText(g, copy, fBold).Width + S(32);
+            _copy = new Rectangle(_back.X - S(8) - cw, by, cw, S(34));
+            Button(_copy, copy, false, _hover == 4);
+        }
+        else
+        {
+            string skip = L.T("Déjà installée", "Already installed");
+            int sw = TextRenderer.MeasureText(g, skip, fBold).Width + S(32);
+            _skip = new Rectangle(_next.X - S(8) - sw, by, sw, S(34));
+            Button(_skip, skip, false, _hover == 5);
+        }
+        int left = Step == 1 ? _copy.X : _skip.X;
         TextRenderer.DrawText(g, status, fBold, new Rectangle(pad, by, left - pad - S(8), S(34)), color,
             TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
 
