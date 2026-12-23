@@ -45,6 +45,17 @@ class LinkService : Service() {
 
         fun stop(ctx: Context) = ctx.stopService(Intent(ctx, LinkService::class.java))
 
+        private class Link(val out: java.io.OutputStream, val key: ByteArray)
+        @Volatile private var link: Link? = null
+        private val writeLock = Any()
+
+        /** Envoie un message au PC depuis n'importe quel fil (hors fil principal : l'envoi se fait dans un fil à part). */
+        fun sendToPc(json: String): Boolean {
+            val l = link ?: return false
+            Thread { runCatching { synchronized(writeLock) { Crypto.write(l.out, l.key, json) } } }.start()
+            return true
+        }
+
         fun createChannels(ctx: Context) {
             val nm = ctx.getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(NotificationChannel(CH_TASKS, ctx.getString(R.string.channel_tasks), NotificationManager.IMPORTANCE_HIGH))
@@ -168,6 +179,7 @@ class LinkService : Service() {
                 val welcome = Crypto.read(input, p.key)?.let { JSONObject(it) } ?: return false
                 if (welcome.optString("t") != "welcome") return false
                 accepted = true
+                link = Link(out, p.key)
                 if (p.hosts.firstOrNull() != host) p.withFirstHost(host).save(this)
                 val pcName = welcome.optString("pc").ifBlank { p.name }
                 showStatus(Status.State.Connected, pcName)
@@ -175,9 +187,11 @@ class LinkService : Service() {
                 while (running) {
                     val msg = Crypto.read(input, p.key)?.let { JSONObject(it) } ?: break
                     when (msg.optString("t")) {
-                        "ping" -> Crypto.write(out, p.key, "{\"t\":\"pong\"}")
+                        "ping" -> synchronized(writeLock) { Crypto.write(out, p.key, "{\"t\":\"pong\"}") }
                         "notify" -> notifyTask(msg.optString("title"), msg.optString("text"), msg.optBoolean("failed"))
                         "state" -> Live.update(msg)
+                        "update" -> if (AppUpdate.onOffer(applicationContext, msg)) notifyUpdate(msg.optString("v"))
+                        "chunk" -> AppUpdate.onChunk(applicationContext, msg)
                     }
                 }
             }
@@ -185,7 +199,9 @@ class LinkService : Service() {
         } catch (_: Exception) {
         } finally {
             socket = null
+            link = null
             Live.clear()
+            AppUpdate.onLinkLost()
         }
         return accepted
     }
@@ -252,6 +268,22 @@ class LinkService : Service() {
             .setContentIntent(openApp())
             .build()
         runCatching { getSystemService(NotificationManager::class.java).notify(nextId++, n) }
+    }
+
+    /** Une version plus récente est disponible sur le PC : la notification ouvre l'écran de mise à jour. */
+    private fun notifyUpdate(version: String) {
+        val open = PendingIntent.getActivity(this, 1, Intent(this, UpdateActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val n = Notification.Builder(this, CH_TASKS)
+            .setSmallIcon(R.drawable.ic_notify)
+            .setColor(getColor(R.color.accent))
+            .setContentTitle(getString(R.string.upd_notif_title, version))
+            .setContentText(getString(R.string.upd_notif_text))
+            .setAutoCancel(true)
+            .setCategory(Notification.CATEGORY_STATUS)
+            .setContentIntent(open)
+            .build()
+        runCatching { getSystemService(NotificationManager::class.java).notify(2, n) }
     }
 
     private fun deviceName(): String =

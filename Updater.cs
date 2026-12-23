@@ -11,7 +11,8 @@ namespace BgWatch;
 /// </summary>
 internal static class Updater
 {
-    public sealed record Release(Version Version, string Tag, string SetupUrl, string ShaUrl, string PageUrl, string Notes = "", DateTime? Published = null);
+    public sealed record Release(Version Version, string Tag, string SetupUrl, string ShaUrl, string PageUrl, string Notes = "", DateTime? Published = null,
+        string? ApkUrl = null, string? ApkShaUrl = null);
 
     static readonly HttpClient Http = CreateClient();
 
@@ -46,20 +47,41 @@ internal static class Updater
 
         // Le nom exact de l'installateur qui correspond à ce Windows (64 bits, ou 32 bits), et son empreinte.
         string wanted = SetupName(version.ToString(3), Environment.Is64BitOperatingSystem);
-        string? setup = null, sha = null;
+        string? setup = null, sha = null, apk = null, apkSha = null;
         foreach (var a in root.GetProperty("assets").EnumerateArray())
         {
             string name = a.GetProperty("name").GetString() ?? "";
             string url = a.GetProperty("browser_download_url").GetString() ?? "";
             if (name.Equals(wanted, StringComparison.OrdinalIgnoreCase)) setup = url;
             else if (name.Equals(wanted + ".sha256", StringComparison.OrdinalIgnoreCase)) sha = url;
+            else if (name.Equals(ApkName, StringComparison.OrdinalIgnoreCase)) apk = url;
+            else if (name.Equals(ApkName + ".sha256", StringComparison.OrdinalIgnoreCase)) apkSha = url;
         }
         // Sans empreinte, on n'installe rien.
         if (setup == null || sha == null) return null;
         string notes = root.TryGetProperty("body", out var b) && b.ValueKind == JsonValueKind.String ? b.GetString() ?? "" : "";
         DateTime? published = root.TryGetProperty("published_at", out var pa) && pa.ValueKind == JsonValueKind.String
             && DateTime.TryParse(pa.GetString(), null, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var pd) ? pd : null;
-        return new Release(version, tag, setup, sha, root.GetProperty("html_url").GetString() ?? AppInfo.ReleasesUrl, notes, published);
+        return new Release(version, tag, setup, sha, root.GetProperty("html_url").GetString() ?? AppInfo.ReleasesUrl, notes, published,
+            apk != null && apkSha != null ? apk : null, apk != null && apkSha != null ? apkSha : null);
+    }
+
+    /// <summary>Nom fixe de l'appli Android dans chaque Release.</summary>
+    internal const string ApkName = "BgWatch-Android.apk";
+
+    /// <summary>Vérifie l'empreinte SHA-256 publiée à côté d'un fichier ; supprime le fichier et lève une erreur si elle diffère.</summary>
+    internal static async Task CheckSha256Async(string path, string shaUrl)
+    {
+        string expected = (await Http.GetStringAsync(shaUrl)).Trim().Split([' ', '\t', '\r', '\n'], 2)[0].ToLowerInvariant();
+        string actual;
+        await using (var f = File.OpenRead(path))
+            actual = Convert.ToHexString(await SHA256.HashDataAsync(f)).ToLowerInvariant();
+        if (expected.Length != 64 || actual != expected)
+        {
+            File.Delete(path);
+            throw new InvalidDataException(L.T("L'empreinte SHA-256 du fichier téléchargé ne correspond pas.",
+                                               "The SHA-256 checksum of the downloaded file does not match."));
+        }
     }
 
     /// <summary>« BgWatch-Setup-2.1.0.exe » (64 bits) ou « BgWatch-x86-Setup-2.1.0.exe » (32 bits).</summary>

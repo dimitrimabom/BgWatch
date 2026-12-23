@@ -27,8 +27,32 @@ internal sealed partial class TrayApp
         }
         _phoneLink = new PhoneLink(PhoneKey()!, _settings.PhonePort, _settings.PhoneId!);
         _phoneLink.Changed += () => { if (_popup.IsHandleCreated) _popup.BeginInvoke(OnPhonesChanged); };
+        _phoneLink.ApkMissing += () => { if (_popup.IsHandleCreated) _popup.BeginInvoke(FetchPhoneApk); };
         _phoneLink.Start();
         PushPhoneState(force: true);
+    }
+
+    DateTime _phoneApkTry = DateTime.MinValue;
+
+    /// <summary>Un téléphone s'est connecté et aucune APK n'est gardée : on va la chercher (au plus une fois toutes les 30 min).</summary>
+    async void FetchPhoneApk()
+    {
+        if (DateTime.UtcNow - _phoneApkTry < TimeSpan.FromMinutes(30) || !AppInfo.RepoConfigured) return;
+        _phoneApkTry = DateTime.UtcNow;
+        try { if (await Updater.GetLatestAsync() is { } r) await RefreshPhoneApk(r); }
+        catch (Exception ex) { Log.Error(ex); }
+    }
+
+    /// <summary>Garde l'APK de cette Release sur le PC et prévient les téléphones connectés qui ont une version plus ancienne.</summary>
+    async Task RefreshPhoneApk(Updater.Release r)
+    {
+        if (!_settings.PhoneEnabled) return;
+        try
+        {
+            await PhoneApk.RefreshAsync(r);
+            _phoneLink?.OfferUpdateToAll();
+        }
+        catch (Exception ex) { Log.Error(ex); }
     }
 
     string? _phoneStateKey;
@@ -98,6 +122,7 @@ internal sealed partial class TrayApp
         if (_settings.PhoneEnabled)
         {
             yield return new SettingsForm.Info(L.T("Téléphones connectés", "Connected phones"), PhoneStatus, () => null);
+            yield return new SettingsForm.Info(L.T("Appli du téléphone", "Phone app"), PhoneApkStatus, () => null);
             yield return new SettingsForm.Button(L.T("Associer un téléphone", "Pair a phone"),
                 L.T("Installer l'appli, puis scanner le QR code", "Install the app, then scan the QR code"),
                 L.T("Afficher", "Show"), ShowPairing);
@@ -126,6 +151,15 @@ internal sealed partial class TrayApp
                 L.T("Aucune action au clavier ou à la souris depuis 2 min", "No keyboard or mouse input for 2 min"),
                 () => _settings.PhoneOnlyAway, v => { _settings.PhoneOnlyAway = v; _settings.Save(); });
         }
+    }
+
+    string PhoneApkStatus()
+    {
+        var k = PhoneApk.Current();
+        return k == null
+            ? L.T("Pas encore téléchargée : elle arrive avec la prochaine recherche de mises à jour", "Not downloaded yet: it comes with the next update check")
+            : L.T($"Version {k.Version.ToString(3)} gardée sur ce PC, proposée au téléphone si elle est plus récente",
+                  $"Version {k.Version.ToString(3)} kept on this PC, offered to the phone when it is newer");
     }
 
     void SendPhoneTest()
