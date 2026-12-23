@@ -20,7 +20,7 @@ You start a download, a build or an install, then move on to something else. BgW
 - **Estimates** — a command that shows no progress gets one from its previous runs, marked “≈”.
 - **Dev servers** — `npm run dev`, `python -m http.server`… show their address instead of an endless bar.
 - **Claude Code** — the commands Claude runs show up too, with their project.
-- **Projects** — when several projects run at once, tasks are grouped under a heading showing the project's state (running, stuck, failed).
+- **Projects** — tasks are grouped under a heading showing the project's state (running, stuck, failed), even when only one project runs.
 - **Stuck tasks** — a command with no CPU, disk or new output for a while (10 minutes by default) is flagged “maybe stuck”, never a dev server.
 - **AI agents** — Claude Code, Codex, Gemini… can announce their long tasks, progress and waits for your answer through BgWatch's MCP server (**Settings → Agents**).
 - **Resources** — hover a task to see what it has used since it started: CPU now and on average, memory now and at its peak, and the volume read and written. A cleaner panel too: one thin line per AI quota, three lines per task. The technical detail under each task can be turned on in Settings.
@@ -127,7 +127,7 @@ Vous lancez un téléchargement, une compilation ou une installation, puis vous 
 - **Des estimations** : une commande qui n'affiche rien en reçoit une d'après ses exécutions précédentes, marquée « ≈ ».
 - **Les serveurs de développement** : `npm run dev`, `python -m http.server`… affichent leur adresse au lieu d'une barre sans fin.
 - **Claude Code** : les commandes lancées par Claude apparaissent aussi, avec leur projet.
-- **Des projets** : quand plusieurs projets tournent en même temps, les tâches sont rangées sous un intitulé qui montre l'état du projet (en cours, bloquées, échecs).
+- **Des projets** : les tâches sont rangées sous un intitulé de projet (même quand il n'y en a qu'un seul) qui montre l'état du projet (en cours, bloquées, échecs).
 - **Les tâches bloquées** : une commande sans CPU, sans disque ni nouvelle ligne depuis un moment (10 minutes par défaut) est signalée « peut-être bloquée », jamais un serveur de développement.
 - **Des agents IA** : Claude Code, Codex, Gemini… peuvent annoncer leurs tâches longues, leur avancement et leurs attentes de réponse par le serveur MCP de BgWatch (**Réglages → Agents**).
 - **Des ressources** : en survolant une tâche, on voit ce qu'elle a consommé depuis son départ : CPU actuel et moyen, mémoire actuelle et à son pic, volume lu et écrit. Un panneau plus épuré : une ligne fine par quota d'IA, trois lignes par tâche. Le détail technique sous chaque tâche s'active dans les réglages.

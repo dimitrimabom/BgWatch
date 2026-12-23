@@ -33,9 +33,16 @@ public class MieuxVoirTests
     }
 
     [Fact]
-    public void One_project_is_not_worth_a_heading()
+    public void One_project_keeps_its_heading()
     {
         var groups = ProjectGroups.Build([Job("1", @"C:\a\web"), Job("2", @"C:\a\web")], [], 10, DateTime.Now);
+        Assert.True(ProjectGroups.Worthwhile(groups));
+    }
+
+    [Fact]
+    public void Tasks_with_no_known_project_get_no_heading()
+    {
+        var groups = ProjectGroups.Build([Job("1"), Job("2")], [], 10, DateTime.Now);
         Assert.False(ProjectGroups.Worthwhile(groups));
     }
 
