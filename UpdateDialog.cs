@@ -48,6 +48,7 @@ internal sealed class UpdateDialog : Form
             Text = notes.Length > 0 ? notes : L.T("Aucune note pour cette version.", "No notes for this version."),
         };
         Controls.Add(_box);
+        _box.HandleCreated += (_, _) => { if (!Theme.IsLight) SetWindowTheme(_box.Handle, "DarkMode_Explorer", null); };
         _box.Select(0, 0);
     }
 
