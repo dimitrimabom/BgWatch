@@ -92,7 +92,7 @@ internal sealed partial class JobListControl : Control
     static readonly Font TipFont = new("Segoe UI", 8.25f);
     int _hover = -1;
     int _scrollY, _contentH;
-    Font? _fHeader, _fTitle, _fText, _fSmall;
+    Font? _fHeader, _fTitle, _fText, _fSmall, _fGroup;
     int _fontDpi;
 
     public JobListControl()
@@ -125,56 +125,46 @@ internal sealed partial class JobListControl : Control
     {
         if (_fontDpi == DeviceDpi && _fHeader != null) return;
         _fontDpi = DeviceDpi;
-        _fHeader?.Dispose(); _fTitle?.Dispose(); _fText?.Dispose(); _fSmall?.Dispose();
-        // Polices en points : TextRenderer les met à l'échelle selon le DPI du contexte.
-        _fHeader = new Font("Segoe UI Semibold", 11.5f);
-        _fTitle = new Font("Segoe UI Semibold", 10f);
-        _fText = new Font("Segoe UI", 9f);
-        _fSmall = new Font("Segoe UI", 8.25f);
+        _fHeader?.Dispose(); _fTitle?.Dispose(); _fText?.Dispose(); _fSmall?.Dispose(); _fGroup?.Dispose();
+        // Polices en points : TextRenderer les met à l'échelle selon le DPI du contexte (tailles du design : 21, 14.5, 12.5 px).
+        _fHeader = new Font("Segoe UI Semibold", 15.5f);
+        _fTitle = new Font("Segoe UI Semibold", 10.75f);
+        _fGroup = new Font("Segoe UI Semibold", 9.5f);
+        _fText = new Font("Segoe UI", 9.5f);
+        _fSmall = new Font("Segoe UI", 8.75f);
     }
+
+    /// <summary>Une barre sous la tâche, sauf pour un serveur qui écoute : il tourne jusqu'à ce qu'on l'arrête.</summary>
+    static bool HasBar(JobSnapshot j) => !(j.ServerUrl != null && j.Progress?.Percent == null);
+
+    int CardHeight(JobSnapshot j) => S(HasBar(j) ? 77 : 65) + (CardDetails ? S(18) : 0);
 
     public int LayoutItems(int width)
     {
+        EnsureFonts();
         _items.Clear();
-        int pad = S(12), y = S(12), w = width - 2 * pad;
-        _items.Add(new Item(Kind.Header, new Rectangle(pad, y, w, S(26)), null));
-        y += S(26) + S(10);
+        // Panneau du design : lignes pleine largeur séparées par des filets, pas de cartes. Marges intérieures de 20 px.
+        int w = width, y = 0;
+        _items.Add(new Item(Kind.Header, new Rectangle(0, 0, w, S(78)), null));
+        y += S(78);
         for (int i = 0; i < Waiting.Count; i++)
         {
-            _items.Add(new Item(Kind.Waiting, new Rectangle(pad, y, w, S(54)), null, i));
-            y += S(54) + S(8);
+            int wh = WaitingHeight(Waiting[i], w);
+            _items.Add(new Item(Kind.Waiting, new Rectangle(0, y, w, wh), null, i));
+            y += wh;
         }
-        if (Waiting.Count > 0) y += S(2);
-        for (int qi = 0; qi < Quotas.Count; qi++)
-        {
-            // Les agents forment un seul bloc : leurs lignes se touchent (voir DrawQuota).
-            int qh = QuotaHeight(Quotas[qi]);
-            _items.Add(new Item(Kind.Quota, new Rectangle(pad, y, w, qh), null, qi));
-            y += qh;
-        }
-        if (ShowAdvice && QuotaAdvice.Compute(Quotas, DateTime.Now) is Advice adv)
-        {
-            _advice = adv;
-            y += S(6);
-            _items.Add(new Item(Kind.Advice, new Rectangle(pad, y, w, S(46)), null));
-            y += S(46);
-        }
-        else _advice = null;
-        if (Quotas.Count > 0) y += S(10);
-        // La mise à jour se suit dans les réglages (2.7.3) : le panneau n'en garde que le bouton ⬇ de l'en-tête.
         if (Warning != null)
         {
-            EnsureFonts();
-            int th = TextRenderer.MeasureText(Warning, _fText, new Size(w - S(28), int.MaxValue),
+            int th = TextRenderer.MeasureText(Warning, _fText, new Size(w - S(48), int.MaxValue),
                 TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl).Height;
-            int h = S(12) + th + S(10) + S(30) + S(12);
-            _items.Add(new Item(Kind.Warning, new Rectangle(pad, y, w, h), null));
-            y += h + S(10);
+            int h = S(14) + th + S(10) + S(30) + S(14);
+            _items.Add(new Item(Kind.Warning, new Rectangle(0, y, w, h), null));
+            y += h;
         }
         if (Running.Count == 0)
         {
-            _items.Add(new Item(Kind.Empty, new Rectangle(pad, y, w, S(64)), null));
-            y += S(64) + S(8);
+            _items.Add(new Item(Kind.Empty, new Rectangle(0, y, w, S(64)), null));
+            y += S(64);
         }
         _groups = ProjectGroups.Build(Running, Finished, StuckMinutes, DateTime.Now);
         bool grouped = GroupByProject && ProjectGroups.Worthwhile(_groups);
@@ -182,41 +172,58 @@ internal sealed partial class JobListControl : Control
         {
             if (grouped)
             {
-                if (gi > 0) y += S(4);
-                _items.Add(new Item(Kind.Group, new Rectangle(pad, y, w, S(22)), null, gi));
-                y += S(22) + S(4);
+                _items.Add(new Item(Kind.Group, new Rectangle(0, y, w, S(38)), null, gi));
+                y += S(38);
             }
             foreach (var j in _groups[gi].Jobs)
             {
-                int ch = S(72) + (CardDetails ? S(18) : 0);
-                _items.Add(new Item(Kind.Card, new Rectangle(pad, y, w, ch), j));
-                y += ch + S(8);
+                int ch = CardHeight(j);
+                _items.Add(new Item(Kind.Card, new Rectangle(0, y, w, ch), j));
+                y += ch;
             }
         }
         if (Finished.Count > 0 && !_todayExpanded)
         {
-            y += S(4);
-            _items.Add(new Item(Kind.Section, new Rectangle(pad, y, w, S(22)), null));
-            y += S(24);
+            _items.Add(new Item(Kind.Section, new Rectangle(0, y, w, S(38)), null));
+            y += S(38);
             foreach (var j in Finished)
             {
-                _items.Add(new Item(Kind.Row, new Rectangle(pad, y, w, S(40)), j));
-                y += S(40) + S(4);
+                _items.Add(new Item(Kind.Row, new Rectangle(0, y, w, S(65)), j));
+                y += S(65);
             }
         }
-        if (Today.Count > 0)
+        if (Quotas.Count > 0)
         {
-            y += S(6);
-            _items.Add(new Item(Kind.TodayHeader, new Rectangle(pad, y, w, S(32)), null));
-            y += S(32) + S(6);
-            if (_todayExpanded)
+            y += S(14);   // filet du bloc au-dessus, puis 14 px avant la première jauge
+            for (int qi = 0; qi < Quotas.Count; qi++)
             {
-                _items.Add(new Item(Kind.HistFilter, new Rectangle(pad, y, w, S(32)), null));
+                int qh = QuotaHeight(Quotas[qi]);
+                _items.Add(new Item(Kind.Quota, new Rectangle(0, y, w, qh), null, qi));
+                y += qh + (qi + 1 < Quotas.Count ? S(14) : S(16));
+            }
+        }
+        if (ShowAdvice && QuotaAdvice.Compute(Quotas, DateTime.Now) is Advice adv)
+        {
+            _advice = adv;
+            _items.Add(new Item(Kind.Advice, new Rectangle(0, y, w, S(52)), null));
+            y += S(52);
+        }
+        else _advice = null;
+        // Pied du panneau : le bilan du jour (qui déplie l'historique) et, à droite, la pastille de mise à jour.
+        bool pill = UpdatePill() != null;
+        if (Today.Count > 0 || pill)
+        {
+            _items.Add(new Item(Kind.TodayHeader, new Rectangle(0, y, w, S(54)), null));
+            y += S(54);
+            if (_todayExpanded && Today.Count > 0)
+            {
+                int pad = S(16), hw = w - 2 * pad;
+                _items.Add(new Item(Kind.HistFilter, new Rectangle(pad, y, hw, S(32)), null));
                 y += S(32) + S(8);
                 _hist = HistoryView.Build(Today, _filter, _histFlipped, DateTime.Now);
                 if (_hist.Count == 0)
                 {
-                    _items.Add(new Item(Kind.HistEmpty, new Rectangle(pad, y, w, S(36)), null));
+                    _items.Add(new Item(Kind.HistEmpty, new Rectangle(pad, y, hw, S(36)), null));
                     y += S(36) + S(4);
                 }
                 for (int hi = 0; hi < _hist.Count; hi++)
@@ -226,18 +233,18 @@ internal sealed partial class JobListControl : Control
                     {
                         case HistKind.Day:
                             y += hi > 0 ? S(6) : 0;
-                            _items.Add(new Item(Kind.HistDay, new Rectangle(pad, y, w, S(24)), null, hi));
+                            _items.Add(new Item(Kind.HistDay, new Rectangle(pad, y, hw, S(24)), null, hi));
                             y += S(24) + S(2);
                             break;
                         case HistKind.Project:
-                            _items.Add(new Item(Kind.HistProject, new Rectangle(pad, y, w, S(28)), null, hi));
+                            _items.Add(new Item(Kind.HistProject, new Rectangle(pad, y, hw, S(28)), null, hi));
                             y += S(28) + S(3);
                             break;
                         default:
                             int h = HasErrorLines(e.Job!) && e.Kind == HistKind.Row ? S(58) : S(40);
                             int indent = e.Child ? S(16) : 0;
                             _items.Add(new Item(e.Kind == HistKind.Merged ? Kind.HistMerged : Kind.TodayRow,
-                                new Rectangle(pad + indent, y, w - indent, h), e.Job, hi));
+                                new Rectangle(pad + indent, y, hw - indent, h), e.Job, hi));
                             y += h + S(4);
                             break;
                     }
@@ -278,7 +285,7 @@ internal sealed partial class JobListControl : Control
             _tip.Dispose();
             _search.Dispose();
             _tipTimer.Dispose();
-            _fHeader?.Dispose(); _fTitle?.Dispose(); _fText?.Dispose(); _fSmall?.Dispose();
+            _fHeader?.Dispose(); _fTitle?.Dispose(); _fText?.Dispose(); _fSmall?.Dispose(); _fGroup?.Dispose();
         }
         base.Dispose(disposing);
     }
