@@ -51,9 +51,28 @@ internal sealed partial class JobListControl : Control
                     break;
 
                 case Kind.Empty:
-                    TextRenderer.DrawText(g, L.T("Rien ne tourne en arrière-plan", "Nothing running in the background"), _fText, r, Theme.Sub,
-                        One | TextFormatFlags.HorizontalCenter);
+                    TextRenderer.DrawText(g, L.T("Aucune tâche en cours", "No task running"), _fTitle,
+                        new Rectangle(r.X + S(20), r.Y + S(30), r.Width - S(40), S(24)), Theme.Text, OneLine | TextFormatFlags.Left | TextFormatFlags.NoPadding);
+                    TextRenderer.DrawText(g, L.T("Une commande longue lancée dans un terminal, ou un travail d'un agent IA, apparaît ici dès qu'elle démarre.",
+                        "A long command started in a terminal, or an AI agent's job, shows up here as soon as it starts."), _fText,
+                        new Rectangle(r.X + S(20), r.Y + S(58), r.Width - S(40), S(60)), Theme.Sub,
+                        TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.Top);
                     break;
+
+                case Kind.RunHead:
+                    DrawGroupHeader(g, r, L.T("En cours, les plus anciennes d'abord", "Running, oldest first"), [(Running.Count.ToString(), Theme.Dim)]);
+                    break;
+
+                case Kind.More:
+                {
+                    string more = _showAllRunning ? L.T("Réduire la liste", "Show fewer")
+                        : L.T(Running.Count - MaxShown == 1 ? "Voir la 1 autre" : $"Voir les {Running.Count - MaxShown} autres", $"Show {Running.Count - MaxShown} more");
+                    if (i == _hover) { using var hb = new SolidBrush(Theme.CardHover); g.FillRectangle(hb, r); }
+                    Divider(g, r.Y, 0, r.Right);
+                    TextRenderer.DrawText(g, more, _fTitle, new Rectangle(r.X + S(20), r.Y, r.Width - S(60), r.Height), Theme.Accent, One | TextFormatFlags.Left | TextFormatFlags.NoPadding);
+                    TextRenderer.DrawText(g, _showAllRunning ? "\uE70E" : "\uE70D", new Font("Segoe MDL2 Assets", 9f), new Rectangle(r.Right - S(40), r.Y, S(24), r.Height), Theme.Accent, One | TextFormatFlags.HorizontalCenter);
+                    break;
+                }
 
                 case Kind.Card:
                     DrawCard(g, r, it.Job!, i == _hover, lastOfRun);
@@ -190,10 +209,15 @@ internal sealed partial class JobListControl : Control
         g.SmoothingMode = old;
 
         int n = Running.Count;
-        string title = n == 0 ? L.T("Rien en cours", "Nothing running") : L.T($"{n} en cours", $"{n} running");
+        string title = n == 0 ? L.T("Rien ne tourne", "Nothing running") : L.T($"{n} en cours", $"{n} running");
+        int nearQuota = Quotas.Sum(q => QuotaGauges(q).Count(gq => gq.State.Percent is double pv && pv >= 80));
+        DateTime? lastEnd = Finished.Concat(Today).Select(j => j.EndedAt).Where(d => d != null).Max();
         int stuck = _groups.Sum(gr => gr.Stuck);
         string sub = Waiting.Count > 0 ? L.T(Waiting.Count == 1 ? "1 réponse attendue" : $"{Waiting.Count} réponses attendues", Waiting.Count == 1 ? "1 answer needed" : $"{Waiting.Count} answers needed")
             : stuck > 0 ? L.T(stuck == 1 ? "1 tâche bloquée ?" : $"{stuck} tâches bloquées ?", stuck == 1 ? "1 task stuck?" : $"{stuck} tasks stuck?")
+            : n > 0 && _shown < n ? L.T($"{_shown} affichées sur {n}", $"{_shown} shown of {n}")
+            : nearQuota > 0 ? L.T(nearQuota == 1 ? "1 quota presque atteint" : $"{nearQuota} quotas presque atteints", nearQuota == 1 ? "1 quota nearly reached" : $"{nearQuota} quotas nearly reached")
+            : n == 0 && lastEnd is DateTime le ? L.T("Dernière fin " + AgoText(le), "Last finished " + AgoText(le, true))
             : L.T("En arrière-plan", "In the background");
         int x = r.X + S(82), top = r.Y + S(18);
         TextRenderer.DrawText(g, title, _fHeader, new Rectangle(x, top, r.Width - S(82) - S(110), S(26)), Theme.Text, OneLine | TextFormatFlags.Left | TextFormatFlags.NoPadding);
@@ -440,6 +464,16 @@ internal sealed partial class JobListControl : Control
     }
 
     /// <summary>« 16:05 » aujourd'hui, « hier 16:05 », sinon « 12/12 16:05 ».</summary>
+    /// <summary>« il y a 3 min », « il y a 2 h », sinon la date.</summary>
+    static string AgoText(DateTime t, bool en = false)
+    {
+        var d = DateTime.Now - t;
+        if (d.TotalMinutes < 1) return en ? "just now" : "à l'instant";
+        if (d.TotalMinutes < 60) return en ? $"{(int)d.TotalMinutes} min ago" : $"il y a {(int)d.TotalMinutes} min";
+        if (d.TotalHours < 24) return en ? $"{(int)d.TotalHours} h ago" : $"il y a {(int)d.TotalHours} h";
+        return WhenText(t);
+    }
+
     internal static string WhenText(DateTime t) =>
         t.Date == DateTime.Today ? t.ToString("HH:mm")
         : t.Date == DateTime.Today.AddDays(-1) ? L.T("hier ", "yesterday ") + t.ToString("HH:mm")

@@ -26,6 +26,10 @@ internal sealed partial class JobListControl : Control
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public IReadOnlySet<string> Watched { get; set; } = new HashSet<string>();
     bool _todayExpanded;
+    /// <summary>Au-delà de ce nombre de tâches (sans regroupement par projet), la liste est coupée : « Voir les N autres ».</summary>
+    const int MaxShown = 5;
+    bool _showAllRunning;
+    int _shown;
     /// <summary>Historique du jour déplié (utilisé aussi par le rendu de test).</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal bool TodayExpanded { get => _todayExpanded; set => _todayExpanded = value; }
@@ -84,7 +88,7 @@ internal sealed partial class JobListControl : Control
     /// <summary>Vrai champ de saisie (collage, sélection, IME), posé sur la ligne de filtres dessinée.</summary>
     readonly TextBox _search = new() { BorderStyle = BorderStyle.None, Visible = false, TabStop = false };
 
-    enum Kind { Header, Waiting, Quota, Advice, Update, Warning, Empty, Card, Group, Section, Row, TodayHeader, HistFilter, HistDay, HistProject, HistMerged, HistEmpty, TodayRow }
+    enum Kind { Header, Waiting, Quota, Advice, Update, Warning, Empty, Card, Group, Section, Row, TodayHeader, HistFilter, HistDay, HistProject, HistMerged, HistEmpty, TodayRow, RunHead, More }
     readonly record struct Item(Kind Kind, Rectangle Rect, JobSnapshot? Job, int Index = 0);
 
     readonly List<Item> _items = new();
@@ -163,12 +167,29 @@ internal sealed partial class JobListControl : Control
         }
         if (Running.Count == 0)
         {
-            _items.Add(new Item(Kind.Empty, new Rectangle(0, y, w, S(64)), null));
-            y += S(64);
+            _items.Add(new Item(Kind.Empty, new Rectangle(0, y, w, S(132)), null));
+            y += S(132);
         }
         _groups = ProjectGroups.Build(Running, Finished, StuckMinutes, DateTime.Now);
         bool grouped = GroupByProject && ProjectGroups.Worthwhile(_groups);
-        for (int gi = 0; gi < _groups.Count; gi++)
+        bool cut = !grouped && Running.Count > MaxShown;
+        _shown = Running.Count;
+        if (cut)
+        {
+            _items.Add(new Item(Kind.RunHead, new Rectangle(0, y, w, S(38)), null));
+            y += S(38);
+            var flat = _groups.SelectMany(gr => gr.Jobs).OrderBy(j => j.StartedAt).ToList();
+            if (!_showAllRunning) { _shown = MaxShown; flat = flat.Take(MaxShown).ToList(); }
+            foreach (var j in flat)
+            {
+                int ch = CardHeight(j);
+                _items.Add(new Item(Kind.Card, new Rectangle(0, y, w, ch), j));
+                y += ch;
+            }
+            _items.Add(new Item(Kind.More, new Rectangle(0, y, w, S(50)), null));
+            y += S(50);
+        }
+        for (int gi = 0; gi < (cut ? 0 : _groups.Count); gi++)
         {
             if (grouped)
             {

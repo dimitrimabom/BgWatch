@@ -42,6 +42,7 @@ internal sealed partial class JobListControl : Control
             LayoutChanged?.Invoke();
             return;
         }
+        if (h >= 0 && _items[h].Kind == Kind.More) { _showAllRunning = !_showAllRunning; LayoutChanged?.Invoke(); return; }
         if (h >= 0 && _items[h].Kind == Kind.TodayHeader && _updateButton.Contains(e.Location))
         {
             if (UpdatePill() is { Clickable: true }) UpdateClicked?.Invoke();
@@ -66,7 +67,7 @@ internal sealed partial class JobListControl : Control
     {
         p.Offset(0, _scrollY);
         for (int i = 0; i < _items.Count; i++)
-            if ((_items[i].Job != null || _items[i].Kind is Kind.TodayHeader or Kind.Header or Kind.Update or Kind.Quota or Kind.HistProject) && _items[i].Rect.Contains(p))
+            if ((_items[i].Job != null || _items[i].Kind is Kind.TodayHeader or Kind.Header or Kind.Update or Kind.Quota or Kind.HistProject or Kind.More) && _items[i].Rect.Contains(p))
             {
                 var drawn = new Point(p.X, p.Y - _scrollY);
                 if (_items[i].Kind == Kind.Header && !_pinButton.Contains(drawn) && !_gearButton.Contains(drawn)) continue;
@@ -113,7 +114,7 @@ internal sealed partial class JobListControl : Control
                           : L.T("Épingler : le panneau reste affiché", "Pin: keep the panel open"))
                 : null;
         ScheduleTip(h, tip);
-        Cursor = _searchBox.Contains(e.Location) ? Cursors.IBeam : onChip || h >= 0 && (_items[h].Kind is Kind.TodayHeader or Kind.Header or Kind.Quota or Kind.HistProject or Kind.HistMerged
+        Cursor = _searchBox.Contains(e.Location) ? Cursors.IBeam : onChip || h >= 0 && (_items[h].Kind is Kind.More or Kind.TodayHeader or Kind.Header or Kind.Quota or Kind.HistProject or Kind.HistMerged
                             || (_items[h].Kind == Kind.Update && UpdateState?.Kind != UpdateKind.Busy)) && !(_items[h].Kind == Kind.TodayHeader && Today.Count == 0 && !_updateButton.Contains(e.Location)) ? Cursors.Hand : Cursors.Default;
         Invalidate();
     }
