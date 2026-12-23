@@ -223,17 +223,20 @@ internal static class Program
                     new SettingsForm.Stepper(L.T("Semaine : % restant", "Week: % left"), null, () => "80 %", (d, big) => { }) { Visible = () => tab == 1 },
                     new SettingsForm.Choice(L.T("Abonnement", "Plan"), L.T("AI Pro et AI Ultra : 5 h et semaine ; sinon la semaine", "AI Pro and AI Ultra: 5 h and week; otherwise week only"), AntigravityQuotaProvider.Plans, () => 0, v => { }) { Visible = () => tab == 1 }],
                     L.T("Surveillance", "Monitoring"), L.T("Ce qu'il reste sur chaque abonnement, à caler sur le vrai chiffre.", "What is left on each plan, to calibrate on the real figure.")),
-                new(L.T("Notifications", "Notifications"), "\uEA8F", [
+                new(L.T("Sur ce PC", "On this PC"), "\uEA8F", [
                     new SettingsForm.Heading(L.T("Quand une tâche se termine", "When a task finishes")),
                     new SettingsForm.Toggle(L.T("Me notifier à la fin d'une tâche", "Notify me when a task finishes"), L.T("Une notification Windows, au plus une toutes les 30 s (les fins rapprochées sont groupées)", "A Windows notification, at most one every 30 s (close finishes are grouped)"), () => !off, v => { }),
                     new SettingsForm.Choice(L.T("Ignorer les tâches plus courtes que", "Ignore tasks shorter than"), L.T("Évite d'être prévenu pour une commande de quelques secondes", "Avoids alerts for a command that lasts a few seconds"), ["10 s", "30 s", "1 min", "5 min"], () => c, v => c = v) { Enabled = () => !off },
                     new SettingsForm.Heading(L.T("Agents IA", "AI agents")),
                     new SettingsForm.Toggle(L.T("Me prévenir quand un agent attend ma réponse", "Alert me when an agent is waiting for me"), L.T("Autorisation ou question en attente (nécessite l'intégration de l'agent, voir « Agents »)", "Pending permission or question (needs the agent integration, see “Agents”)"), () => a, v => a = v),
-                    new SettingsForm.Heading(L.T("Sur le téléphone", "On your phone")),
-                    new SettingsForm.Toggle(L.T("Appli BgWatch pour Android", "BgWatch app for Android"), L.T("Sur le même Wi-Fi que ce PC, sans passer par Internet", "On the same Wi-Fi as this PC, never through the Internet"), () => !off, v => { }),
                     new SettingsForm.Heading(L.T("Règles par commande ou par projet (passent avant le reste)", "Rules per command or project (override the rest)")),
                     new SettingsForm.Choice("flutter build apk", TrayApp.RuleDesc(NotifyRules.Command), TrayApp.RuleChoices, () => 0, v => { }) { Enabled = () => !off }],
-                    L.T("Alertes", "Alerts"), L.T("Quand et comment BgWatch vous prévient, sur ce PC et sur votre téléphone.", "When and how BgWatch alerts you, on this PC and on your phone.")),
+                    L.T("Alertes", "Alerts"), L.T("Quand et comment BgWatch vous prévient sur ce PC.", "When and how BgWatch alerts you on this PC.")),
+                new(L.T("Téléphone", "Phone"), "\uE8EA", [
+                    new SettingsForm.Heading(L.T("Connexion", "Connection")),
+                    new SettingsForm.Toggle(L.T("Appli BgWatch pour Android", "BgWatch app for Android"), L.T("Sur le même Wi-Fi que ce PC, sans passer par Internet", "On the same Wi-Fi as this PC, never through the Internet"), () => !off, v => { }),
+                    new SettingsForm.Info(L.T("Téléphones connectés", "Connected phones"), () => "1", () => null)],
+                    L.T("Alertes", "Alerts"), L.T("Les notifications et ce qui tourne sur le PC, sur le même Wi-Fi, jamais par Internet.", "Notifications and what runs on the PC, on the same Wi-Fi, never over the Internet.")),
                 new(L.T("Agents", "Agents"), "\uE99A", [
                     new SettingsForm.Heading(L.T("Brancher un agent", "Connect an agent")),
                     Agent(L.T("Copier le prompt d'installation", "Copy the install prompt"), L.T("Collez-le dans une nouvelle conversation de votre agent (Claude Code, Codex, Gemini…) : il s'installe tout seul", "Paste it into a new conversation with your agent (Claude Code, Codex, Gemini…): it sets itself up"), L.T("Copier", "Copy")),

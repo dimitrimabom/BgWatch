@@ -63,7 +63,7 @@ internal sealed class SettingsForm : Form
     readonly System.Windows.Forms.Timer _glide = new() { Interval = 15 };
     readonly List<(Rectangle Rect, Action Click)> _hits = new();
     int _hoverHit = -1;
-    Font? _fTitle, _fRow, _fDesc, _fNav, _fIcon;
+    Font? _fTitle, _fRow, _fDesc, _fNav, _fNavB, _fIcon, _fGroup, _fHead, _fCtl, _fIntro, _fNote, _fSmall;
     int _fontDpi;
 
     /// <summary>Dernière fenêtre ouverte (une seule à la fois).</summary>
@@ -84,7 +84,7 @@ internal sealed class SettingsForm : Form
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
         ApplyTheme();
         int screenH = Screen.FromPoint(Cursor.Position).WorkingArea.Height;
-        ClientSize = new Size(S(720), Math.Min(S(600), screenH - S(80)));
+        ClientSize = new Size(S(900), Math.Min(S(680), screenH - S(80)));
         _glide.Tick += (_, _) =>
         {
             int d = _target - _scroll;
@@ -98,18 +98,8 @@ internal sealed class SettingsForm : Form
     }
 
     // ── Page unique : position de chaque rubrique ──────────────────────────────────────────────────
-    const int TopPad = 16, SectionHead = 50, SectionGap = 28;
-
-    int SectionHeight(Section s) => S(SectionHead) + (s.Intro != null ? S(24) : 0) + s.Rows.Sum(RowHeight);
-
-    /// <summary>Une seule rubrique est affichée à la fois (comme les Paramètres de Windows) : son haut est toujours 0.</summary>
-    int SectionTop(int i) => 0;
-
-    /// <summary>
-    /// Hauteur de la page. Un vide en bas laisse la dernière rubrique remonter jusqu'en haut : chaque clic à gauche
-    /// amène sa rubrique en haut, et l'onglet actif suit toujours ce qui est en haut.
-    /// </summary>
-    int ContentHeight => SectionHeight(_sections[_current]) + S(TopPad) * 2;
+    /// <summary>Hauteur de la page affichée : tout ce que Place() pose, plus un peu d'air en bas.</summary>
+    int ContentHeight { get { EnsureFonts(); return Place(0, ClientSize.Width - S(236) - S(80)).Bottom + S(32); } }
 
     int MaxScroll => Math.Max(0, ContentHeight - ClientSize.Height);
 
@@ -188,7 +178,12 @@ internal sealed class SettingsForm : Form
         base.OnFormClosed(e);
         if (Open == this) Open = null;
         _glide.Dispose();
-        _fTitle?.Dispose(); _fRow?.Dispose(); _fDesc?.Dispose(); _fNav?.Dispose(); _fIcon?.Dispose();
+        DisposeFonts();
+    }
+
+    void DisposeFonts()
+    {
+        foreach (var f in new[] { _fTitle, _fRow, _fDesc, _fNav, _fNavB, _fIcon, _fGroup, _fHead, _fCtl, _fIntro, _fNote, _fSmall }) f?.Dispose();
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
@@ -209,12 +204,19 @@ internal sealed class SettingsForm : Form
     {
         if (_fontDpi == DeviceDpi && _fTitle != null) return;
         _fontDpi = DeviceDpi;
-        _fTitle?.Dispose(); _fRow?.Dispose(); _fDesc?.Dispose(); _fNav?.Dispose(); _fIcon?.Dispose();
-        _fTitle = new Font("Segoe UI Semibold", 15f);
-        _fRow = new Font("Segoe UI", 10f);
-        _fDesc = new Font("Segoe UI", 8.5f);
-        _fNav = new Font("Segoe UI", 10f);
-        _fIcon = new Font("Segoe MDL2 Assets", 11f);
+        DisposeFonts();
+        _fTitle = new Font("Segoe UI Semibold", 20f);
+        _fIntro = new Font("Segoe UI", 10.5f);
+        _fRow = new Font("Segoe UI Semibold", 10.75f);
+        _fDesc = new Font("Segoe UI", 9.25f);
+        _fCtl = new Font("Segoe UI", 9.75f);
+        _fNav = new Font("Segoe UI", 10.5f);
+        _fNavB = new Font("Segoe UI Semibold", 10.5f);
+        _fGroup = new Font("Segoe UI Semibold", 9f);
+        _fHead = new Font("Segoe UI Semibold", 9.75f);
+        _fNote = new Font("Segoe UI Semibold", 9.75f);
+        _fSmall = new Font("Segoe UI", 8.5f);
+        _fIcon = new Font("Segoe MDL2 Assets", 11.5f);
     }
 
     const TextFormatFlags One = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
@@ -227,97 +229,100 @@ internal sealed class SettingsForm : Form
         g.Clear(Theme.Bg);
         _hits.Clear();
 
-        // ── Rubriques (à gauche)
-        int navW = S(196), y = S(20);
+        // ── Rubriques (à gauche) : un titre par groupe, puis une ligne de 40 px par page
+        int navW = S(236), y = S(12);
         string? lastGroup = null;
         for (int i = 0; i < _sections.Length; i++)
         {
             if (_sections[i].Group is string grp && grp != lastGroup)
             {
-                if (lastGroup != null) y += S(6);
-                TextRenderer.DrawText(g, grp.ToUpperInvariant(), _fDesc, new Rectangle(S(22), y, navW - S(30), S(22)), Theme.Dim, One);
-                y += S(24);
+                y += S(i == 0 ? 8 : 6);
+                TextRenderer.DrawText(g, grp, _fGroup, new Rectangle(S(36), y, navW - S(48), S(24)), Theme.Dim, One);
+                y += S(26);
             }
             lastGroup = _sections[i].Group ?? lastGroup;
-            var r = new Rectangle(S(10), y, navW - S(20), S(36));
+            var r = new Rectangle(S(24), y, navW - S(36), S(40));
             int idx = i;
             int hit = AddHit(r, () => SelectSection(idx));
             bool sel = i == _current, hov = hit == _hoverHit;
             if (sel || hov)
             {
-                using var p = Theme.RoundRect(r, S(6));
-                using var b = new SolidBrush(sel ? Theme.Card : Theme.CardHover);
+                using var p = Theme.RoundRect(r, S(8));
+                using var b = new SolidBrush(sel ? Theme.CardHover : Theme.Mix(Theme.CardHover, Theme.Bg, 0.5));
                 g.FillPath(b, p);
             }
             if (sel)
             {
-                using var p = Theme.RoundRect(new Rectangle(r.X, r.Y + S(10), S(3), r.Height - S(20)), S(2));
+                using var p = Theme.RoundRect(new Rectangle(S(12), r.Y + S(10), S(4), S(20)), S(2));
                 using var b = new SolidBrush(Theme.Accent);
                 g.FillPath(b, p);
             }
-            TextRenderer.DrawText(g, _sections[i].Icon, _fIcon, new Rectangle(r.X + S(12), r.Y, S(22), r.Height), Theme.Sub, One);
-            TextRenderer.DrawText(g, _sections[i].Name, _fNav, new Rectangle(r.X + S(40), r.Y, r.Width - S(44), r.Height), Theme.Text, One);
-            y += S(38);
+            TextRenderer.DrawText(g, _sections[i].Icon, _fIcon, new Rectangle(r.X + S(12), r.Y, S(22), r.Height), sel ? Theme.Text : Theme.Sub, One);
+            TextRenderer.DrawText(g, _sections[i].Name, sel ? _fNavB : _fNav, new Rectangle(r.X + S(42), r.Y, r.Width - S(46), r.Height), sel ? Theme.Text : Theme.Sub, One);
+            y += S(42);
         }
-        if (UpdateClick != null) DrawUpdateBox(g, new Rectangle(S(10), ClientSize.Height - S(64) - S(118), navW - S(20), S(118)));
-        TextRenderer.DrawText(g, $"BgWatch {AppInfo.VersionText}", _fDesc, new Rectangle(S(22), ClientSize.Height - S(52), navW - S(30), S(20)), Theme.Dim, One);
+        if (UpdateClick != null) DrawUpdateBox(g, new Rectangle(S(24), ClientSize.Height - S(44) - S(128), navW - S(36), S(128)));
         // « Développé par altplus » : « altplus » est un lien vers le site de l'entreprise.
         string by = L.T("Développé par ", "Developed by ");
-        int byY = ClientSize.Height - S(32);
-        var bySize = TextRenderer.MeasureText(g, by, _fDesc, Size.Empty, TextFormatFlags.NoPadding);
-        TextRenderer.DrawText(g, by, _fDesc, new Rectangle(S(22), byY, bySize.Width + S(2), S(20)), Theme.Dim, One | TextFormatFlags.NoPadding);
-        var nameSize = TextRenderer.MeasureText(g, AppInfo.Company, _fDesc, Size.Empty, TextFormatFlags.NoPadding);
-        var link = new Rectangle(S(22) + bySize.Width + S(1), byY, nameSize.Width + S(2), S(20));
+        int byY = ClientSize.Height - S(34);
+        var bySize = TextRenderer.MeasureText(g, by, _fSmall, Size.Empty, TextFormatFlags.NoPadding);
+        TextRenderer.DrawText(g, by, _fSmall, new Rectangle(S(36), byY, bySize.Width + S(2), S(20)), Theme.Dim, One | TextFormatFlags.NoPadding);
+        var nameSize = TextRenderer.MeasureText(g, AppInfo.Company, _fSmall, Size.Empty, TextFormatFlags.NoPadding);
+        var link = new Rectangle(S(36) + bySize.Width + S(1), byY, nameSize.Width + S(2), S(20));
         int linkHit = AddHit(link, () => Updater.OpenUrl(AppInfo.CompanyUrl));
-        TextRenderer.DrawText(g, AppInfo.Company, _fDesc, link, Theme.Accent, One | TextFormatFlags.NoPadding);
+        TextRenderer.DrawText(g, AppInfo.Company, _fSmall, link, Theme.Accent, One | TextFormatFlags.NoPadding);
         if (linkHit == _hoverHit)
         {
             using var underline = new Pen(Theme.Accent, 1);
             int uy = byY + S(10) + nameSize.Height / 2;
             g.DrawLine(underline, link.X, uy, link.X + nameSize.Width, uy);
         }
+        using (var sep = new Pen(Theme.Border, 1)) g.DrawLine(sep, navW - 1, 0, navW - 1, ClientSize.Height);
 
-        // ── Toutes les options, sur une page qui défile
+        // ── La page choisie : titre, phrase d'intro, puis des cartes (une carte = les lignes d'un même groupe)
         var pane = new Rectangle(navW, 0, ClientSize.Width - navW, ClientSize.Height);
         _pane = pane;
         g.SetClip(pane);
-        int x = navW + S(8), w = ClientSize.Width - x - S(24);
-        for (int si = _current; si == _current; si++)
+        int x = navW + S(40), w = ClientSize.Width - x - S(40), oy = -_scroll;
+        var sec = _sections[_current];
+        TextRenderer.DrawText(g, sec.Name, _fTitle, new Rectangle(x, S(28) + oy, w, S(44)), Theme.Text, One);
+        if (sec.Intro != null)
+            TextRenderer.DrawText(g, sec.Intro, _fIntro, new Rectangle(x + S(2), S(72) + oy, w, S(24)), Theme.Sub, One);
+        var (items, cards, _) = Place(x, w);
+        foreach (var c0 in cards)
         {
-            var sec = _sections[si];
-            y = S(TopPad) - _scroll;
-            TextRenderer.DrawText(g, sec.Name, _fTitle, new Rectangle(x, y, w, S(36)), Theme.Text, One);
-            if (sec.Intro != null)
-                TextRenderer.DrawText(g, sec.Intro, _fDesc, new Rectangle(x + S(2), y + S(36), w, S(22)), Theme.Dim, One);
-            y += S(SectionHead) + (sec.Intro != null ? S(24) : 0);
-            foreach (var row in sec.Rows)
+            var c = new Rectangle(c0.X, c0.Y + oy, c0.Width, c0.Height);
+            if (c.Bottom < 0 || c.Top > ClientSize.Height) continue;
+            using var cp = Theme.RoundRect(new RectangleF(c.X + 0.5f, c.Y + 0.5f, c.Width - 1, c.Height - 1), S(10));
+            using var cb = new SolidBrush(Theme.Card);
+            using var cpen = new Pen(Theme.Border, 1);
+            g.FillPath(cb, cp);
+            g.DrawPath(cpen, cp);
+        }
+        foreach (var it in items)
+        {
+            var r = new Rectangle(it.R.X, it.R.Y + oy, it.R.Width, it.R.Height);
+            if (r.Bottom < 0 || r.Top > ClientSize.Height) continue;
+            if (it.Row is Heading hd)
             {
-                if (row.Visible?.Invoke() == false) continue;
-                int h = RowHeight(row) - S(6);
-                var r = new Rectangle(x, y, w, h);
-                if (r.Bottom > 0 && r.Top < ClientSize.Height)
-                {
-                    if (row is Heading hd)
-                        TextRenderer.DrawText(g, hd.Title, _fNav, new Rectangle(x + S(4), r.Y + S(4), w, h - S(4)), Theme.Sub, One);
-                    else if (row is Tabs tabs) DrawTabs(g, tabs, r);
-                    else
-                    {
-                        using (var p = Theme.RoundRect(r, S(6)))
-                        using (var b = new SolidBrush(Theme.Card)) g.FillPath(b, p);
-                        int hitsBefore = _hits.Count;
-                        DrawRow(g, row, r);
-                        if (row.Enabled?.Invoke() == false)
-                        {
-                            // Grisée : un voile couleur de carte par-dessus, et ses zones de clic retirées.
-                            _hits.RemoveRange(hitsBefore, _hits.Count - hitsBefore);
-                            if (_hoverHit >= _hits.Count) _hoverHit = -1;
-                            using var p = Theme.RoundRect(r, S(6));
-                            using var veil = new SolidBrush(Color.FromArgb(150, Theme.Card));
-                            g.FillPath(veil, p);
-                        }
-                    }
-                }
-                y += h + S(6);
+                TextRenderer.DrawText(g, hd.Title, _fHead, new Rectangle(r.X + S(6), r.Y, r.Width - S(6), r.Height), Theme.Sub, One);
+                continue;
+            }
+            if (it.Row is Tabs tabs) { DrawTabs(g, tabs, r); continue; }
+            if (!it.First)
+            {
+                using var sep = new Pen(Theme.Border, 1);
+                g.DrawLine(sep, r.X + 1, r.Y, r.Right - 2, r.Y);
+            }
+            int hitsBefore = _hits.Count;
+            DrawRow(g, it.Row, r);
+            if (it.Row.Enabled?.Invoke() == false)
+            {
+                // Grisée : un voile couleur de carte par-dessus, et ses zones de clic retirées.
+                _hits.RemoveRange(hitsBefore, _hits.Count - hitsBefore);
+                if (_hoverHit >= _hits.Count) _hoverHit = -1;
+                using var veil = new SolidBrush(Color.FromArgb(150, Theme.Card));
+                g.FillRectangle(veil, Rectangle.Inflate(r, -1, -1));
             }
         }
         g.ResetClip();
@@ -336,19 +341,53 @@ internal sealed class SettingsForm : Form
 
     Rectangle _pane;
 
-    int RowHeight(Row row)
+    sealed record Placed(Row Row, Rectangle R, bool First);
+
+    /// <summary>
+    /// Pose toutes les lignes de la page choisie, de haut en bas (sans défilement) : les intitulés de groupe, les onglets,
+    /// et les lignes d'un même groupe réunies dans une carte. Sert à la fois à dessiner et à mesurer la page.
+    /// </summary>
+    (List<Placed> Items, List<Rectangle> Cards, int Bottom) Place(int x, int w)
     {
-        if (row.Visible?.Invoke() == false) return 0;
-        if (row is Heading) return S(34) + S(6);
-        if (row is Tabs) return S(30) + S(6);
-        return (row.Desc == null ? S(48) : DescLines(row) > 1 ? S(80) : S(62)) + S(6);
+        var sec = _sections[_current];
+        var items = new List<Placed>();
+        var cards = new List<Rectangle>();
+        var rows = sec.Rows.Where(r => r.Visible?.Invoke() != false).ToList();
+        int y = S(72) + (sec.Intro != null ? S(24) : 0) + S(8), cardTop = -1;
+        for (int i = 0; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            if (row is Heading)
+            {
+                y += S(i == 0 ? 10 : 24);
+                items.Add(new Placed(row, new Rectangle(x, y, w, S(24)), false));
+                y += S(24) + S(6);
+                continue;
+            }
+            if (row is Tabs)
+            {
+                items.Add(new Placed(row, new Rectangle(x, y, w, S(34)), false));
+                y += S(34) + S(8);
+                continue;
+            }
+            bool first = i == 0 || rows[i - 1] is Heading or Tabs;
+            bool last = i == rows.Count - 1 || rows[i + 1] is Heading or Tabs;
+            int h = RowH(row);
+            if (first) cardTop = y;
+            items.Add(new Placed(row, new Rectangle(x, y, w, h), first));
+            y += h;
+            if (last) cards.Add(new Rectangle(x, cardTop, w, y - cardTop));
+        }
+        return (items, cards, y);
     }
+
+    int RowH(Row row) => row.Desc == null ? S(64) : DescLines(row) > 1 ? S(108) : S(86);
 
     /// <summary>Largeur de la zone de texte d'une ligne (carte moins le contrôle à droite).</summary>
     int TextWidth(Row row)
     {
-        int paneW = ClientSize.Width - S(196) - S(8) - S(24);
-        return paneW - ControlWidth(row) - S(44) - S(16);
+        int contentW = ClientSize.Width - S(236) - S(80);
+        return contentW - ControlWidth(row) - S(48) - S(16);
     }
 
     /// <summary>Une description trop longue passe sur deux lignes au lieu d'être coupée.</summary>
@@ -364,10 +403,10 @@ internal sealed class SettingsForm : Form
     {
         Toggle => S(44),
         Stepper => S(172),
-        Info i when i.Accent() is string a => TextRenderer.MeasureText(a, _fRow ?? Font).Width + S(8),
-        Choice c => c.Options.Sum(o => TextRenderer.MeasureText(o, _fDesc ?? Font, Size.Empty, TextFormatFlags.NoPadding).Width + S(20)),
-        Button b => Math.Max(TextRenderer.MeasureText(b.Label, _fRow ?? Font, Size.Empty, TextFormatFlags.NoPadding).Width,
-            TextRenderer.MeasureText(DoneText(b), _fRow ?? Font, Size.Empty, TextFormatFlags.NoPadding).Width) + S(28),
+        Info i when i.Accent() is string a => TextRenderer.MeasureText(a, _fCtl ?? Font).Width + S(8),
+        Choice c => c.Options.Sum(o => TextRenderer.MeasureText(o, _fCtl ?? Font, Size.Empty, TextFormatFlags.NoPadding).Width + S(24)),
+        Button b => Math.Max(TextRenderer.MeasureText(b.Label, _fCtl ?? Font, Size.Empty, TextFormatFlags.NoPadding).Width,
+            TextRenderer.MeasureText(DoneText(b), _fCtl ?? Font, Size.Empty, TextFormatFlags.NoPadding).Width) + S(32),
         _ => 0,
     };
 
@@ -378,12 +417,12 @@ internal sealed class SettingsForm : Form
         int x = r.X + S(4), sel = t.Get();
         for (int i = 0; i < t.Names.Length; i++)
         {
-            int w = TextRenderer.MeasureText(t.Names[i], _fRow, Size.Empty, TextFormatFlags.NoPadding).Width + S(8);
-            var tr = new Rectangle(x, r.Y, w, S(26));
+            int w = TextRenderer.MeasureText(t.Names[i], _fCtl, Size.Empty, TextFormatFlags.NoPadding).Width + S(8);
+            var tr = new Rectangle(x, r.Y, w, S(30));
             int idx = i;
             int hit = AddHit(tr, () => { t.Set(idx); Invalidate(); });
             Color c = i == sel ? Theme.Accent : hit == _hoverHit ? Theme.Text : Theme.Sub;
-            TextRenderer.DrawText(g, t.Names[i], _fRow, tr, c, One | TextFormatFlags.HorizontalCenter);
+            TextRenderer.DrawText(g, t.Names[i], _fCtl, tr, c, One | TextFormatFlags.HorizontalCenter);
             if (i == sel) { using var pen = new Pen(Theme.Accent, S(2)); g.DrawLine(pen, tr.X + S(2), tr.Bottom - S(1), tr.Right - S(2), tr.Bottom - S(1)); }
             x += w + S(14);
         }
@@ -410,40 +449,39 @@ internal sealed class SettingsForm : Form
         var st = UpdateState?.Invoke();
         string? waiting = UpdateAvailable?.Invoke();
         bool busy = st?.Kind == UpdateKind.Busy;
-        using (var p = Theme.RoundRect(r, S(6)))
-        using (var b = new SolidBrush(Theme.Card)) g.FillPath(b, p);
-        int x = r.X + S(12), w = r.Width - S(24);
+        using (var sep = new Pen(Theme.Border, 1)) g.DrawLine(sep, r.X, r.Y, r.Right, r.Y);
+        int x = r.X, w = r.Width;
 
         // Titre sur deux lignes au plus : état, version en attente, ou rien de particulier.
         string title = st?.Text
             ?? (waiting != null ? L.T($"Version {waiting} disponible", $"Version {waiting} available") : L.T("Mises à jour", "Updates"));
-        var color = st?.Kind == UpdateKind.Error ? (Theme.IsLight ? Color.FromArgb(0xc4, 0x2b, 0x1c) : Color.FromArgb(0xff, 0x99, 0xa4))
+        var color = st?.Kind == UpdateKind.Error ? Theme.Err
             : st?.Kind == UpdateKind.Done ? Theme.Ok
             : waiting != null && st == null ? Theme.Accent : Theme.Text;
         if (st?.Kind == UpdateKind.Done) title = "✓ " + title;
-        TextRenderer.DrawText(g, title, _fDesc, new Rectangle(x, r.Y + S(10), w, S(36)), color,
-            TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+        TextRenderer.DrawText(g, title, _fNote, new Rectangle(x, r.Y + S(12), w, S(40)), color,
+            TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
         string sub = st is { Kind: UpdateKind.Busy, Percent: double pc } ? $"{pc:0} %" + (st.Detail != null ? " · " + st.Detail : "")
-            : st?.Detail ?? (st == null && waiting == null ? L.T("Vérifiées chaque jour", "Checked daily") : "");
-        TextRenderer.DrawText(g, sub, _fDesc, new Rectangle(x, r.Y + S(48), w, S(20)), Theme.Dim, One);
+            : st?.Detail ?? L.T("Version ", "Version ") + AppInfo.VersionText;
+        TextRenderer.DrawText(g, sub, _fSmall, new Rectangle(x, r.Y + S(54), w, S(20)), Theme.Sub, One | TextFormatFlags.NoPadding);
 
-        var bottom = new Rectangle(x, r.Bottom - S(12) - S(30), w, S(30));
+        var bottom = new Rectangle(x, r.Bottom - S(38), w, S(36));
         if (!busy)
         {
             string label = waiting != null ? L.T($"Installer la {waiting}", $"Install {waiting}") : L.T("Rechercher", "Check now");
             int hit = AddHit(bottom, UpdateClick!);
-            using var p = Theme.RoundRect(bottom, S(6));
+            using var p = Theme.RoundRect(bottom, S(8));
             bool accent = waiting != null;
-            using var fill = new SolidBrush(accent ? Theme.Accent : hit == _hoverHit ? Theme.CardHover : Theme.Bg);
+            using var fill = new SolidBrush(accent ? Theme.Accent : hit == _hoverHit ? Theme.Mix(Theme.CardHover, Theme.Text, 0.06) : Theme.CardHover);
             g.FillPath(fill, p);
             if (!accent) { using var pen = new Pen(Theme.Border, S(1)); g.DrawPath(pen, p); }
-            TextRenderer.DrawText(g, label, _fDesc, bottom, accent ? Theme.OnAccent : Theme.Text, One | TextFormatFlags.HorizontalCenter);
+            TextRenderer.DrawText(g, label, _fCtl, bottom, accent ? Theme.OnAccent : Theme.Text, One | TextFormatFlags.HorizontalCenter);
             return;
         }
 
-        var track = new Rectangle(x, bottom.Y + bottom.Height / 2 - S(3), w, S(5));
-        using (var p = Theme.RoundRect(track, S(2)))
-        using (var b = new SolidBrush(Theme.CardHover)) g.FillPath(b, p);
+        var track = new Rectangle(x, bottom.Y + bottom.Height / 2 - S(3), w, S(6));
+        using (var p = Theme.RoundRect(track, S(3)))
+        using (var b = new SolidBrush(Theme.Track)) g.FillPath(b, p);
         Rectangle bar;
         if (st!.Percent is double pct) bar = new Rectangle(track.X, track.Y, (int)(track.Width * Math.Clamp(pct, 0, 100) / 100), track.Height);
         else
@@ -452,7 +490,7 @@ internal sealed class SettingsForm : Form
             bar = new Rectangle(track.X + (int)((track.Width - seg) * (0.5 + 0.5 * Math.Sin(_phase * 0.12))), track.Y, seg, track.Height);
         }
         if (bar.Width < S(4)) return;
-        using var bp = Theme.RoundRect(bar, S(2));
+        using var bp = Theme.RoundRect(bar, S(3));
         using var bb = new SolidBrush(Theme.Accent);
         g.FillPath(bb, bp);
     }
@@ -461,105 +499,104 @@ internal sealed class SettingsForm : Form
     {
         if (row is Info info) row = info with { Desc = info.Live() };
         int controlW = ControlWidth(row, g);
-        var text = new Rectangle(r.X + S(16), r.Y, r.Width - controlW - S(44), r.Height);
+        int tx = r.X + S(24), tw = r.Width - controlW - S(48) - S(16);
         if (row.Desc != null)
         {
             bool two = DescLines(row) > 1;
-            TextRenderer.DrawText(g, row.Title, _fRow, new Rectangle(text.X, r.Y + S(10), text.Width, S(22)), Theme.Text, One);
+            TextRenderer.DrawText(g, row.Title, _fRow, new Rectangle(tx, r.Y + S(16), tw, S(26)), Theme.Text, One | TextFormatFlags.NoPadding);
             if (two)
-                TextRenderer.DrawText(g, row.Desc, _fDesc, new Rectangle(text.X, r.Y + S(33), text.Width, S(36)), Theme.Dim,
-                    TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.Top);
-            else TextRenderer.DrawText(g, row.Desc, _fDesc, new Rectangle(text.X, r.Y + S(32), text.Width, S(20)), Theme.Dim, One);
+                TextRenderer.DrawText(g, row.Desc, _fDesc, new Rectangle(tx, r.Y + S(44), tw, S(42)), Theme.Dim,
+                    TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.Top | TextFormatFlags.NoPadding);
+            else TextRenderer.DrawText(g, row.Desc, _fDesc, new Rectangle(tx, r.Y + S(44), tw, S(24)), Theme.Dim, One | TextFormatFlags.NoPadding);
         }
-        else TextRenderer.DrawText(g, row.Title, _fRow, text, Theme.Text, One);
+        else TextRenderer.DrawText(g, row.Title, _fRow, new Rectangle(tx, r.Y, tw, r.Height), Theme.Text, One | TextFormatFlags.NoPadding);
 
-        int cx = r.Right - S(16) - controlW, cy = r.Y + r.Height / 2;
+        int cx = r.Right - S(24) - controlW, cy = r.Y + r.Height / 2;
         switch (row)
         {
             case Toggle t:
             {
                 bool on = t.Get();
-                var sw = new Rectangle(cx, cy - S(10), S(44), S(20));
+                var sw = new Rectangle(cx, cy - S(12), S(44), S(24));
                 int hit = AddHit(Rectangle.Inflate(sw, S(6), S(8)), () => { t.Set(!t.Get()); Invalidate(); });
-                using (var p = Theme.RoundRect(sw, S(10)))
+                using (var p = Theme.RoundRect(sw, S(12)))
                 {
-                    using var b = new SolidBrush(on ? Theme.Accent : (hit == _hoverHit ? Theme.CardHover : Theme.Card));
+                    using var b = new SolidBrush(on ? Theme.Accent : hit == _hoverHit ? Theme.Mix(Theme.Track, Theme.Text, 0.1) : Theme.Track);
                     g.FillPath(b, p);
-                    if (!on) { using var pen = new Pen(Theme.Sub, S(1)); g.DrawPath(pen, p); }
                 }
-                int k = S(12), kx = on ? sw.Right - S(4) - k : sw.X + S(4);
+                int k = S(16), kx = on ? sw.Right - S(4) - k : sw.X + S(4);
                 using (var kb = new SolidBrush(on ? Theme.OnAccent : Theme.Sub)) g.FillEllipse(kb, kx, cy - k / 2, k, k);
                 break;
             }
             case Choice c:
             {
                 int sel = c.Get(), ox = cx;
-                var all = new Rectangle(cx, cy - S(15), controlW, S(30));
-                using (var p = Theme.RoundRect(all, S(6)))
+                var all = new Rectangle(cx, cy - S(18), controlW, S(36));
+                using (var p = Theme.RoundRect(all, S(8)))
                 using (var pen = new Pen(Theme.Border, S(1))) g.DrawPath(pen, p);
                 for (int i = 0; i < c.Options.Length; i++)
                 {
-                    int ow = TextRenderer.MeasureText(g, c.Options[i], _fDesc, Size.Empty, TextFormatFlags.NoPadding).Width + S(20);
-                    var or = new Rectangle(ox + S(2), cy - S(13), ow - S(4), S(26));
+                    int ow = TextRenderer.MeasureText(g, c.Options[i], _fCtl, Size.Empty, TextFormatFlags.NoPadding).Width + S(24);
+                    var or = new Rectangle(ox + S(3), cy - S(15), ow - S(6), S(30));
                     int idx = i;
                     int hit = AddHit(or, () => { c.Set(idx); Invalidate(); });
                     if (i == sel || hit == _hoverHit)
                     {
-                        using var p = Theme.RoundRect(or, S(5));
+                        using var p = Theme.RoundRect(or, S(6));
                         using var b = new SolidBrush(i == sel ? Theme.Accent : Theme.CardHover);
                         g.FillPath(b, p);
                     }
-                    TextRenderer.DrawText(g, c.Options[i], _fDesc, or, i == sel ? Theme.OnAccent : Theme.Text,
+                    TextRenderer.DrawText(g, c.Options[i], _fCtl, or, i == sel ? Theme.OnAccent : Theme.Text,
                         One | TextFormatFlags.HorizontalCenter);
                     ox += ow;
                 }
                 break;
             }
             case Info i when i.Accent() is string a:
-                TextRenderer.DrawText(g, a, _fRow, new Rectangle(cx, r.Y, controlW, r.Height), Theme.Accent, One | TextFormatFlags.Right);
+                TextRenderer.DrawText(g, a, _fCtl, new Rectangle(cx, r.Y, controlW, r.Height), Theme.Accent, One | TextFormatFlags.Right);
                 break;
             case Stepper st:
             {
-                var minus = new Rectangle(cx, cy - S(15), S(32), S(30));
-                var plus = new Rectangle(cx + controlW - S(32), cy - S(15), S(32), S(30));
-                var all = new Rectangle(cx, cy - S(15), controlW, S(30));
-                using (var p = Theme.RoundRect(all, S(6)))
+                var minus = new Rectangle(cx, cy - S(18), S(36), S(36));
+                var plus = new Rectangle(cx + controlW - S(36), cy - S(18), S(36), S(36));
+                var all = new Rectangle(cx, cy - S(18), controlW, S(36));
+                using (var p = Theme.RoundRect(all, S(8)))
                 using (var pen = new Pen(Theme.Border, S(1))) g.DrawPath(pen, p);
                 foreach (var (box, sign, glyph) in new[] { (minus, -1, "−"), (plus, 1, "+") })
                 {
-                    var inner = Rectangle.Inflate(box, -S(2), -S(2));
+                    var inner = Rectangle.Inflate(box, -S(3), -S(3));
                     int hit = AddHit(inner, () => { st.Step(sign, (ModifierKeys & Keys.Shift) != 0); Invalidate(); });
                     if (hit == _hoverHit)
                     {
-                        using var hp = Theme.RoundRect(inner, S(5));
+                        using var hp = Theme.RoundRect(inner, S(6));
                         using var hb = new SolidBrush(Theme.CardHover);
                         g.FillPath(hb, hp);
                     }
-                    TextRenderer.DrawText(g, glyph, _fRow, inner, Theme.Text, One | TextFormatFlags.HorizontalCenter);
+                    TextRenderer.DrawText(g, glyph, _fCtl, inner, Theme.Text, One | TextFormatFlags.HorizontalCenter);
                 }
-                TextRenderer.DrawText(g, st.Value(), _fRow, new Rectangle(minus.Right, all.Y, plus.X - minus.Right, all.Height), Theme.Text, One | TextFormatFlags.HorizontalCenter);
+                TextRenderer.DrawText(g, st.Value(), _fCtl, new Rectangle(minus.Right, all.Y, plus.X - minus.Right, all.Height), Theme.Text, One | TextFormatFlags.HorizontalCenter);
                 break;
             }
             case Button b:
             {
-                var br = new Rectangle(cx, cy - S(15), controlW, S(30));
+                var br = new Rectangle(cx, cy - S(18), controlW, S(36));
                 int hit = AddHit(br, () => { b.Click(); if (b.Done != "") Flash(b); });
                 bool done = IsFlashing(b);
-                using (var p = Theme.RoundRect(br, S(6)))
+                using (var p = Theme.RoundRect(br, S(8)))
                 {
-                    using var fill = new SolidBrush(hit == _hoverHit && !done ? Theme.CardHover : Theme.Bg);
+                    using var fill = new SolidBrush(hit == _hoverHit && !done ? Theme.Mix(Theme.CardHover, Theme.Text, 0.06) : Theme.CardHover);
                     g.FillPath(fill, p);
                     using var pen = new Pen(done ? Theme.Ok : Theme.Border, S(done ? 2 : 1));
                     g.DrawPath(pen, p);
                 }
-                TextRenderer.DrawText(g, done ? DoneText(b) : b.Label, _fRow, br, done ? Theme.Ok : Theme.Text, One | TextFormatFlags.HorizontalCenter);
+                TextRenderer.DrawText(g, done ? DoneText(b) : b.Label, _fCtl, br, done ? Theme.Ok : Theme.Text, One | TextFormatFlags.HorizontalCenter);
                 break;
             }
         }
     }
 
     int ChoiceWidth(Graphics g, Choice c) =>
-        c.Options.Sum(o => TextRenderer.MeasureText(g, o, _fDesc, Size.Empty, TextFormatFlags.NoPadding).Width + S(20));
+        c.Options.Sum(o => TextRenderer.MeasureText(g, o, _fCtl, Size.Empty, TextFormatFlags.NoPadding).Width + S(24));
 
     protected override void OnMouseMove(MouseEventArgs e)
     {

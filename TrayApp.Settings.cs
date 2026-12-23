@@ -3,10 +3,11 @@ namespace BgWatch;
 internal sealed partial class TrayApp
 {
     // ── Réglages ─────────────────────────────────────────────────────────────────────────────────────
-    // Ordre des rubriques dans la fenêtre : Général, Panneau, Tâches, Quotas, Notifications, Agents.
+    // Ordre des pages : Général, Panneau, Tâches, Quotas, Sur ce PC, Téléphone, Agents.
     const int QuotaSection = 3;
     const int NotificationsIndex = 4;
-    const int AgentsIndex = 5;
+    const int PhoneIndex = 5;
+    const int AgentsIndex = 6;
     static string GroupApp => L.T("Application", "Application");
     static string GroupWatch => L.T("Surveillance", "Monitoring");
     static string GroupAlerts => L.T("Alertes", "Alerts");
@@ -19,8 +20,7 @@ internal sealed partial class TrayApp
         bool Notifying() => _settings.Notify;
         string[] secs = [L.T("10 s", "10 s"), L.T("30 s", "30 s"), L.T("1 min", "1 min"), L.T("5 min", "5 min")];
         int[] secVals = [10, 30, 60, 300];
-        int[] stuckVals = [0, 5, 10, 30];
-        return new(L.T("Notifications", "Notifications"), "\uEA8F",
+                return new(L.T("Sur ce PC", "On this PC"), "\uEA8F",
         [
             new SettingsForm.Info(L.T("En résumé", "In short"),
                 () => L.T("BgWatch ne vous prévient que de trois choses : un échec, un agent qui attend votre réponse, une tâche longue qui se termine. Le reste reste dans le panneau.",
@@ -42,12 +42,6 @@ internal sealed partial class TrayApp
             new SettingsForm.Toggle(L.T("Aussi chaque commande lancée par un agent", "Also every command an agent runs"),
                 L.T("Désactivé par défaut : l'agent affiche déjà lui-même le résultat. Ne concerne pas les tâches qu'il annonce à BgWatch.", "Off by default: the agent already shows the result. Does not cover tasks it announces to BgWatch."),
                 () => _settings.NotifyClaude, v => { _settings.NotifyClaude = v; Save(); }) { Enabled = Notifying },
-            new SettingsForm.Heading(L.T("Tâches bloquées (dans le panneau, sans notification)", "Stuck tasks (in the panel, no notification)")),
-            new SettingsForm.Choice(L.T("Marquer « peut-être bloquée » après", "Mark “maybe stuck” after"),
-                L.T("Sans CPU, disque ni nouvelle ligne de sortie (jamais pour un serveur de développement)", "No CPU, disk or new output line (never for a dev server)"),
-                [L.T("Jamais", "Never"), "5 min", "10 min", "30 min"],
-                () => Math.Max(0, Array.IndexOf(stuckVals, _settings.StuckMinutes)),
-                i => { _settings.StuckMinutes = stuckVals[i]; Save(); PushToList(); }),
             new SettingsForm.Heading(L.T("Résumé de la journée (sur ce PC seulement)", "Daily summary (on this PC only)")),
             new SettingsForm.Choice(L.T("Recevoir un résumé chaque jour à", "Get a summary every day at"),
                 L.T("Nombre de tâches, échecs, la plus longue", "Number of tasks, failures, the longest one"),
@@ -62,10 +56,14 @@ internal sealed partial class TrayApp
                 }),
             new SettingsForm.Button(L.T("Voir le résumé d'aujourd'hui", "See today's summary"), null,
                 L.T("Voir", "Show"), () => ShowDaySummary(DateTime.Now, manual: true)),
-            .. PhoneRows(),
             .. NotifyRuleRows(),
-        ], GroupAlerts, L.T("Quand et comment BgWatch vous prévient, sur ce PC et sur votre téléphone.", "When and how BgWatch alerts you, on this PC and on your phone."));
+        ], GroupAlerts, L.T("Quand et comment BgWatch vous prévient sur ce PC.", "When and how BgWatch alerts you on this PC."));
     }
+
+    /// <summary>Page « Téléphone » : l'appli Android, l'association et ce qui lui est envoyé.</summary>
+    SettingsForm.Section PhoneSection() => new(L.T("Téléphone", "Phone"), "\uE8EA",
+        [.. PhoneRows()], GroupAlerts,
+        L.T("Les notifications et ce qui tourne sur le PC, sur le même Wi-Fi, jamais par Internet.", "Notifications and what runs on the PC, on the same Wi-Fi, never over the Internet."));
 
     void OpenSettings(int? section = null)
     {
@@ -83,7 +81,7 @@ internal sealed partial class TrayApp
             // ── Application ────────────────────────────────────────────────────────────────────────
             new(L.T("Général", "General"), "\uE713",
             [
-                new SettingsForm.Heading(L.T("Démarrage et mises à jour", "Startup and updates")),
+                new SettingsForm.Heading(L.T("Démarrage", "Startup")),
                 new SettingsForm.Toggle(L.T("Lancer BgWatch au démarrage de Windows", "Start BgWatch with Windows"),
                     L.T("L'icône apparaît dans la barre des tâches dès l'ouverture de votre session", "The icon appears in the taskbar as soon as you sign in"),
                     Startup.IsEnabled, v =>
@@ -91,9 +89,14 @@ internal sealed partial class TrayApp
                         try { Startup.Set(v); }
                         catch (Exception ex) { Log.Error(ex); MessageBox.Show(L.T("Impossible de modifier le démarrage automatique : ", "Could not change the startup setting: ") + ex.Message, "BgWatch"); }
                     }),
+                new SettingsForm.Heading(L.T("Mises à jour", "Updates")),
                 new SettingsForm.Toggle(L.T("Installer les mises à jour sans me demander", "Install updates without asking"),
                     L.T("Désactivé : une fenêtre vous montre les nouveautés et vous choisissez quand installer", "Off: a window shows what's new and you choose when to install"),
                     () => _settings.AutoUpdate, v => { _settings.AutoUpdate = v; Save(); }),
+                new SettingsForm.Info(L.T("Version installée", "Installed version"), () => AppInfo.VersionText, () => null),
+                new SettingsForm.Button(L.T("Rechercher les mises à jour", "Check for updates"),
+                    L.T("BgWatch regarde aussi tout seul, régulièrement", "BgWatch also checks by itself, regularly"),
+                    L.T("Rechercher", "Check"), () => CheckForUpdates(manual: true)),
                 new SettingsForm.Heading(L.T("Apparence", "Appearance")),
                 new SettingsForm.Choice(L.T("Thème", "Theme"), L.T("« Comme Windows » suit le mode clair ou sombre de votre système", "“Like Windows” follows your system's light or dark mode"),
                     [L.T("Comme Windows", "Like Windows"), L.T("Sombre", "Dark"), L.T("Clair", "Light")],
@@ -150,31 +153,16 @@ internal sealed partial class TrayApp
             // ── Surveillance ───────────────────────────────────────────────────────────────────────
             new(L.T("Tâches", "Tasks"), "\uE9D9",
             [
-                new SettingsForm.Heading(L.T("Agents IA", "AI agents")),
-                new SettingsForm.Toggle(L.T("Suivre les commandes lancées par les agents", "Track commands run by agents"),
-                    L.T("Ce que Claude Code et les agents compatibles exécutent en arrière-plan", "What Claude Code and compatible agents run in the background"),
-                    () => _settings.ShowClaude, v => { _settings.ShowClaude = v; Save(); }),
-                new SettingsForm.Toggle(L.T("Titres précis pour Claude Code", "Precise titles for Claude Code"),
-                    L.T("Ajoute un petit « hook » : chaque commande garde sa description et son projet", "Adds a small “hook”: each command keeps its description and project"),
-                    ClaudeHooks.IsInstalled, _ => ToggleClaudeHook()),
-                new SettingsForm.Toggle(L.T("Journal des commandes manquées", "Log of missed commands"),
-                    L.T("Si une commande d'un agent tourne sans apparaître, BgWatch le note sur ce PC (nom du programme et du projet seulement, jamais la commande). Rien n'est envoyé.",
-                        "If an agent's command runs but doesn't show up, BgWatch notes it on this PC (program and project name only, never the command). Nothing is sent."),
-                    () => _settings.MissedLog, v => { _settings.MissedLog = v; Save(); }),
-                new SettingsForm.Button(L.T("Ouvrir le journal", "Open the log"), L.T("Le fichier claude-missed.log, à joindre à un signalement", "The claude-missed.log file, to attach to a report"),
-                    L.T("Ouvrir", "Open"), () =>
-                    {
-                        try
-                        {
-                            if (File.Exists(MissedCommandLog.FilePath)) System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{MissedCommandLog.FilePath}\"");
-                            else System.Diagnostics.Process.Start("explorer.exe", $"\"{Settings.Dir}\"");
-                        }
-                        catch (Exception ex) { Log.Error(ex); }
-                    }),
-                new SettingsForm.Heading(L.T("Autres programmes", "Other programs")),
+                new SettingsForm.Heading(L.T("Programmes", "Programs")),
                 new SettingsForm.Toggle(L.T("Suivre aussi les scripts sans fenêtre", "Also track scripts with no window"),
                     L.T("Commandes lancées en tâche de fond, sans console visible", "Commands started in the background with no visible console"),
                     () => _settings.IncludeNonInteractive, v => { _settings.IncludeNonInteractive = v; Save(); }),
+                new SettingsForm.Heading(L.T("Tâches bloquées", "Stuck tasks")),
+                new SettingsForm.Choice(L.T("Marquer « peut-être bloquée » après", "Mark “maybe stuck” after"),
+                    L.T("Sans CPU, disque ni nouvelle ligne de sortie (jamais pour un serveur de développement). Montré dans le panneau, sans notification.", "No CPU, disk or new output line (never for a dev server). Shown in the panel, no notification."),
+                    [L.T("Jamais", "Never"), "5 min", "10 min", "30 min"],
+                    () => Math.Max(0, Array.IndexOf(new[] { 0, 5, 10, 30 }, _settings.StuckMinutes)),
+                    i => { _settings.StuckMinutes = new[] { 0, 5, 10, 30 }[i]; Save(); PushToList(); }),
                 new SettingsForm.Heading(L.T("Estimations", "Estimates")),
                 new SettingsForm.Button(L.T("Effacer les durées mémorisées", "Clear remembered durations"),
                     L.T("BgWatch s'en sert pour estimer l'avancement (« ≈ 60 % ») des commandes qui n'en affichent pas", "BgWatch uses them to estimate progress (“≈ 60%”) for commands that show none"),
@@ -189,6 +177,7 @@ internal sealed partial class TrayApp
 
             QuotaSettingsSection(),
             NotificationsSection(),
+            PhoneSection(),
             AgentsSection(),
         };
         var f = new SettingsForm(sections, section ?? 0)
