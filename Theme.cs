@@ -40,6 +40,11 @@ internal static class Theme
     public static Color Warn => C(0xf4b740, 0x8a5a00);
     public static Color WarnBg => C(0x2e2410, 0xfff1cc);
     public static Color OnWarn => C(0x2a1e00, 0xffffff);
+    /// <summary>Mélange de deux couleurs : <paramref name="t"/> de <paramref name="a"/> sur le reste de <paramref name="b"/>.</summary>
+    public static Color Mix(Color a, Color b, double t) => Color.FromArgb(
+        (int)Math.Round(a.R * t + b.R * (1 - t)), (int)Math.Round(a.G * t + b.G * (1 - t)), (int)Math.Round(a.B * t + b.B * (1 - t)));
+    /// <summary>Fond des bandeaux d'attention (réponse attendue, conseil) : l'accent, très dilué dans le fond.</summary>
+    public static Color Banner => Mix(Accent, Bg, 0.12);
     /// <summary>Contour discret (infobulle, indicateur de défilement).</summary>
     public static Color Faint(int alpha) => IsLight ? Color.FromArgb(alpha, 0, 0, 0) : Color.FromArgb(alpha, 255, 255, 255);
 

@@ -323,6 +323,16 @@ internal static class Program
                 ib.Apply(new AgentEvent("start", "a1", "Claude Code", DateTime.UtcNow.AddMinutes(-4), "Refonte de la page d'accueil", "Étape 3 sur 7 : réécriture des tests", 42, null, "kit-starter"));
                 r = r with { Running = r.Running.Concat(ib.Poll().Running).ToList() };
             }
+            if (args.Contains("--sample-finished"))
+            {
+                var fnow = DateTime.Now;
+                JobSnapshot F(string t, int sec, uint code, int ago) => new()
+                {
+                    Key = t, Title = t, CommandLine = t, ExeName = "x", ShellName = "PowerShell",
+                    StartedAt = fnow.AddMinutes(-ago).AddSeconds(-sec), EndedAt = fnow.AddMinutes(-ago), ExitCode = code, State = Fmt.StateFromExit(code),
+                };
+                finished = [F("npm test", 42, 1, 4), F("flutter build apk", 125, 0, 6), F("python train.py", 1830, 0xC000013A, 9)];
+            }
             using var list = new JobListControl { Running = r.Running, Finished = finished, Phase = 20, CardDetails = args.Contains("--sample-details") };
             if (args.Contains("--sample-update"))
             {
@@ -330,6 +340,8 @@ internal static class Program
                 list.Pinned = true;
             }
             if (args.Contains("--sample-available")) list.UpdateAvailable = "9.9.9";
+            if (args.Contains("--sample-waiting"))
+                list.Waiting = [new ClaudeAttention("s1", @"C:\Dev\mon-appli", "Claude needs your permission to use Bash", "permission_prompt", DateTime.UtcNow.AddMinutes(-2))];
             if (args.Contains("--sample-quota"))
             {
                 // Deux agents : Claude (5 h + semaine, relevé) et Antigravity gratuit (semaine seulement, estimé).

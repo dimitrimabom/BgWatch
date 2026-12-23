@@ -29,7 +29,6 @@ internal sealed partial class JobListControl : Control
         if (h >= 0 && _items[h].Kind == Kind.Header)
         {
             if (_gearButton.Contains(e.Location)) SettingsClicked?.Invoke();
-            else if (_updateButton.Contains(e.Location)) UpdateClicked?.Invoke();
             else PinToggled?.Invoke();
             return;
         }
@@ -43,7 +42,12 @@ internal sealed partial class JobListControl : Control
             LayoutChanged?.Invoke();
             return;
         }
-        if (h >= 0 && _items[h].Kind == Kind.TodayHeader)
+        if (h >= 0 && _items[h].Kind == Kind.TodayHeader && _updateButton.Contains(e.Location))
+        {
+            if (UpdatePill() is { Clickable: true }) UpdateClicked?.Invoke();
+            return;
+        }
+        if (h >= 0 && _items[h].Kind == Kind.TodayHeader && Today.Count > 0)
         {
             _todayExpanded = !_todayExpanded;
             LayoutChanged?.Invoke();
@@ -52,7 +56,7 @@ internal sealed partial class JobListControl : Control
 
     /// <summary>Le pointeur est sur le bouton d'actualisation de la carte Claude de l'élément <paramref name="h"/>.</summary>
     bool OverRefresh(int h, Point p) =>
-        _items[h].Kind == Kind.Quota && HasRefresh(Quotas[_items[h].Index]) && RefreshRect(_items[h].Rect).Contains(p.X, p.Y + _scrollY);
+        _items[h].Kind == Kind.Quota && HasRefresh(Quotas[_items[h].Index]) && RefreshRect(_items[h].Rect, Quotas[_items[h].Index]).Contains(p.X, p.Y + _scrollY);
 
     string UpdateTip() =>
         UpdateState is { Kind: UpdateKind.Busy } st ? st.Text + (st.Percent is double p ? $" ({p:0} %)" : "")
@@ -65,7 +69,7 @@ internal sealed partial class JobListControl : Control
             if ((_items[i].Job != null || _items[i].Kind is Kind.TodayHeader or Kind.Header or Kind.Update or Kind.Quota or Kind.HistProject) && _items[i].Rect.Contains(p))
             {
                 var drawn = new Point(p.X, p.Y - _scrollY);
-                if (_items[i].Kind == Kind.Header && !_pinButton.Contains(drawn) && !_gearButton.Contains(drawn) && !_updateButton.Contains(drawn)) continue;
+                if (_items[i].Kind == Kind.Header && !_pinButton.Contains(drawn) && !_gearButton.Contains(drawn)) continue;
                 return i;
             }
         return -1;
@@ -92,7 +96,8 @@ internal sealed partial class JobListControl : Control
         if (_searchBox.Contains(e.Location)) Cursor = Cursors.IBeam;
         int h = HitTest(e.Location);
         // Dans l'en-tête, passer de l'épingle à la roue dentée change d'élément survolé.
-        int sub = h >= 0 && _items[h].Kind == Kind.Header ? (_gearButton.Contains(e.Location) ? 2 : _updateButton.Contains(e.Location) ? 3 : 1)
+        int sub = h >= 0 && _items[h].Kind == Kind.Header ? (_gearButton.Contains(e.Location) ? 2 : 1)
+            : h >= 0 && _items[h].Kind == Kind.TodayHeader && _updateButton.Contains(e.Location) ? 3
             : h >= 0 && OverRefresh(h, e.Location) ? 4 : 0;
         if (h == _hover && sub == _hoverSub) return;
         _hoverSub = sub;
@@ -102,14 +107,14 @@ internal sealed partial class JobListControl : Control
             : h >= 0 && _items[h].Kind == Kind.Quota ? QuotaTip(Quotas[_items[h].Index])
             : h >= 0 && _items[h].Kind == Kind.Advice && _advice != null ? AdviceTip(_advice)
             : h >= 0 && _items[h].Kind == Kind.Header && _gearButton.Contains(e.Location) ? L.T("Réglages", "Settings")
-            : h >= 0 && _items[h].Kind == Kind.Header && _updateButton.Contains(e.Location) ? UpdateTip()
+            : h >= 0 && _items[h].Kind == Kind.TodayHeader && _updateButton.Contains(e.Location) ? UpdateTip()
             : h >= 0 && _items[h].Kind == Kind.Header
                 ? (Pinned ? L.T("Désépingler : le panneau se fermera quand vous cliquerez ailleurs", "Unpin: the panel will close when you click elsewhere")
                           : L.T("Épingler : le panneau reste affiché", "Pin: keep the panel open"))
                 : null;
         ScheduleTip(h, tip);
         Cursor = _searchBox.Contains(e.Location) ? Cursors.IBeam : onChip || h >= 0 && (_items[h].Kind is Kind.TodayHeader or Kind.Header or Kind.Quota or Kind.HistProject or Kind.HistMerged
-                            || (_items[h].Kind == Kind.Update && UpdateState?.Kind != UpdateKind.Busy)) ? Cursors.Hand : Cursors.Default;
+                            || (_items[h].Kind == Kind.Update && UpdateState?.Kind != UpdateKind.Busy)) && !(_items[h].Kind == Kind.TodayHeader && Today.Count == 0 && !_updateButton.Contains(e.Location)) ? Cursors.Hand : Cursors.Default;
         Invalidate();
     }
 

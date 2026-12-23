@@ -17,8 +17,14 @@ internal sealed partial class JobListControl : Control
     /// <summary>Seule la carte de Claude a le bouton : c'est la seule dont le chiffre exact passe par Claude lui-même.</summary>
     static bool HasRefresh(QuotaReport q) => q.ProviderId == "claude";
 
-    /// <summary>Zone du bouton d'actualisation, à droite du nom de l'agent (les jauges gardent toute leur largeur).</summary>
-    Rectangle RefreshRect(Rectangle card) => new(card.X + S(14) + S(66), card.Y + S(6), S(22), S(22));
+    /// <summary>Zone du bouton d'actualisation, juste après le nom de la première jauge de l'agent.</summary>
+    Rectangle RefreshRect(Rectangle card, QuotaReport q)
+    {
+        EnsureFonts();
+        string name = QuotaGauges(q).FirstOrDefault().Label ?? q.Provider;
+        int w = TextRenderer.MeasureText(name, _fGroup, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
+        return new Rectangle(card.X + S(20) + w + S(6), card.Y - S(2), S(22), S(22));
+    }
 
     /// <summary>« 12 min », « 3 h » : ancienneté d'un relevé, pour la ligne sous le nom.</summary>
     internal static string AgeText(TimeSpan age) =>
@@ -46,14 +52,12 @@ internal sealed partial class JobListControl : Control
 
     void DrawAdvice(Graphics g, Rectangle r, Advice a)
     {
-        const TextFormatFlags One = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.Left;
-        using (var path = Theme.RoundRect(r, S(8)))
-        using (var b = new SolidBrush(Theme.Card)) g.FillPath(b, path);
-        using (var path = Theme.RoundRect(new Rectangle(r.X, r.Y, S(4), r.Height), S(2)))
-        using (var b = new SolidBrush(Theme.Accent)) g.FillPath(b, path);
-        int x = r.X + S(14), cw = r.Width - S(28);
-        TextRenderer.DrawText(g, AdviceTitle(a), _fTitle, new Rectangle(x, r.Y + S(5), cw, S(20)), Theme.Text, One);
-        TextRenderer.DrawText(g, AdviceLine(a), _fSmall, new Rectangle(x, r.Y + S(25), cw, S(16)), Theme.Sub, One);
+        const TextFormatFlags One = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.Left | TextFormatFlags.NoPadding;
+        using (var b = new SolidBrush(Theme.Banner)) g.FillRectangle(b, r);
+        using (var b = new SolidBrush(Theme.Accent)) g.FillRectangle(b, new Rectangle(r.X, r.Y, S(4), r.Height));
+        int x = r.X + S(24), cw = r.Width - S(44);
+        TextRenderer.DrawText(g, AdviceTitle(a), _fGroup, new Rectangle(x, r.Y + S(8), cw, S(20)), Theme.Text, One);
+        TextRenderer.DrawText(g, AdviceLine(a), _fSmall, new Rectangle(x, r.Y + S(28), cw, S(16)), Theme.Sub, One);
     }
 
     /// <summary>Sessions Claude qui attendent une réponse de l'utilisateur.</summary>
@@ -62,81 +66,115 @@ internal sealed partial class JobListControl : Control
 
     void DrawWaiting(Graphics g, Rectangle r, ClaudeAttention a)
     {
-        const TextFormatFlags One = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
-        using (var path = Theme.RoundRect(r, S(8)))
-        using (var b = new SolidBrush(Theme.WarnBg)) g.FillPath(b, path);
-        using (var path = Theme.RoundRect(new Rectangle(r.X, r.Y, S(4), r.Height), S(2)))
-        using (var b = new SolidBrush(Theme.Warn)) g.FillPath(b, path);
-        int x = r.X + S(14), cw = r.Width - S(28);
-        string title = L.T($"{a.Agent} attend votre réponse", $"{a.Agent} is waiting for you") + (a.Project is string p ? " · " + p : "");
-        string since = L.T("depuis ", "since ") + WhenText(a.TimeUtc.ToLocalTime());
-        var ss = TextRenderer.MeasureText(g, since, _fSmall, Size.Empty, TextFormatFlags.NoPadding);
-        TextRenderer.DrawText(g, title, _fTitle, new Rectangle(x, r.Y + S(7), cw - ss.Width - S(10), S(20)), Theme.Text, One | TextFormatFlags.Left);
-        TextRenderer.DrawText(g, since, _fSmall, new Rectangle(x, r.Y + S(7), cw, S(20)), Theme.Sub, One | TextFormatFlags.Right);
-        TextRenderer.DrawText(g, TrayApp.WaitingText(a), _fSmall, new Rectangle(x, r.Y + S(29), cw, S(18)), Theme.Sub, One | TextFormatFlags.Left);
+        const TextFormatFlags One = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding;
+        using (var b = new SolidBrush(Theme.Banner)) g.FillRectangle(b, r);
+        using (var b = new SolidBrush(Theme.Accent)) g.FillRectangle(b, new Rectangle(r.X, r.Y, S(4), r.Height));
+        using (var icons = new Font("Segoe MDL2 Assets", 12f))
+            TextRenderer.DrawText(g, "\uEA8F", icons, new Rectangle(r.X + S(24), r.Y + S(14), S(20), S(22)), Theme.Accent, One | TextFormatFlags.Left);
+        int x = r.X + S(56), cw = r.Right - S(20) - x;
+        string title = L.T($"{a.Agent} attend votre réponse", $"{a.Agent} is waiting for you");
+        string since = AgeText(DateTime.UtcNow - a.TimeUtc.ToUniversalTime());
+        var ss = TextRenderer.MeasureText(g, since, _fText, Size.Empty, TextFormatFlags.NoPadding);
+        TextRenderer.DrawText(g, title, _fTitle, new Rectangle(x, r.Y + S(14), cw - ss.Width - S(12), S(22)), Theme.Text, One | TextFormatFlags.Left);
+        TextRenderer.DrawText(g, since, _fText, new Rectangle(x, r.Y + S(14), cw, S(22)), Theme.Sub, One | TextFormatFlags.Right);
+        TextRenderer.DrawText(g, WaitingLine(a), _fText, new Rectangle(x, r.Y + S(36), cw, S(36)), Theme.Sub,
+            TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.TextBoxControl);
     }
 
-    /// <summary>Une ligne par agent (2.11) : le nom, puis deux jauges fines. Les heures de remise à zéro sont dans l'infobulle.</summary>
-    int QuotaHeight(QuotaReport q) => S(46) + (q.Heavy != null ? S(20) : 0);
+    /// <summary>« mon-appli : une autorisation est demandée… » : le projet, puis ce qui est attendu (deux lignes au plus).</summary>
+    static string WaitingLine(ClaudeAttention a) => (a.Project is string p ? p + " : " : "") + TrayApp.WaitingText(a);
+
+    /// <summary>Hauteur d'un bandeau « réponse attendue » : le titre, puis une ou deux lignes de texte.</summary>
+    int WaitingHeight(ClaudeAttention a, int width)
+    {
+        EnsureFonts();
+        int th = TextRenderer.MeasureText(WaitingLine(a), _fText, new Size(width - S(76), int.MaxValue),
+            TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.TextBoxControl).Height;
+        return S(14) + S(22) + Math.Clamp(th, S(18), S(36)) + S(14);
+    }
 
     static bool Calibrated(QuotaReport q) => q.Calibrated && (q.FiveHour.Percent != null || q.SevenDay.Percent != null);
 
-    /// <summary>Rectangle aux coins arrondis seulement en haut et/ou en bas (les lignes d'agents forment un seul bloc).</summary>
-    static System.Drawing.Drawing2D.GraphicsPath BlockPath(Rectangle r, int radius, bool roundTop, bool roundBottom)
+    static bool HasData(QuotaReport q) => q.FiveHour.Percent != null || q.SevenDay.Percent != null;
+
+    /// <summary>Une jauge par fenêtre : « Claude, 5 heures » puis « Claude, semaine » (design). Vide = pas encore de chiffre.</summary>
+    static List<(string Label, QuotaWindowState State)> QuotaGauges(QuotaReport q)
     {
-        var p = new System.Drawing.Drawing2D.GraphicsPath();
-        int d = radius * 2;
-        if (roundTop) { p.AddArc(r.X, r.Y, d, d, 180, 90); p.AddArc(r.Right - d, r.Y, d, d, 270, 90); }
-        else { p.AddLine(r.X, r.Y, r.Right, r.Y); }
-        if (roundBottom) { p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90); p.AddArc(r.X, r.Bottom - d, d, d, 90, 90); }
-        else { p.AddLine(r.Right, r.Bottom, r.X, r.Bottom); }
-        p.CloseFigure();
-        return p;
+        var list = new List<(string, QuotaWindowState)>();
+        if (!HasData(q)) return list;
+        if (q.HasFiveHour)
+        {
+            list.Add((L.T($"{q.Provider}, 5 heures", $"{q.Provider}, 5 hours"), q.FiveHour));
+            list.Add((L.T($"{q.Provider}, semaine", $"{q.Provider}, week"), q.SevenDay));
+        }
+        else list.Add((q.Monthly ? L.T($"{q.Provider}, mois", $"{q.Provider}, month") : L.T($"{q.Provider}, semaine", $"{q.Provider}, week"), q.SevenDay));
+        return list;
     }
 
-    void DrawQuota(Graphics g, Rectangle r, QuotaReport q, bool hover, bool first, bool last)
+    /// <summary>Hauteur d'une jauge : nom et chiffre, barre de 6 px, ligne de remise à zéro.</summary>
+    const int GaugeH = 53, GaugeGap = 14;
+
+    int QuotaHeight(QuotaReport q)
     {
-        const TextFormatFlags One = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
-        using (var path = BlockPath(r, S(8), first, last))
-        using (var b = new SolidBrush(hover ? Theme.CardHover : Theme.Card)) g.FillPath(b, path);
-        if (!first)
-            using (var line = new Pen(Theme.Faint(40))) g.DrawLine(line, r.X + S(14), r.Y, r.Right - S(14), r.Y);
+        int n = QuotaGauges(q).Count;
+        int body = n == 0 ? S(28) : n * S(GaugeH) + (n - 1) * S(GaugeGap);
+        return body + (q.Heavy != null ? S(22) : 0);
+    }
 
-        int x = r.X + S(14), cw = r.Width - S(28), top = r.Y + S(6), nameW = S(104);
-        TextRenderer.DrawText(g, q.Provider, _fTitle, new Rectangle(x, top, nameW, S(20)), Theme.Text, One | TextFormatFlags.Left);
-        // « Pro », « Free »… sous le nom ; sans relevé, on invite à saisir le vrai chiffre.
-        string sub = q.Plan ?? (q.FiveHour.Percent == null && q.SevenDay.Percent == null ? "" : L.T("estimation", "estimate"));
-        if (HasRefresh(q))
+    /// <summary>« 2 h 10 », « 3 j » : le temps avant la remise à zéro d'une fenêtre.</summary>
+    internal static string ResetIn(TimeSpan d) =>
+        d.TotalMinutes < 1 ? L.T("moins d'une minute", "under a minute")
+        : d.TotalHours < 1 ? $"{(int)d.TotalMinutes} min"
+        : d.TotalHours < 24 ? $"{(int)d.TotalHours} h {d.Minutes:00}"
+        : $"{(int)d.TotalDays} " + L.T("j", "d");
+
+    void DrawQuota(Graphics g, Rectangle r, QuotaReport q, bool hover, bool first)
+    {
+        if (first) Divider(g, r.Y - S(14), 0, r.Right);
+        if (hover)
         {
-            DateTime? at = q.HasFiveHour ? q.FiveHour.MeasuredAt : q.SevenDay.MeasuredAt;
-            if (QuotaRefreshPending) sub = L.T("demande envoyée…", "request sent…");
-            else if (q.Calibrated && at is DateTime m) sub = (q.Plan is string pl ? pl + " · " : "") + AgeText(DateTime.UtcNow - m.ToUniversalTime());
+            using var hb = new SolidBrush(Theme.Card);
+            g.FillRectangle(hb, new Rectangle(r.X, r.Y - S(7), r.Width, r.Height + S(14)));
         }
-        if (sub.Length > 0)
-            TextRenderer.DrawText(g, sub, _fSmall, new Rectangle(x, top + S(19), nameW, S(16)), Theme.Dim, One | TextFormatFlags.Left);
-
-        int gx = x + nameW + S(10), gw = r.Right - S(14) - gx;
-        if (HasRefresh(q)) DrawRefresh(g, RefreshRect(r), q, hover);
-        if (q.FiveHour.Percent == null && q.SevenDay.Percent == null)
+        int x = r.X + S(20), cw = r.Width - S(40);
+        var gauges = QuotaGauges(q);
+        if (gauges.Count == 0)
         {
+            TextRenderer.DrawText(g, q.Provider, _fGroup, new Rectangle(x, r.Y + S(4), S(120), S(20)), Theme.Text, OneLine | TextFormatFlags.Left | TextFormatFlags.NoPadding);
             TextRenderer.DrawText(g, L.T("Cliquez pour saisir votre quota", "Click to enter your quota"), _fSmall,
-                new Rectangle(gx, top, gw, S(34)), Theme.Dim, One | TextFormatFlags.Right);
+                new Rectangle(x + S(120), r.Y + S(4), cw - S(120), S(20)), Theme.Dim, OneLine | TextFormatFlags.Right | TextFormatFlags.NoPadding);
+            return;
         }
-        else if (q.HasFiveHour)
+        int y = r.Y;
+        for (int i = 0; i < gauges.Count; i++)
         {
-            int gap = S(14), half = (gw - gap) / 2;
-            DrawGauge(g, new Rectangle(gx, top + S(2), half, S(28)), L.T("5 h", "5 h"), q.FiveHour);
-            DrawGauge(g, new Rectangle(gx + half + gap, top + S(2), half, S(28)), L.T("Sem.", "Week"), q.SevenDay);
+            DrawGauge(g, new Rectangle(x, y, cw, S(GaugeH)), gauges[i].Label, gauges[i].State, GaugeLine(q, gauges[i].State, i == 0));
+            y += S(GaugeH) + S(GaugeGap);
         }
-        else DrawGauge(g, new Rectangle(gx, top + S(2), gw, S(28)), q.Monthly ? L.T("Mois", "Month") : L.T("Semaine", "Week"), q.SevenDay); // gratuit, AI Plus : pas de fenêtre de 5 h
-
+        if (HasRefresh(q)) DrawRefresh(g, RefreshRect(r, q), q, hover);
         if (q.Heavy is HeavySession h)
         {
             string proj = h.Project is string p ? Path.GetFileName(p.TrimEnd('\\', '/')) : "";
             string text = L.T($"Conversation lourde{(proj.Length > 0 ? " (" + proj + ")" : "")} : {h.ContextTokens / 1000} k tokens relus à chaque message",
                 $"Heavy conversation{(proj.Length > 0 ? " (" + proj + ")" : "")}: {h.ContextTokens / 1000}k tokens re-read on every message");
-            TextRenderer.DrawText(g, text, _fSmall, new Rectangle(x, r.Y + S(44), cw, S(18)), Theme.Warn, One | TextFormatFlags.Left);
+            TextRenderer.DrawText(g, text, _fSmall, new Rectangle(x, y - S(GaugeGap) + S(4), cw, S(18)), Theme.Warn, OneLine | TextFormatFlags.Left | TextFormatFlags.NoPadding);
         }
+    }
+
+    /// <summary>Ligne sous la barre : forfait et fraîcheur du relevé (première jauge), estimation, remise à zéro.</summary>
+    string GaugeLine(QuotaReport q, QuotaWindowState w, bool first)
+    {
+        var parts = new List<string>();
+        if (first && q.Plan is string plan) parts.Add(plan);
+        if (first && HasRefresh(q) && QuotaRefreshPending) parts.Add(L.T("demande envoyée…", "request sent…"));
+        else if (first && HasRefresh(q) && q.Calibrated && (q.HasFiveHour ? q.FiveHour.MeasuredAt : q.SevenDay.MeasuredAt) is DateTime m)
+        {
+            var age = DateTime.UtcNow - m.ToUniversalTime();
+            parts.Add(age < TimeSpan.FromMinutes(1) ? L.T("relevé à l'instant", "measured just now") : L.T($"relevé il y a {AgeText(age)}", $"measured {AgeText(age)} ago"));
+        }
+        else if (w.Estimated) parts.Add(L.T("estimation", "estimate"));
+        if (w.ResetsAt is DateTime rs) parts.Add(L.T($"remise à zéro dans {ResetIn(rs.ToUniversalTime() - DateTime.UtcNow)}", $"resets in {ResetIn(rs.ToUniversalTime() - DateTime.UtcNow)}"));
+        return string.Join("  ·  ", parts);
     }
 
     void DrawRefresh(Graphics g, Rectangle r, QuotaReport q, bool cardHover)
@@ -155,27 +193,30 @@ internal sealed partial class JobListControl : Control
         : L.T("Actualiser avec le chiffre réel : copie un prompt à coller dans Claude (une toute petite requête), et le demande aussi à Claude au prochain travail qu'il annonce.",
               "Refresh with the real figure: copies a prompt to paste into Claude (one tiny request), and also asks Claude at the next task it announces.");
 
-    void DrawGauge(Graphics g, Rectangle r, string label, QuotaWindowState w)
+    void DrawGauge(Graphics g, Rectangle r, string label, QuotaWindowState w, string line)
     {
-        const TextFormatFlags One = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
         // Une estimation au-delà de 100 % n'a pas de sens (la limite n'est pas dépassée de 72 %) : le rapport
         // % / dollar par défaut est trop haut pour cet usage. On affiche « ≥ 100 % » et on invite à saisir le vrai chiffre.
         string value = w.Percent is double p ? (w.Estimated && p >= 100 ? "≥ " + Fmt.Percent(100) : (w.Estimated ? "≈ " : "") + Fmt.Percent(Math.Min(p, 999))) : "—";
         var color = w.Percent is double v ? (v >= 95 ? Theme.Err : v >= 80 ? Theme.Warn : Theme.Accent) : Theme.Dim;
-        TextRenderer.DrawText(g, label, _fSmall, new Rectangle(r.X, r.Y, r.Width, S(18)), Theme.Sub, One | TextFormatFlags.Left);
-        TextRenderer.DrawText(g, value, _fTitle, new Rectangle(r.X, r.Y, r.Width, S(18)), color, One | TextFormatFlags.Right);
+        var ink = w.Percent is double vv && vv >= 80 ? color : Theme.Text;
+        const TextFormatFlags Pad = TextFormatFlags.NoPadding;
+        TextRenderer.DrawText(g, label, _fGroup, new Rectangle(r.X, r.Y, r.Width, S(18)), Theme.Text, OneLine | TextFormatFlags.Left | Pad);
+        TextRenderer.DrawText(g, value, _fGroup, new Rectangle(r.X, r.Y, r.Width, S(18)), ink, OneLine | TextFormatFlags.Right | Pad);
 
-        var bar = new Rectangle(r.X, r.Y + S(21), r.Width, S(4));
-        using (var tp = Theme.RoundRect(bar, S(2)))
+        var bar = new Rectangle(r.X, r.Y + S(24), r.Width, S(6));
+        using (var tp = Theme.RoundRect(bar, S(3)))
         using (var tb = new SolidBrush(Theme.Track)) g.FillPath(tb, tp);
         if (w.Percent is double pv && pv > 0)
         {
-            int fw = Math.Max(S(4), (int)(r.Width * Math.Min(pv, 100) / 100));
+            int fw = Math.Max(S(6), (int)(r.Width * Math.Min(pv, 100) / 100));
             var fill = w.Estimated ? Color.FromArgb(170, color) : color;
-            using var fp = Theme.RoundRect(new Rectangle(r.X, bar.Y, fw, bar.Height), S(2));
+            using var fp = Theme.RoundRect(new Rectangle(r.X, bar.Y, fw, bar.Height), S(3));
             using var fb = new SolidBrush(fill);
             g.FillPath(fb, fp);
         }
+        if (line.Length > 0)
+            TextRenderer.DrawText(g, line, _fSmall, new Rectangle(r.X, r.Y + S(36), r.Width, S(17)), Theme.Sub, OneLine | TextFormatFlags.Left | Pad);
     }
 
     /// <summary>Quand les fenêtres se remettent à zéro et d'où vient le chiffre : ce qui encombrait les cartes avant la 2.11.</summary>

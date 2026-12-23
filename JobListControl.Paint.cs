@@ -14,7 +14,7 @@ internal sealed partial class JobListControl : Control
         g.Clear(Theme.Bg);
         const TextFormatFlags One = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
 
-        _chipClaude = _chipTerminal = _chipFailed = _searchBox = Rectangle.Empty;
+        _chipClaude = _chipTerminal = _chipFailed = _searchBox = _updateButton = Rectangle.Empty;
         bool searchShown = false;
         for (int i = 0; i < _items.Count; i++)
         {
@@ -23,20 +23,11 @@ internal sealed partial class JobListControl : Control
             r.Offset(0, -_scrollY);
             if (r.Bottom < 0 || r.Top > Height) continue;
             if (it.Kind == Kind.HistFilter) { searchShown = DrawHistFilter(g, r); continue; }
+            bool lastOfRun = i + 1 >= _items.Count || _items[i + 1].Kind != it.Kind;
             switch (it.Kind)
             {
                 case Kind.Header:
-                    TextRenderer.DrawText(g, L.T("En arrière-plan", "In the background"), _fHeader, r, Theme.Text, One | TextFormatFlags.Left);
-                    // Bouton d'épingle à droite, le nombre de tâches juste avant.
-                    _pinButton = new Rectangle(r.Right - S(30), r.Y - S(2), S(30), S(30));
-                    _gearButton = new Rectangle(_pinButton.X - S(34), _pinButton.Y, S(30), S(30));
-                    // Le bouton ⬇ n'apparaît que lorsqu'une nouvelle version attend.
-                    _updateButton = UpdateAvailable != null ? new Rectangle(_gearButton.X - S(34), _pinButton.Y, S(30), S(30)) : Rectangle.Empty;
-                    DrawPin(g, _pinButton, _pinButton.Contains(_mouse));
-                    DrawGear(g, _gearButton, _gearButton.Contains(_mouse));
-                    if (!_updateButton.IsEmpty) DrawUpdateButton(g, _updateButton, _updateButton.Contains(_mouse));
-                    string cnt = Running.Count switch { 0 => "", 1 => L.T("1 en cours", "1 running"), var n => L.T($"{n} en cours", $"{n} running") };
-                    TextRenderer.DrawText(g, cnt, _fSmall, new Rectangle(r.X, r.Y, r.Width - S(_updateButton.IsEmpty ? 74 : 108), r.Height), Theme.Sub, One | TextFormatFlags.Right);
+                    DrawHeader(g, r);
                     break;
 
                 case Kind.Waiting:
@@ -44,7 +35,7 @@ internal sealed partial class JobListControl : Control
                     break;
 
                 case Kind.Quota:
-                    DrawQuota(g, r, Quotas[it.Index], i == _hover, i == 0 || _items[i - 1].Kind != Kind.Quota, i + 1 >= _items.Count || _items[i + 1].Kind != Kind.Quota);
+                    DrawQuota(g, r, Quotas[it.Index], i == _hover, i == 0 || _items[i - 1].Kind != Kind.Quota);
                     break;
 
                 case Kind.Advice:
@@ -60,14 +51,12 @@ internal sealed partial class JobListControl : Control
                     break;
 
                 case Kind.Empty:
-                    using (var path = Theme.RoundRect(r, S(8)))
-                    using (var b = new SolidBrush(Theme.Card)) g.FillPath(b, path);
                     TextRenderer.DrawText(g, L.T("Rien ne tourne en arrière-plan", "Nothing running in the background"), _fText, r, Theme.Sub,
                         One | TextFormatFlags.HorizontalCenter);
                     break;
 
                 case Kind.Card:
-                    DrawCard(g, r, it.Job!, i == _hover);
+                    DrawCard(g, r, it.Job!, i == _hover, lastOfRun);
                     break;
 
                 case Kind.Group:
@@ -75,11 +64,11 @@ internal sealed partial class JobListControl : Control
                     break;
 
                 case Kind.Section:
-                    TextRenderer.DrawText(g, L.T("Vient de se terminer", "Just finished"), _fSmall, r, Theme.Dim, One | TextFormatFlags.Left);
+                    DrawSection(g, r);
                     break;
 
                 case Kind.Row:
-                    DrawRow(g, r, it.Job!, i == _hover);
+                    DrawRecent(g, r, it.Job!, i == _hover, lastOfRun);
                     break;
 
                 case Kind.TodayHeader:
@@ -127,75 +116,144 @@ internal sealed partial class JobListControl : Control
         }
     }
 
-    void DrawCard(Graphics g, Rectangle r, JobSnapshot j, bool hover)
+    const TextFormatFlags OneLine = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
+
+    /// <summary>Filet horizontal pleine largeur, comme entre les lignes du design.</summary>
+    void Divider(Graphics g, int y, int x0, int x1)
     {
-        const TextFormatFlags One = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
-        using (var path = Theme.RoundRect(r, S(8)))
-        using (var b = new SolidBrush(hover ? Theme.CardHover : Theme.Card)) g.FillPath(b, path);
+        using var pen = new Pen(Theme.Border);
+        g.DrawLine(pen, x0, y, x1, y);
+    }
 
-        int x = r.X + S(14), cw = r.Width - S(28), y = r.Y + S(10);
+    enum Status { Run, Stuck, Listen, Fail, Done, Stopped }
+
+    /// <summary>Pastille d'état de 20 px : anneau qui tourne, pause, serveur à l'écoute, échec, réussi, arrêté.</summary>
+    void DrawStatus(Graphics g, Rectangle box, Status st)
+    {
+        float k = DeviceDpi / 96f;
+        float sw = 2f * k;
+        var col = st switch { Status.Run => Theme.Accent, Status.Stuck or Status.Stopped => Theme.Warn, Status.Fail => Theme.Err, _ => Theme.Ok };
+        float cx = box.X + 10 * k, cy = box.Y + 10 * k;
+        var old = g.SmoothingMode;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        if (st == Status.Run)
+        {
+            var ring = new RectangleF(cx - 7.5f * k, cy - 7.5f * k, 15 * k, 15 * k);
+            using var track = new Pen(Theme.Track, 2.5f * k);
+            using var arc = new Pen(col, 2.5f * k) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            g.DrawEllipse(track, ring);
+            g.DrawArc(arc, ring, -90 + Phase * 24 % 360, 90);
+            g.SmoothingMode = old;
+            return;
+        }
+        using var pen = new Pen(col, sw) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+        g.DrawEllipse(pen, cx - 8.5f * k, cy - 8.5f * k, 17 * k, 17 * k);
+        switch (st)
+        {
+            case Status.Stuck:
+                g.DrawLine(pen, cx - 2 * k, cy - 3 * k, cx - 2 * k, cy + 3 * k);
+                g.DrawLine(pen, cx + 2 * k, cy - 3 * k, cx + 2 * k, cy + 3 * k);
+                break;
+            case Status.Listen:
+                using (var b = new SolidBrush(col)) g.FillEllipse(b, cx - 3.2f * k, cy - 3.2f * k, 6.4f * k, 6.4f * k);
+                break;
+            case Status.Fail:
+                g.DrawLine(pen, cx - 3 * k, cy - 3 * k, cx + 3 * k, cy + 3 * k);
+                g.DrawLine(pen, cx + 3 * k, cy - 3 * k, cx - 3 * k, cy + 3 * k);
+                break;
+            case Status.Done:
+                g.DrawLines(pen, [new PointF(cx - 3.5f * k, cy + 0.3f * k), new PointF(cx - 1 * k, cy + 3 * k), new PointF(cx + 3.5f * k, cy - 2.5f * k)]);
+                break;
+            case Status.Stopped:
+                g.DrawLine(pen, cx - 3 * k, cy, cx + 3 * k, cy);
+                break;
+        }
+        g.SmoothingMode = old;
+    }
+
+    /// <summary>En-tête : anneau de la journée (tâches terminées sur le total), nombre en cours, ce qui attend, réglages et épingle.</summary>
+    void DrawHeader(Graphics g, Rectangle r)
+    {
+        float k = DeviceDpi / 96f;
+        int done = Today.Count + Finished.Count, total = done + Running.Count;
+        double pct = total == 0 ? 0 : 100.0 * done / total;
+        var ring = new RectangleF(r.X + (20 + 5) * k, r.Y + (16 + 5) * k, 38 * k, 38 * k);
+        var old = g.SmoothingMode;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using (var track = new Pen(Theme.Track, 5 * k)) g.DrawEllipse(track, ring);
+        if (pct > 0)
+            using (var arc = new Pen(Theme.Accent, 5 * k) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            {
+                if (pct >= 99.5) g.DrawEllipse(arc, ring);
+                else g.DrawArc(arc, ring, -90, (float)(pct * 3.6));
+            }
+        g.SmoothingMode = old;
+
+        int n = Running.Count;
+        string title = n == 0 ? L.T("Rien en cours", "Nothing running") : L.T($"{n} en cours", $"{n} running");
+        int stuck = _groups.Sum(gr => gr.Stuck);
+        string sub = Waiting.Count > 0 ? L.T(Waiting.Count == 1 ? "1 réponse attendue" : $"{Waiting.Count} réponses attendues", Waiting.Count == 1 ? "1 answer needed" : $"{Waiting.Count} answers needed")
+            : stuck > 0 ? L.T(stuck == 1 ? "1 tâche bloquée ?" : $"{stuck} tâches bloquées ?", stuck == 1 ? "1 task stuck?" : $"{stuck} tasks stuck?")
+            : L.T("En arrière-plan", "In the background");
+        int x = r.X + S(82), top = r.Y + S(18);
+        TextRenderer.DrawText(g, title, _fHeader, new Rectangle(x, top, r.Width - S(82) - S(110), S(26)), Theme.Text, OneLine | TextFormatFlags.Left | TextFormatFlags.NoPadding);
+        TextRenderer.DrawText(g, sub, _fText, new Rectangle(x, top + S(26), r.Width - S(82) - S(110), S(18)),
+            stuck > 0 && Waiting.Count == 0 ? Theme.Warn : Theme.Sub, OneLine | TextFormatFlags.Left | TextFormatFlags.NoPadding);
+
+        _pinButton = new Rectangle(r.Right - S(20) - S(40), r.Y + S(19), S(40), S(40));
+        _gearButton = new Rectangle(_pinButton.X - S(44), _pinButton.Y, S(40), S(40));
+        DrawPin(g, _pinButton, _pinButton.Contains(_mouse));
+        DrawGear(g, _gearButton, _gearButton.Contains(_mouse));
+    }
+
+    void DrawSection(Graphics g, Rectangle r)
+    {
+        DrawGroupHeader(g, r, L.T("Vient de se terminer", "Just finished"), [(Finished.Count.ToString(), Theme.Dim)]);
+    }
+
+    /// <summary>Intitulé d'un groupe : nom à gauche, compteurs à droite, filet dessous.</summary>
+    void DrawGroupHeader(Graphics g, Rectangle r, string name, List<(string Text, Color Color)> parts)
+    {
+        int rx = r.Right - S(20);
+        for (int i = parts.Count - 1; i >= 0; i--)
+        {
+            var size = TextRenderer.MeasureText(g, parts[i].Text, _fSmall, Size.Empty, TextFormatFlags.NoPadding);
+            rx -= size.Width;
+            TextRenderer.DrawText(g, parts[i].Text, _fSmall, new Rectangle(rx, r.Y + S(12), size.Width + S(2), S(18)), parts[i].Color, OneLine | TextFormatFlags.NoPadding);
+            rx -= S(10);
+        }
+        TextRenderer.DrawText(g, name, _fGroup, new Rectangle(r.X + S(20), r.Y + S(12), Math.Max(S(40), rx - r.X - S(24)), S(18)), Theme.Sub,
+            OneLine | TextFormatFlags.Left | TextFormatFlags.NoPadding);
+        Divider(g, r.Bottom - 1, r.X, r.Right);
+    }
+
+    void DrawCard(Graphics g, Rectangle r, JobSnapshot j, bool hover, bool last)
+    {
+        if (hover) { using var hb = new SolidBrush(Theme.Card); g.FillRectangle(hb, r); }
         double? pct = j.Progress?.Percent;
+        bool estimated = j.Progress?.Estimated == true;
+        bool stuck = j.IsStuck(StuckMinutes, DateTime.Now);
+        bool listen = j.ServerUrl != null && pct == null;
+        var accent = stuck ? Theme.Warn : estimated ? Color.FromArgb(160, Theme.Accent) : Theme.Accent;
 
+        DrawStatus(g, new Rectangle(r.X + S(20), r.Y + S(14), S(20), S(20)), stuck ? Status.Stuck : listen ? Status.Listen : Status.Run);
+
+        int x = r.X + S(52), cw = r.Right - S(20) - x, y = r.Y + S(12);
         string right = Fmt.Clock(j.Duration);
         var rightSize = TextRenderer.MeasureText(g, right, _fText, Size.Empty, TextFormatFlags.NoPadding);
-        bool estimated = j.Progress?.Estimated == true;
-        string pctText = pct is double p ? (estimated ? "≈ " : "") + Fmt.Percent(p) : "";
-        var accent = estimated ? Color.FromArgb(160, Theme.Accent) : Theme.Accent;
-        var pctSize = pctText.Length > 0 ? TextRenderer.MeasureText(g, pctText, _fTitle, Size.Empty, TextFormatFlags.NoPadding) : Size.Empty;
-
-        int titleW = cw - rightSize.Width - pctSize.Width - S(pctText.Length > 0 ? 24 : 12);
-        bool watched = Watched.Contains(j.Key);
-        bool chained = Chained.ContainsKey(j.Key);
-        int shift = 0;
-        if (watched || chained)
+        int titleX = x, titleW = cw - rightSize.Width - S(12);
+        if (Watched.Contains(j.Key) || Chained.ContainsKey(j.Key))
         {
             // Cloche : « préviens-moi quand elle finit » ; maillon : une commande suit (police d'icônes de Windows 10/11).
             using var icons = new Font("Segoe MDL2 Assets", 9f);
-            if (watched) { TextRenderer.DrawText(g, "\uEA8F", icons, new Rectangle(x + shift, y, S(18), S(22)), Theme.Warn, One | TextFormatFlags.Left); shift += S(20); }
-            if (chained) { TextRenderer.DrawText(g, "\uE71B", icons, new Rectangle(x + shift, y, S(18), S(22)), Theme.Accent, One | TextFormatFlags.Left); shift += S(20); }
-            x += shift; titleW -= shift;
+            if (Watched.Contains(j.Key)) { TextRenderer.DrawText(g, "\uEA8F", icons, new Rectangle(titleX, y, S(18), S(22)), Theme.Warn, OneLine | TextFormatFlags.Left); titleX += S(20); titleW -= S(20); }
+            if (Chained.ContainsKey(j.Key)) { TextRenderer.DrawText(g, "\uE71B", icons, new Rectangle(titleX, y, S(18), S(22)), Theme.Accent, OneLine | TextFormatFlags.Left); titleX += S(20); titleW -= S(20); }
         }
-        TextRenderer.DrawText(g, j.DisplayTitle, _fTitle, new Rectangle(x, y, titleW, S(22)), Theme.Text, One | TextFormatFlags.Left);
-        x -= shift;
-        TextRenderer.DrawText(g, right, _fText, new Rectangle(x, y, cw, S(22)), Theme.Dim, One | TextFormatFlags.Right);
-        if (pctText.Length > 0)
-            TextRenderer.DrawText(g, pctText, _fTitle, new Rectangle(x, y, cw - rightSize.Width - S(10), S(22)), accent, One | TextFormatFlags.Right);
-        y += S(28);
+        TextRenderer.DrawText(g, j.DisplayTitle, _fTitle, new Rectangle(titleX, y, titleW, S(22)), Theme.Text, OneLine | TextFormatFlags.Left | TextFormatFlags.NoPadding);
+        TextRenderer.DrawText(g, right, _fText, new Rectangle(x, y, cw, S(22)), Theme.Sub, OneLine | TextFormatFlags.Right | TextFormatFlags.NoPadding);
+        y += S(23);
 
-        // Barre de progression
-        var bar = new Rectangle(x, y, cw, S(4));
-        using (var tp = Theme.RoundRect(bar, S(2)))
-        using (var tb = new SolidBrush(Theme.Track)) g.FillPath(tb, tp);
-        using (var ab = new SolidBrush(accent))
-        {
-            if (j.ServerUrl != null && pct == null)
-            {
-                // Serveur de développement : il tourne jusqu'à ce qu'on l'arrête, pas de barre qui défile sans fin.
-                using var ok = new SolidBrush(Color.FromArgb(120, Theme.Ok));
-                using var fp = Theme.RoundRect(bar, S(2));
-                g.FillPath(ok, fp);
-            }
-            else if (pct is double v)
-            {
-                int fw = Math.Max(S(4), (int)(cw * v / 100));
-                using var fp = Theme.RoundRect(new Rectangle(x, y, fw, bar.Height), S(2));
-                g.FillPath(ab, fp);
-            }
-            else
-            {
-                int seg = cw / 4, span = cw + seg;
-                int off = Phase * S(7) % span - seg;
-                var old = g.Clip;
-                g.SetClip(bar);
-                using var sp = Theme.RoundRect(new Rectangle(x + off, y, seg, bar.Height), S(2));
-                g.FillPath(ab, sp);
-                g.Clip = old;
-            }
-        }
-        y += S(12);
-
-        // Une seule ligne d'information (2.11) : le reste (commande, CPU, mémoire, E/S) est dans l'infobulle.
-        bool stuck = j.IsStuck(StuckMinutes, DateTime.Now);
+        // Une seule ligne d'information : le pourcentage en gras, puis le débit ou la commande (le reste est dans l'infobulle).
         string detail = stuck
             ? L.T($"Aucune activité depuis {Fmt.Duration(DateTime.Now - j.IdleSince!.Value)} — peut-être bloquée",
                   $"No activity for {Fmt.Duration(DateTime.Now - j.IdleSince!.Value)} — maybe stuck")
@@ -205,7 +263,43 @@ internal sealed partial class JobListControl : Control
               ?? (j.IsBuiltin && !(j.FromClaude && !j.CommandLine.StartsWith('('))
                   ? L.T("Commande interne du shell", "Built-in shell command")
                   : j.CommandLine.Split('\n', 2)[0].Trim());
-        TextRenderer.DrawText(g, detail, _fSmall, new Rectangle(x, y, cw, S(18)), stuck ? Theme.Warn : Theme.Sub, One | TextFormatFlags.Left);
+        int dx = x;
+        if (pct is double pv && !stuck)
+        {
+            string pt = (estimated ? "≈ " : "") + Fmt.Percent(pv);
+            var ps = TextRenderer.MeasureText(g, pt + ",", _fGroup, Size.Empty, TextFormatFlags.NoPadding);
+            TextRenderer.DrawText(g, pt, _fGroup, new Rectangle(dx, y, ps.Width + S(4), S(18)), Theme.Text, OneLine | TextFormatFlags.Left | TextFormatFlags.NoPadding);
+            var ts = TextRenderer.MeasureText(g, pt, _fGroup, Size.Empty, TextFormatFlags.NoPadding);
+            dx += ts.Width;
+            detail = ", " + detail;
+        }
+        TextRenderer.DrawText(g, detail, _fText, new Rectangle(dx, y, r.Right - S(20) - dx, S(18)), stuck ? Theme.Warn : Theme.Sub, OneLine | TextFormatFlags.Left | TextFormatFlags.NoPadding);
+        y += S(18) + S(8);
+
+        if (HasBar(j))
+        {
+            var bar = new Rectangle(x, y, cw, S(4));
+            using (var tp = Theme.RoundRect(bar, S(2)))
+            using (var tb = new SolidBrush(Theme.Track)) g.FillPath(tb, tp);
+            using var ab = new SolidBrush(accent);
+            if (pct is double v)
+            {
+                int fw = Math.Max(S(4), (int)(cw * v / 100));
+                using var fp = Theme.RoundRect(new Rectangle(x, y, fw, bar.Height), S(2));
+                g.FillPath(ab, fp);
+            }
+            else
+            {
+                int seg = cw * 30 / 100;
+                int off = stuck ? cw * 34 / 100 : Phase * S(7) % (cw + seg) - seg;   // bloquée : le segment ne bouge plus
+                var old = g.Clip;
+                g.SetClip(bar);
+                using var sp = Theme.RoundRect(new Rectangle(x + off, y, seg, bar.Height), S(2));
+                g.FillPath(ab, sp);
+                g.Clip = old;
+            }
+            y += S(4);
+        }
         if (CardDetails)
         {
             // Option « Détail technique » : une ligne de plus, discrète.
@@ -213,8 +307,9 @@ internal sealed partial class JobListControl : Control
             if (j.IoBytesPerSec >= 1024) tech.Add(L.T("E/S ", "I/O ") + Fmt.Bytes(j.IoBytesPerSec) + "/s");
             if (j.ProcessCount > 1) tech.Add(L.T($"{j.ProcessCount} processus", $"{j.ProcessCount} processes"));
             tech.Add(j.ShellName);
-            TextRenderer.DrawText(g, string.Join("  ·  ", tech), _fSmall, new Rectangle(x, y + S(18), cw, S(18)), Theme.Dim, One | TextFormatFlags.Left);
+            TextRenderer.DrawText(g, string.Join("  ·  ", tech), _fSmall, new Rectangle(x, y + S(6), cw, S(18)), Theme.Dim, OneLine | TextFormatFlags.Left | TextFormatFlags.NoPadding);
         }
+        if (!last) Divider(g, r.Bottom - 1, r.X, r.Right);
     }
 
     /// <summary>« 12,4 Mio/s · reste 0:58 » : débit et temps restant, ou null quand la commande n'en annonce aucun.</summary>
@@ -232,87 +327,53 @@ internal sealed partial class JobListControl : Control
     /// <summary>Intitulé d'un projet : son nom à gauche, son état global à droite (en cours, bloquées, échecs).</summary>
     void DrawGroup(Graphics g, Rectangle r, ProjectGroup grp)
     {
-        const TextFormatFlags One = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
-        var dot = grp.Failed > 0 ? Theme.Err : grp.Stuck > 0 ? Theme.Warn : Theme.Ok;
-        using (var b = new SolidBrush(dot)) g.FillEllipse(b, r.X + S(2), r.Y + r.Height / 2 - S(3), S(7), S(7));
-
-        var parts = new List<(string Text, Color Color)> { (L.T($"{grp.Jobs.Count} en cours", $"{grp.Jobs.Count} running"), Theme.Dim) };
-        if (grp.Stuck > 0) parts.Add((L.T(grp.Stuck == 1 ? "1 bloquée ?" : $"{grp.Stuck} bloquées ?", grp.Stuck == 1 ? "1 stuck?" : $"{grp.Stuck} stuck?"), Theme.Warn));
+        // De gauche à droite : échecs, bloquées, puis le total (tout à droite, comme dans le design).
+        var parts = new List<(string Text, Color Color)>();
         if (grp.Failed > 0) parts.Add((L.T(grp.Failed == 1 ? "1 échec" : $"{grp.Failed} échecs", grp.Failed == 1 ? "1 failure" : $"{grp.Failed} failures"), Theme.Err));
-        int rx = r.Right;
-        for (int i = parts.Count - 1; i >= 0; i--)
-        {
-            var size = TextRenderer.MeasureText(g, parts[i].Text, _fSmall, Size.Empty, TextFormatFlags.NoPadding);
-            rx -= size.Width;
-            TextRenderer.DrawText(g, parts[i].Text, _fSmall, new Rectangle(rx, r.Y, size.Width + S(2), r.Height), parts[i].Color, One | TextFormatFlags.NoPadding);
-            rx -= S(10);
-        }
-        string name = grp.Name.Length > 0 ? grp.Name : L.T("Sans projet", "No project");
-        TextRenderer.DrawText(g, name, _fTitle, new Rectangle(r.X + S(16), r.Y, Math.Max(S(40), rx - r.X - S(20)), r.Height), Theme.Sub, One | TextFormatFlags.Left);
+        if (grp.Stuck > 0) parts.Add((L.T(grp.Stuck == 1 ? "1 bloquée ?" : $"{grp.Stuck} bloquées ?", grp.Stuck == 1 ? "1 stuck?" : $"{grp.Stuck} stuck?"), Theme.Warn));
+        parts.Add((grp.Jobs.Count.ToString(), Theme.Dim));
+        DrawGroupHeader(g, r, grp.Name.Length > 0 ? grp.Name : L.T("Sans projet", "No project"), parts);
     }
 
     void DrawGear(Graphics g, Rectangle r, bool hover)
     {
         if (hover)
         {
-            using var p = Theme.RoundRect(r, S(6));
+            using var p = Theme.RoundRect(r, S(10));
             using var b = new SolidBrush(Theme.CardHover);
             g.FillPath(b, p);
         }
-        using var icons = new Font("Segoe MDL2 Assets", 10f);
+        using var icons = new Font("Segoe MDL2 Assets", 11.5f);
         TextRenderer.DrawText(g, "\uE713", icons, r, Theme.Sub,
             TextFormatFlags.SingleLine | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
-    }
-
-    /// <summary>
-    /// Bouton de mise à jour de l'en-tête, seulement quand une version attend : flèche et point bleu ; pendant le
-    /// téléchargement, un anneau se remplit (ou tourne). Le détail se suit dans les réglages.
-    /// </summary>
-    void DrawUpdateButton(Graphics g, Rectangle r, bool hover)
-    {
-        var st = UpdateState;
-        bool busy = st?.Kind == UpdateKind.Busy;
-        if (hover && !busy)
-        {
-            using var p = Theme.RoundRect(r, S(6));
-            using var b = new SolidBrush(Theme.CardHover);
-            g.FillPath(b, p);
-        }
-        Color ink = busy || UpdateAvailable != null ? Theme.Accent : st?.Kind == UpdateKind.Error ? Theme.Err : Theme.Sub;
-        using var icons = new Font("Segoe MDL2 Assets", busy ? 8f : 10f);
-        TextRenderer.DrawText(g, "\uE896", icons, r, ink,
-            TextFormatFlags.SingleLine | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
-        var old = g.SmoothingMode;
-        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        if (busy)
-        {
-            var ring = Rectangle.Inflate(r, -S(4), -S(4));
-            using (var track = new Pen(Color.FromArgb(50, Theme.Accent), S(2))) g.DrawEllipse(track, ring);
-            using var arc = new Pen(Theme.Accent, S(2)) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round };
-            if (st!.Percent is double pct) g.DrawArc(arc, ring, -90, (float)Math.Clamp(pct * 3.6, 4, 360));
-            else g.DrawArc(arc, ring, Phase * 24 % 360, 90);
-        }
-        else if (UpdateAvailable != null)
-        {
-            int d = S(7);
-            using var dot = new SolidBrush(Theme.Accent);
-            g.FillEllipse(dot, r.Right - d - S(3), r.Y + S(3), d, d);
-        }
-        g.SmoothingMode = old;
     }
 
     void DrawPin(Graphics g, Rectangle r, bool hover)
     {
         if (Pinned || hover)
         {
-            using var p = Theme.RoundRect(r, S(6));
+            using var p = Theme.RoundRect(r, S(10));
             using var b = new SolidBrush(Pinned ? Color.FromArgb(60, Theme.Accent) : Theme.CardHover);
             g.FillPath(b, p);
         }
         // Police d'icônes de Windows : E718 = épingle, E840 = épinglé.
-        using var icons = new Font("Segoe MDL2 Assets", 10f);
+        using var icons = new Font("Segoe MDL2 Assets", 11.5f);
         TextRenderer.DrawText(g, Pinned ? "\uE840" : "\uE718", icons, r, Pinned ? Theme.Accent : Theme.Sub,
             TextFormatFlags.SingleLine | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+    }
+
+    /// <summary>
+    /// Pastille de mise à jour du pied du panneau : « 2.22.1 disponible » (cliquable), progression pendant le téléchargement,
+    /// ou échec. Null = rien à montrer. Le détail se suit dans les réglages.
+    /// </summary>
+    (string Text, Color Back, Color Fore, bool Clickable)? UpdatePill()
+    {
+        var st = UpdateState;
+        if (st?.Kind == UpdateKind.Busy)
+            return (L.T("Mise à jour", "Updating") + (st.Percent is double p ? " " + Fmt.Percent(Math.Round(p)) : "…"), Theme.Track, Theme.Text, false);
+        if (st?.Kind == UpdateKind.Error) return (L.T("Échec de la mise à jour", "Update failed"), Theme.Err, Theme.OnAccent, true);
+        if (UpdateAvailable != null) return (L.T($"{UpdateAvailable} disponible", $"{UpdateAvailable} available"), Theme.Accent, Theme.OnAccent, true);
+        return null;
     }
 
     void DrawUpdate(Graphics g, Rectangle r)
@@ -362,22 +423,19 @@ internal sealed partial class JobListControl : Control
 
     void DrawWarning(Graphics g, Rectangle r)
     {
-        using (var path = Theme.RoundRect(r, S(8)))
-        using (var b = new SolidBrush(Theme.WarnBg)) g.FillPath(b, path);
-        using (var path = Theme.RoundRect(new Rectangle(r.X, r.Y, S(4), r.Height), S(2)))
-        using (var b = new SolidBrush(Theme.Warn)) g.FillPath(b, path);
+        using (var b = new SolidBrush(Theme.WarnBg)) g.FillRectangle(b, r);
+        using (var b = new SolidBrush(Theme.Warn)) g.FillRectangle(b, new Rectangle(r.X, r.Y, S(4), r.Height));
 
-        var text = new Rectangle(r.X + S(14), r.Y + S(12), r.Width - S(28), r.Height - S(12) - S(52));
+        var text = new Rectangle(r.X + S(24), r.Y + S(14), r.Width - S(48), r.Height - S(14) - S(54));
         TextRenderer.DrawText(g, Warning, _fText, text, Theme.Text,
             TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl);
 
         string label = L.T("Signaler le problème", "Report the problem");
-        var sz = TextRenderer.MeasureText(g, label, _fTitle, Size.Empty, TextFormatFlags.NoPadding);
-        _reportButton = new Rectangle(r.X + S(14), r.Bottom - S(12) - S(30), sz.Width + S(28), S(30));
-        _reportButton.Offset(0, 0);
-        using (var bp = Theme.RoundRect(_reportButton, S(6)))
+        var sz = TextRenderer.MeasureText(g, label, _fGroup, Size.Empty, TextFormatFlags.NoPadding);
+        _reportButton = new Rectangle(r.X + S(24), r.Bottom - S(14) - S(30), sz.Width + S(28), S(30));
+        using (var bp = Theme.RoundRect(_reportButton, S(15)))
         using (var bb = new SolidBrush(Theme.Warn)) g.FillPath(bb, bp);
-        TextRenderer.DrawText(g, label, _fTitle, _reportButton, Theme.OnWarn,
+        TextRenderer.DrawText(g, label, _fGroup, _reportButton, Theme.OnWarn,
             TextFormatFlags.SingleLine | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
     }
 
@@ -389,23 +447,48 @@ internal sealed partial class JobListControl : Control
 
     static bool HasErrorLines(JobSnapshot j) => Fmt.IsRealFailure(j) && j.LastLines is { Length: > 0 };
 
+    /// <summary>Pied du panneau : le bilan du jour (un clic déplie l'historique) et la pastille de mise à jour.</summary>
     void DrawTodayHeader(Graphics g, Rectangle r, bool hover)
     {
-        const TextFormatFlags One = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
-        using (var path = Theme.RoundRect(r, S(8)))
-        using (var b = new SolidBrush(hover ? Theme.CardHover : Theme.Row)) g.FillPath(b, path);
+        Divider(g, r.Y, r.X, r.Right);
+        var pill = UpdatePill();
+        int right = r.Right - S(12);
+        if (pill is { } pl)
+        {
+            var ps = TextRenderer.MeasureText(g, pl.Text, _fGroup, Size.Empty, TextFormatFlags.NoPadding);
+            int pw = ps.Width + S(24);
+            _updateButton = new Rectangle(right - pw, r.Y + S(11), pw, S(32));
+            bool over = pl.Clickable && _updateButton.Contains(_mouse);
+            using (var pp = Theme.RoundRect(_updateButton, S(16)))
+            using (var pb = new SolidBrush(over ? Theme.Mix(pl.Back, pl.Fore, 0.88) : pl.Back)) g.FillPath(pb, pp);
+            TextRenderer.DrawText(g, pl.Text, _fGroup, _updateButton, pl.Fore,
+                TextFormatFlags.SingleLine | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+            right = _updateButton.X - S(8);
+        }
+        if (Today.Count == 0) return;
+        if (hover && !(pill != null && _updateButton.Contains(_mouse)))
+        {
+            using var hb = new SolidBrush(Theme.Card);
+            g.FillRectangle(hb, new Rectangle(r.X, r.Y + 1, Math.Max(0, right - r.X), r.Height - 1));
+        }
         int failed = Today.Count(Fmt.IsRealFailure);
+        int ok = Today.Count(t => t.State == JobState.Succeeded);
         bool onlyToday = Today.All(t => (t.EndedAt ?? t.StartedAt).Date == DateTime.Today);
         string head = onlyToday ? L.T("Aujourd'hui", "Today") : L.T("Historique", "History");
-        string text = L.T($"{head}  ·  {Today.Count} terminée{(Today.Count > 1 ? "s" : "")}", $"{head}  ·  {Today.Count} finished")
-            + (failed > 0 ? L.T($"  ·  {failed} en échec", $"  ·  {failed} failed") : "");
-        int textRight = r.Right - S(36);
-        TextRenderer.DrawText(g, text, _fText, new Rectangle(r.X + S(14), r.Y, Math.Max(S(40), textRight - r.X - S(14)), r.Height), failed > 0 ? Theme.Sub : Theme.Dim, One | TextFormatFlags.Left);
-        // Chevron
+        string text = L.T($"{head} : {ok} réussie{(ok > 1 ? "s" : "")}", $"{head}: {ok} succeeded")
+            + (failed > 0 ? L.T($", {failed} échec{(failed > 1 ? "s" : "")}", $", {failed} failed") : "");
+        int room = Math.Max(S(40), right - r.X - S(20) - S(24));
+        var tf = TextRenderer.MeasureText(g, text, _fText, Size.Empty, TextFormatFlags.NoPadding).Width > room ? _fSmall : _fText;   // pastille large : texte un peu plus petit
+        int tw = Math.Min(TextRenderer.MeasureText(g, text, tf, Size.Empty, TextFormatFlags.NoPadding).Width, room);
+        TextRenderer.DrawText(g, text, tf, new Rectangle(r.X + S(20), r.Y, tw + S(4), r.Height), Theme.Sub, OneLine | TextFormatFlags.Left | TextFormatFlags.NoPadding);
+        // Chevron juste après le texte.
         using var pen = new Pen(Theme.Sub, S(2)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
-        int cx = r.Right - S(22), cy = r.Y + r.Height / 2, k = S(4);
+        int cx = r.X + S(20) + tw + S(14), cy = r.Y + r.Height / 2, k = S(4);
+        var old = g.SmoothingMode;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
         if (_todayExpanded) g.DrawLines(pen, new[] { new Point(cx - k, cy + k / 2), new Point(cx, cy - k / 2), new Point(cx + k, cy + k / 2) });
         else g.DrawLines(pen, new[] { new Point(cx - k, cy - k / 2), new Point(cx, cy + k / 2), new Point(cx + k, cy - k / 2) });
+        g.SmoothingMode = old;
     }
 
     /// <summary>
@@ -492,11 +575,33 @@ internal sealed partial class JobListControl : Control
         TextRenderer.DrawText(g, name, _fTitle, new Rectangle(r.X + S(26), r.Y, Math.Max(S(40), rx - r.X - S(30)), r.Height), Theme.Sub, One | TextFormatFlags.Left);
     }
 
+    /// <summary>Tâche qui vient de se terminer (design) : pastille d'état, titre, « échoué (code 1), il y a 4 min » et durée.</summary>
+    void DrawRecent(Graphics g, Rectangle r, JobSnapshot j, bool hover, bool last)
+    {
+        if (hover) { using var hb = new SolidBrush(Theme.Card); g.FillRectangle(hb, r); }
+        bool failed = Fmt.IsRealFailure(j);
+        var st = j.State == JobState.Succeeded ? Status.Done : failed ? Status.Fail : Status.Stopped;
+        DrawStatus(g, new Rectangle(r.X + S(20), r.Y + S(14), S(20), S(20)), st);
+        int x = r.X + S(52), cw = r.Right - S(20) - x, y = r.Y + S(12);
+        string right = Fmt.Clock(j.Duration);
+        var rs = TextRenderer.MeasureText(g, right, _fText, Size.Empty, TextFormatFlags.NoPadding);
+        TextRenderer.DrawText(g, j.DisplayTitle, _fTitle, new Rectangle(x, y, cw - rs.Width - S(12), S(22)), Theme.Text, OneLine | TextFormatFlags.Left | TextFormatFlags.NoPadding);
+        TextRenderer.DrawText(g, right, _fText, new Rectangle(x, y, cw, S(22)), Theme.Sub, OneLine | TextFormatFlags.Right | TextFormatFlags.NoPadding);
+        string detail = Fmt.Exit(j) + ", " + Fmt.Ago(j.EndedAt ?? DateTime.Now);
+        TextRenderer.DrawText(g, detail, _fText, new Rectangle(x, y + S(23), cw, S(18)),
+            failed ? Theme.Err : st == Status.Stopped ? Theme.Warn : Theme.Sub, OneLine | TextFormatFlags.Left | TextFormatFlags.NoPadding);
+        if (!last) Divider(g, r.Bottom - 1, r.X, r.Right);
+    }
+
     void DrawRow(Graphics g, Rectangle r, JobSnapshot j, bool hover, bool withTime = false, HistEntry? merged = null, bool child = false)
     {
         const TextFormatFlags One = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
-        using (var path = Theme.RoundRect(r, S(8)))
-        using (var b = new SolidBrush(hover ? Theme.CardHover : Theme.Row)) g.FillPath(b, path);
+        if (hover)
+        {
+            using var path = Theme.RoundRect(r, S(8));
+            using var b = new SolidBrush(Theme.Card);
+            g.FillPath(b, path);
+        }
 
         var color = j.State switch
         {
