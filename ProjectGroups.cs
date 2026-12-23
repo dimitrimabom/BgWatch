@@ -24,6 +24,9 @@ internal static class ProjectGroups
         return groups;
     }
 
-    /// <summary>Faut-il afficher des intitulés de projet ? Seulement quand au moins deux projets sont concernés.</summary>
-    public static bool Worthwhile(List<ProjectGroup> groups) => groups.Count >= 2;
+    /// <summary>
+    /// Faut-il afficher des intitulés de projet ? Dès qu'un projet est connu, même s'il est seul : l'affichage ne doit pas
+    /// changer selon le nombre de projets. Seules des tâches sans aucun projet connu restent sans intitulé.
+    /// </summary>
+    public static bool Worthwhile(List<ProjectGroup> groups) => groups.Any(g => g.Name.Length > 0) || groups.Count >= 2;
 }
