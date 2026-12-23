@@ -4,7 +4,7 @@
     <string name="not_paired">Pas encore associé</string>
     <string name="not_paired_sub">Scannez le QR code affiché par BgWatch sur votre PC</string>
     <string name="status_connected">Connecté à %1$s</string>
-    <string name="status_connected_sub">Les notifications des tâches arrivent ici</string>
+    <string name="status_connected_sub">Même Wi-Fi, échange chiffré</string>
     <string name="status_searching">Recherche de %1$s…</string>
     <string name="status_searching_sub">BgWatch tourne-t-il sur le PC, sur le même Wi-Fi ?</string>
     <string name="status_no_wifi">En attente du Wi-Fi</string>
@@ -37,6 +37,16 @@
     <string name="version">BgWatch pour Android %1$s</string>
     <string name="section_live">En direct sur le PC</string>
     <string name="live_none">Rien ne tourne en ce moment</string>
+    <string name="live_none_sub">Les tâches du PC apparaissent ici dès qu\'elles démarrent.</string>
+    <string name="live_last_known">Dernier état connu, il y a %1$s :</string>
+    <string name="live_no_wifi">Activez le Wi-Fi pour voir ce qui tourne sur le PC.</string>
+    <string name="assoc_sub">Associé à %1$s</string>
+    <string name="step1_title">Sur le PC</string>
+    <string name="step1_sub">Réglages de BgWatch, Téléphone, Associer un téléphone</string>
+    <string name="step2_title">Sur ce téléphone</string>
+    <string name="step2_sub">Scanner le QR code affiché à l\'écran</string>
+    <string name="scan_big">Scanner le QR code</string>
+    <string name="paste_big">Coller le lien d\'association</string>
     <string name="live_waiting">%1$s attend votre réponse</string>
     <string name="live_stuck">sans activité</string>
     <string name="live_quota_5h">5 h : %1$d %%</string>
@@ -73,4 +83,7 @@
     <string name="upd_notif_text">Touchez pour la recevoir depuis votre PC.</string>
     <string name="upd_row_title">Mise à jour disponible</string>
     <string name="upd_row_sub">Version %1$s, reçue depuis votre PC</string>
+    <string name="live_h5">5 heures</string>
+    <string name="live_week">semaine</string>
+    <string name="live_month">mois</string>
 </resources>

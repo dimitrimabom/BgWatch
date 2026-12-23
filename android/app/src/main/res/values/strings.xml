@@ -4,7 +4,7 @@
     <string name="not_paired">Not paired</string>
     <string name="not_paired_sub">Scan the QR code shown by BgWatch on your PC</string>
     <string name="status_connected">Connected to %1$s</string>
-    <string name="status_connected_sub">Task notifications arrive here</string>
+    <string name="status_connected_sub">Same Wi-Fi, encrypted link</string>
     <string name="status_searching">Looking for %1$s…</string>
     <string name="status_searching_sub">Is BgWatch running on the PC, on the same Wi-Fi?</string>
     <string name="status_no_wifi">Waiting for Wi-Fi</string>
@@ -37,6 +37,16 @@
     <string name="version">BgWatch for Android %1$s</string>
     <string name="section_live">Live on the PC</string>
     <string name="live_none">Nothing is running right now</string>
+    <string name="live_none_sub">The PC\'s tasks show up here as soon as they start.</string>
+    <string name="live_last_known">Last known state, %1$s ago:</string>
+    <string name="live_no_wifi">Turn on Wi-Fi to see what is running on the PC.</string>
+    <string name="assoc_sub">Paired with %1$s</string>
+    <string name="step1_title">On the PC</string>
+    <string name="step1_sub">BgWatch settings, Phone, Pair a phone</string>
+    <string name="step2_title">On this phone</string>
+    <string name="step2_sub">Scan the QR code shown on screen</string>
+    <string name="scan_big">Scan the QR code</string>
+    <string name="paste_big">Paste the pairing link</string>
     <string name="live_waiting">%1$s is waiting for you</string>
     <string name="live_stuck">no activity</string>
     <string name="live_quota_5h">5 h: %1$d%%</string>
@@ -73,4 +83,7 @@
     <string name="upd_notif_text">Tap to receive it from your PC.</string>
     <string name="upd_row_title">Update available</string>
     <string name="upd_row_sub">Version %1$s, received from your PC</string>
+    <string name="live_h5">5 hours</string>
+    <string name="live_week">week</string>
+    <string name="live_month">month</string>
 </resources>
