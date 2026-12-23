@@ -168,6 +168,24 @@ internal static class Program
             return;
         }
 
+        // Diagnostic : BgWatch.exe --render-dialog sortie.png pair0|pair1|update → fenêtre d'association ou de mise à jour.
+        int rd = Array.IndexOf(args, "--render-dialog");
+        if (rd >= 0 && rd + 2 < args.Length)
+        {
+            Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+            if (args.Contains("--light")) Theme.Apply(ThemeMode.Light);
+            Form f = args[rd + 2].StartsWith("pair")
+                ? new PairForm("https://example.org/BgWatch-Android.apk", "bgwatch://pair?x=1234567890abcdef1234567890abcdef", () => args.Contains("--sample-connected") ? ["Pixel 9"] : [], () => null) { Step = args[rd + 2] == "pair1" ? 1 : 0 }
+                : new UpdateDialog(new Version(9, 9, 9), DateTime.Now, "2.22.1", "· Le téléphone montre ce qui tourne en direct.\r\n· Un nouveau réglage « Montrer ce qui tourne sur le téléphone ».\r\n· Jamais la ligne de commande ni une conversation.", false);
+            _ = f.Handle; foreach (Control cc in f.Controls) _ = cc.Handle;
+            using var bmp = new Bitmap(f.Width, f.Height);
+            f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.Size));
+            var origin = f.PointToScreen(Point.Empty);
+            using var content = bmp.Clone(new Rectangle(origin.X - f.Left, origin.Y - f.Top, f.ClientSize.Width, f.ClientSize.Height), bmp.PixelFormat);
+            content.Save(args[rd + 1]);
+            return;
+        }
+
         // Diagnostic : BgWatch.exe --render-settings sortie.png [section] → la fenêtre de réglages (valeurs d'exemple).
         int rs = Array.IndexOf(args, "--render-settings");
         if (rs >= 0 && rs + 1 < args.Length)
@@ -256,7 +274,7 @@ internal static class Program
                 UpdateAvailable = () => args.Contains("--sample-available") || args.Contains("--sample-update") ? "9.9.9" : null,
                 UpdateClick = () => { },
             };
-            _ = f.Handle;
+            _ = f.Handle; foreach (Control cc in f.Controls) _ = cc.Handle;
             if (args.Contains("--sample-flash")) f.FlashAll();
             using var bmp = new Bitmap(f.Width, f.Height); // fenêtre entière, barre de titre comprise
             f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.Size));
@@ -296,7 +314,7 @@ internal static class Program
             var link = PhonePairing.Link("a1b2c3", "PC-DEMO", PhoneLink.DefaultPort, ["192.168.1.20"], new byte[32]);
             using var f = new PairForm(PhonePairing.ApkUrl, link, () => args.Contains("--sample-off") ? [] : ["Pixel 7"], () => null);
             if (args.Contains("--step2")) f.Step = 1;
-            _ = f.Handle;
+            _ = f.Handle; foreach (Control cc in f.Controls) _ = cc.Handle;
             using var bmp = new Bitmap(f.Width, f.Height);
             f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.Size));
             var origin = f.PointToScreen(Point.Empty);

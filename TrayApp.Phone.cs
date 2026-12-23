@@ -220,7 +220,7 @@ internal sealed class PairForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
         DoubleBuffered = true;
-        ClientSize = new Size(S(460), S(570));
+        ClientSize = new Size(S(560), S(424));
         BackColor = Theme.Bg;
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Open = this;
@@ -285,25 +285,29 @@ internal sealed class PairForm : Form
     {
         var g = e.Graphics;
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        using var fTitle = new Font("Segoe UI Semibold", 13f);
-        using var fText = new Font("Segoe UI", 9.5f);
-        using var fBold = new Font("Segoe UI Semibold", 9.5f);
-        const TextFormatFlags Wrap = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix;
-        const TextFormatFlags Center = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix;
+        using var fTitle = new Font("Segoe UI Semibold", 15.5f);
+        using var fText = new Font("Segoe UI", 10f);
+        using var fSmall = new Font("Segoe UI", 9f);
+        using var fBold = new Font("Segoe UI Semibold", 9.75f);
+        using var fCtl = new Font("Segoe UI", 9.75f);
+        const TextFormatFlags Wrap = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.Top;
+        const TextFormatFlags Center = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
         int pad = S(28), w = ClientSize.Width - pad * 2;
         var phones = _connected();
 
         TextRenderer.DrawText(g, L.T("Recevoir les notifications sur Android", "Get notifications on Android"), fTitle,
-            new Rectangle(pad, S(20), w, S(30)), Theme.Text, TextFormatFlags.NoPrefix);
+            new Rectangle(pad, S(22), w, S(32)), Theme.Text, TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
         TextRenderer.DrawText(g, L.T("Le téléphone doit être sur le même Wi-Fi que ce PC.", "The phone must be on the same Wi-Fi as this PC."),
-            fText, new Rectangle(pad, S(50), w, S(22)), Theme.Sub, TextFormatFlags.NoPrefix);
+            fSmall, new Rectangle(pad, S(56), w, S(20)), Theme.Sub, TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
 
-        // Étapes : « 1 Installer l'appli › 2 Associer », l'étape en cours en couleur d'accent ; cliquables.
-        int ty = S(88);
+        // Étapes : « ① Installer l'appli ——— ② Associer », l'étape en cours en couleur d'accent ; cliquables.
+        int ty = S(92);
         _tab1 = StepTab(pad, "1", L.T("Installer l'appli", "Install the app"), Step == 0);
-        int sep = _tab1.Right + S(6);
-        TextRenderer.DrawText(g, "›", fText, new Rectangle(sep, ty, S(16), S(28)), Theme.Dim, Center);
-        _tab2 = StepTab(sep + S(22), "2", L.T("Associer", "Pair"), Step == 1);
+        string l2 = L.T("Associer", "Pair");
+        int w2 = S(28) + TextRenderer.MeasureText(g, l2, fBold, Size.Empty, TextFormatFlags.NoPrefix).Width + S(6);
+        _tab2 = StepTab(ClientSize.Width - pad - w2, "2", l2, Step == 1);
+        using (var pen = new Pen(Theme.Border, 1))
+            g.DrawLine(pen, _tab1.Right + S(16), ty + S(14), _tab2.X - S(16), ty + S(14));
 
         Rectangle StepTab(int x, string n, string label, bool on)
         {
@@ -317,10 +321,10 @@ internal sealed class PairForm : Form
             return r;
         }
 
-        // Le QR code de l'étape, sur une carte blanche (lisible aussi en thème sombre).
+        // Le QR code de l'étape, sur une carte blanche à gauche (lisible aussi en thème sombre), le texte à droite.
         var qr = Step == 0 ? _apk : _pair;
-        int size = S(250);
-        var card = new Rectangle((ClientSize.Width - size) / 2, S(134), size, size);
+        int size = S(188);
+        var card = new Rectangle(pad, S(144), size, size);
         using (var path = Theme.RoundRect(card, S(10)))
         using (var white = new SolidBrush(Color.White))
         {
@@ -339,53 +343,57 @@ internal sealed class PairForm : Form
         string body = Step == 0
             ? L.T("Scannez ce code avec l'appareil photo du téléphone, téléchargez l'APK et ouvrez-la (autorisez l'installation si Android le demande). L'appli est déjà installée ? Passez à l'étape 2.",
                   "Scan this code with the phone's camera, download the APK and open it (allow the install if Android asks). Already installed? Go to step 2.")
-            : L.T("Scannez ce code avec l'appareil photo du téléphone : l'appli s'ouvre et s'associe toute seule. Il contient la clé de chiffrement : ne le montrez à personne d'autre. Pas de lecteur de QR code ? Copiez le lien, puis touchez « Coller » dans l'appli.",
-                  "Scan this code with the phone's camera: the app opens and pairs by itself. It holds the encryption key: don't show it to anyone else. No QR reader? Copy the link, then tap \"Paste\" in the app.");
-        TextRenderer.DrawText(g, body, fText, new Rectangle(pad, card.Bottom + S(14), w, S(76)), Theme.Sub, Wrap);
+            : L.T("Scannez ce code avec l'appareil photo du téléphone : l'appli s'ouvre et s'associe toute seule. Il contient la clé de chiffrement : ne le montrez à personne d'autre.",
+                  "Scan this code with the phone's camera: the app opens and pairs by itself. It holds the encryption key: don't show it to anyone else.");
+        string note = Step == 0
+            ? L.T("Télécharge BgWatch-Android.apk", "Downloads BgWatch-Android.apk")
+            : L.T("Pas de lecteur de QR code ? Copiez le lien, puis touchez « Coller » dans l'appli.", "No QR reader? Copy the link, then tap \"Paste\" in the app.");
+        int tx = card.Right + S(24), tw = ClientSize.Width - pad - tx;
+        int bh = TextRenderer.MeasureText(g, body, fText, new Size(tw, int.MaxValue), Wrap).Height;
+        TextRenderer.DrawText(g, body, fText, new Rectangle(tx, card.Y + S(2), tw, bh), Theme.Text, Wrap);
+        TextRenderer.DrawText(g, note, fSmall, new Rectangle(tx, card.Y + S(2) + bh + S(12), tw, S(60)), Theme.Dim, Wrap);
 
-        // État, en bas à gauche ; bouton d'étape en bas à droite.
-        int by = ClientSize.Height - S(58);
+        // État, en bas à gauche ; boutons en bas à droite.
+        int by = ClientSize.Height - S(28) - S(36);
         string status; Color color;
         if (_error() is string err) { status = err; color = Theme.Err; }
         else if (phones.Count > 0) { status = "✓ " + L.T("Connecté : ", "Connected: ") + string.Join(", ", phones); color = Theme.Ok; }
         else { status = Step == 0 ? "" : L.T("En attente du téléphone…", "Waiting for the phone…"); color = Theme.Sub; }
 
-        string next = Step == 0 ? L.T("J'ai l'appli  →", "I have the app  →") : L.T("Terminé", "Done");
+        string next = Step == 0 ? L.T("J'ai l'appli", "I have the app") : L.T("Terminé", "Done");
         bool primary = Step == 0 || phones.Count > 0;
-        int nw = TextRenderer.MeasureText(g, next, fBold).Width + S(36);
-        _next = new Rectangle(ClientSize.Width - pad - nw, by, nw, S(34));
+        int nw = TextRenderer.MeasureText(g, next, fBold).Width + S(40);
+        _next = new Rectangle(ClientSize.Width - pad - nw, by, nw, S(36));
         Button(_next, next, primary, _hover == 0);
-        if (Step == 1)
-        {
-            string back = L.T("←  Retour", "←  Back");
-            int bw = TextRenderer.MeasureText(g, back, fBold).Width + S(32);
-            _back = new Rectangle(_next.X - S(8) - bw, by, bw, S(34));
-            Button(_back, back, false, _hover == 1);
-        }
-        else _back = Rectangle.Empty;
-        _copy = _skip = Rectangle.Empty;
+        _copy = _skip = _back = Rectangle.Empty;
+        int left = _next.X;
         if (Step == 1)
         {
             string copy = _copied ? L.T("Lien copié ✓", "Link copied ✓") : L.T("Copier le lien", "Copy link");
             int cw = TextRenderer.MeasureText(g, copy, fBold).Width + S(32);
-            _copy = new Rectangle(_back.X - S(8) - cw, by, cw, S(34));
+            _copy = new Rectangle(_next.X - S(8) - cw, by, cw, S(36));
             Button(_copy, copy, false, _hover == 4);
+            string back = L.T("Retour", "Back");
+            int bw = TextRenderer.MeasureText(g, back, fBold).Width + S(32);
+            _back = new Rectangle(_copy.X - S(8) - bw, by, bw, S(36));
+            Button(_back, back, false, _hover == 1);
+            left = _back.X;
         }
         else
         {
-            string skip = L.T("Déjà installée", "Already installed");
+            string skip = L.T("Déjà installée, passer à l'étape 2", "Already installed, go to step 2");
             int sw = TextRenderer.MeasureText(g, skip, fBold).Width + S(32);
-            _skip = new Rectangle(_next.X - S(8) - sw, by, sw, S(34));
+            _skip = new Rectangle(_next.X - S(8) - sw, by, sw, S(36));
             Button(_skip, skip, false, _hover == 5);
+            left = _skip.X;
         }
-        int left = Step == 1 ? _copy.X : _skip.X;
-        TextRenderer.DrawText(g, status, fBold, new Rectangle(pad, by, left - pad - S(8), S(34)), color,
-            TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        TextRenderer.DrawText(g, status, fCtl, new Rectangle(pad, by, left - pad - S(8), S(36)), color,
+            TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
 
         void Button(Rectangle r, string text, bool accent, bool hover)
         {
-            using var path = Theme.RoundRect(r, S(6));
-            using var fill = new SolidBrush(accent ? (hover ? ControlPaint.Light(Theme.Accent, 0.15f) : Theme.Accent) : hover ? Theme.CardHover : Theme.Card);
+            using var path = Theme.RoundRect(r, S(8));
+            using var fill = new SolidBrush(accent ? (hover ? ControlPaint.Light(Theme.Accent, 0.15f) : Theme.Accent) : hover ? Theme.Mix(Theme.CardHover, Theme.Text, 0.06) : Theme.CardHover);
             g.FillPath(fill, path);
             if (!accent) { using var pen = new Pen(Theme.Border); g.DrawPath(pen, path); }
             TextRenderer.DrawText(g, text, fBold, r, accent ? Theme.OnAccent : Theme.Text, Center);
