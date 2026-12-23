@@ -58,6 +58,7 @@ internal sealed partial class TrayApp
             if (manual && (DateTime.UtcNow - started).TotalMilliseconds < 900) await Task.Delay(900 - (int)(DateTime.UtcNow - started).TotalMilliseconds);
             _settings.LastUpdateCheck = DateTime.UtcNow;
             _settings.Save();
+            if (r != null) _ = RefreshPhoneApk(r); // l'appli du téléphone se garde sur ce PC, même si BgWatch est déjà à jour
             if (r == null || !Updater.IsNewer(r))
             {
                 if (manual) SetUpdateStatus(new(L.T($"BgWatch est à jour (version {AppInfo.VersionText})", $"BgWatch is up to date (version {AppInfo.VersionText})"),

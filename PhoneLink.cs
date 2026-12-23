@@ -111,7 +111,17 @@ internal sealed class PhoneLink : IDisposable
     TcpListener? _listener;
     string? _lastState;
 
-    sealed record Client(TcpClient Tcp, NetworkStream Stream, string Name, SemaphoreSlim WriteLock);
+    sealed record Client(TcpClient Tcp, NetworkStream Stream, string Name, SemaphoreSlim WriteLock, string? AppVersion)
+    {
+        public int Sending; // 1 pendant l'envoi de l'APK
+    }
+
+    /// <summary>Appelé quand un téléphone se connecte et qu'aucune APK n'est gardée sur ce PC (hors du fil de l'interface).</summary>
+    public event Action? ApkMissing;
+
+    /// <summary>L'APK à proposer (remplaçable par les tests).</summary>
+    internal Func<PhoneApk.Kept?> ApkSource { get; set; } = PhoneApk.Current;
+    internal const int ChunkBytes = 8 * 1024;
 
     /// <summary>Le nombre de téléphones connectés a changé (appelé hors du fil de l'interface).</summary>
     public event Action? Changed;
@@ -174,14 +184,19 @@ internal sealed class PhoneLink : IDisposable
             using var doc = JsonDocument.Parse(hello);
             if (doc.RootElement.GetProperty("t").GetString() != "hello") return;
             string name = doc.RootElement.TryGetProperty("name", out var n) ? (n.GetString() ?? "Android") : "Android";
-            client = new Client(tcp, stream, name.Length > 40 ? name[..40] : name, new SemaphoreSlim(1, 1));
+            string? app = doc.RootElement.TryGetProperty("app", out var av) && av.ValueKind == JsonValueKind.String ? av.GetString() : null;
+            client = new Client(tcp, stream, name.Length > 40 ? name[..40] : name, new SemaphoreSlim(1, 1), app);
             await Write(client, JsonSerializer.Serialize(new { t = "welcome", pc = Environment.MachineName, v = AppInfo.VersionText }));
             lock (_clients) _clients.Add(client);
             Changed?.Invoke();
             // Le téléphone qui vient de se connecter reçoit tout de suite l'état courant (sinon il attendrait le prochain changement).
             if (_lastState is string st) await Write(client, st);
-            // Ensuite le téléphone ne fait que répondre aux « ping » : on lit jusqu'à la déconnexion.
-            while (!_cts.IsCancellationRequested && await ReadFrame(stream, _cts.Token) != null) { }
+            await OfferUpdate(client, announceMissing: true);
+            // Ensuite le téléphone répond aux « ping » et peut demander l'APK : on lit jusqu'à la déconnexion.
+            while (!_cts.IsCancellationRequested && await ReadFrame(stream, _cts.Token) is { } msg)
+            {
+                if (IsType(msg, "update_get")) _ = Task.Run(() => SendApk(client));
+            }
         }
         catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException or JsonException or KeyNotFoundException or InvalidOperationException) { }
         finally
@@ -193,6 +208,52 @@ internal sealed class PhoneLink : IDisposable
             }
             tcp.Dispose();
         }
+    }
+
+    static bool IsType(string json, string type)
+    {
+        try { using var d = JsonDocument.Parse(json); return d.RootElement.TryGetProperty("t", out var t) && t.GetString() == type; }
+        catch (JsonException) { return false; }
+    }
+
+    /// <summary>Annonce l'APK gardée à un téléphone dont la version est plus ancienne (message « update », sans le fichier).</summary>
+    async Task OfferUpdate(Client c, bool announceMissing = false)
+    {
+        var apk = ApkSource();
+        if (apk == null) { if (announceMissing) ApkMissing?.Invoke(); return; }
+        if (!PhoneApk.IsOutdated(c.AppVersion, apk)) return;
+        await Write(c, JsonSerializer.Serialize(new { t = "update", v = apk.Version.ToString(3), size = apk.Size, sha = apk.Sha, notes = apk.Notes }));
+    }
+
+    /// <summary>Une nouvelle APK est arrivée sur ce PC : les téléphones connectés qui en ont besoin sont prévenus.</summary>
+    public void OfferUpdateToAll()
+    {
+        Client[] all;
+        lock (_clients) all = _clients.ToArray();
+        foreach (var c in all)
+            _ = Task.Run(async () => { try { await OfferUpdate(c); } catch (Exception) { c.Tcp.Dispose(); } });
+    }
+
+    /// <summary>Envoie l'APK en morceaux chiffrés ; le téléphone vérifie l'empreinte annoncée avant d'installer.</summary>
+    async Task SendApk(Client c)
+    {
+        if (Interlocked.Exchange(ref c.Sending, 1) == 1) return;
+        try
+        {
+            var apk = ApkSource();
+            if (apk == null || !PhoneApk.IsOutdated(c.AppVersion, apk)) return;
+            await using var f = File.OpenRead(apk.Path);
+            var buf = new byte[ChunkBytes];
+            long offset = 0;
+            int n;
+            while ((n = await f.ReadAsync(buf, _cts.Token)) > 0)
+            {
+                await Write(c, JsonSerializer.Serialize(new { t = "chunk", o = offset, d = Convert.ToBase64String(buf, 0, n) }));
+                offset += n;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException or ObjectDisposedException) { c.Tcp.Dispose(); }
+        finally { Interlocked.Exchange(ref c.Sending, 0); }
     }
 
     /// <summary>Lit une trame et la déchiffre ; null à la fermeture ou si elle n'est pas valable.</summary>

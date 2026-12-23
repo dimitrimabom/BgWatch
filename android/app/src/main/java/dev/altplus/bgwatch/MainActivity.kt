@@ -48,6 +48,9 @@ class MainActivity : Activity() {
     private lateinit var notifRow: View
     private lateinit var batteryRow: View
     private lateinit var liveBox: LinearLayout
+    private lateinit var updateRow: View
+    private lateinit var updateSub: TextView
+    private val onUpdate: () -> Unit = { refreshUpdate() }
     private val onStatus: () -> Unit = { refresh() }
     private val onLive: () -> Unit = { renderLive() }
     private val tick = Handler(Looper.getMainLooper())
@@ -93,6 +96,14 @@ class MainActivity : Activity() {
             addView(statusTitle); addView(statusSub)
         }, LinearLayout.LayoutParams(0, -2, 1f))
         col.addView(status, rowParams().apply { topMargin = dp(16) })
+
+        // Mise à jour de l'appli proposée par le PC (2.22) : rouvre l'écran « Mise à jour » après un « Plus tard ».
+        updateSub = sub("")
+        updateRow = row(getString(R.string.upd_row_title), updateSub, button(getString(R.string.upd_install)) {
+            AppUpdate.dismissedFor = null
+            startActivity(Intent(this, UpdateActivity::class.java))
+        }).apply { visibility = View.GONE }
+        col.addView(updateRow)
 
         // Ce qui tourne sur le PC (message « state », 2.21) : rempli par renderLive().
         liveBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
@@ -208,16 +219,32 @@ class MainActivity : Activity() {
         super.onResume()
         Status.listen(onStatus)
         Live.listen(onLive)
+        AppUpdate.listen(onUpdate)
         LinkService.start(this)
         refresh()
+        if (AppUpdate.consumeDone(this)) startActivity(UpdateActivity.done(this)) // juste après une mise à jour réussie
+        refreshUpdate()
         tick.post(tickRun)
     }
 
     override fun onPause() {
         tick.removeCallbacks(tickRun)
+        AppUpdate.unlisten(onUpdate)
         Live.unlisten(onLive)
         Status.unlisten(onStatus)
         super.onPause()
+    }
+
+    /** La ligne « Mise à jour disponible » ; l'écran s'ouvre tout seul une fois par version (sauf « Plus tard »). */
+    private fun refreshUpdate() {
+        val o = AppUpdate.offer
+        val active = o != null && AppUpdate.active()
+        updateRow.visibility = if (active) View.VISIBLE else View.GONE
+        if (o != null) updateSub.text = getString(R.string.upd_row_sub, o.version)
+        if (AppUpdate.shouldAutoShow()) {
+            AppUpdate.autoShownFor = o?.version
+            startActivity(Intent(this, UpdateActivity::class.java))
+        }
     }
 
     private fun notificationsAllowed() = getSystemService(NotificationManager::class.java).areNotificationsEnabled()
