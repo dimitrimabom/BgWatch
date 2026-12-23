@@ -503,13 +503,13 @@ internal sealed class SettingsForm : Form
         if (row.Desc != null)
         {
             bool two = DescLines(row) > 1;
-            TextRenderer.DrawText(g, row.Title, _fRow, new Rectangle(tx, r.Y + S(16), tw, S(26)), Theme.Text, One);
+            TextRenderer.DrawText(g, row.Title, _fRow, new Rectangle(tx, r.Y + S(16), tw, S(26)), Theme.Text, One | TextFormatFlags.NoPadding);
             if (two)
                 TextRenderer.DrawText(g, row.Desc, _fDesc, new Rectangle(tx, r.Y + S(44), tw, S(42)), Theme.Dim,
                     TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.Top | TextFormatFlags.NoPadding);
             else TextRenderer.DrawText(g, row.Desc, _fDesc, new Rectangle(tx, r.Y + S(44), tw, S(24)), Theme.Dim, One | TextFormatFlags.NoPadding);
         }
-        else TextRenderer.DrawText(g, row.Title, _fRow, new Rectangle(tx, r.Y, tw, r.Height), Theme.Text, One);
+        else TextRenderer.DrawText(g, row.Title, _fRow, new Rectangle(tx, r.Y, tw, r.Height), Theme.Text, One | TextFormatFlags.NoPadding);
 
         int cx = r.Right - S(24) - controlW, cy = r.Y + r.Height / 2;
         switch (row)

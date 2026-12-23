@@ -103,12 +103,12 @@ internal sealed partial class TrayApp
             : string.Join(", ", names);
     }
 
-    void RefreshPhoneRows() => SettingsForm.Open?.ReplaceSection(NotificationsIndex, NotificationsSection());
+    void RefreshPhoneRows() => SettingsForm.Open?.ReplaceSection(PhoneIndex, PhoneSection());
 
     /// <summary>Lignes « Sur le téléphone » de la rubrique Notifications.</summary>
     IEnumerable<SettingsForm.Row> PhoneRows()
     {
-        yield return new SettingsForm.Heading(L.T("Sur le téléphone", "On your phone"));
+        yield return new SettingsForm.Heading(L.T("Connexion", "Connection"));
         yield return new SettingsForm.Toggle(L.T("Appli BgWatch pour Android", "BgWatch app for Android"),
             L.T("Sur le même Wi-Fi que ce PC, sans passer par Internet", "On the same Wi-Fi as this PC, never through the Internet"),
             () => _settings.PhoneEnabled, v =>
