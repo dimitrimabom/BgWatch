@@ -26,9 +26,9 @@ and SignPath.
 
 BgWatch sends no data to its authors or to any third party. Its only network traffic:
 
-- **Update check** — it reads the latest release from GitHub (`api.github.com`), and downloads an installer only when the
+- **Update check**: it reads the latest release from GitHub (`api.github.com`), and downloads an installer only when the
   user clicks the update button.
-- **Phone link** — only when the user turns it on in the settings: it listens on the local network for the paired BgWatch
+- **Phone link**: only when the user turns it on in the settings: it listens on the local network for the paired BgWatch
   Android app, announces itself there by UDP broadcast, and sends it notifications encrypted with AES-256-GCM.
   Nothing leaves the local network.
 

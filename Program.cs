@@ -237,7 +237,7 @@ internal static class Program
                     new SettingsForm.Stepper(L.T("Session (5 h) : % utilisé", "Session (5 h): % used"), L.T("Maj+clic sur − ou + : pas plus grand", "Shift+click on − or +: bigger steps"), () => "23 %", (d, big) => { }) { Visible = () => tab == 0 },
                     new SettingsForm.Stepper(L.T("Semaine : % utilisé", "Week: % used"), null, () => "9 %", (d, big) => { }) { Visible = () => tab == 0 },
                     new SettingsForm.Choice(L.T("Abonnement", "Plan"), L.T("Base des estimations", "Basis for estimates"), plans, () => 1, v => { }) { Visible = () => tab == 0 },
-                    new SettingsForm.Info(L.T("Selon BgWatch", "According to BgWatch"), () => L.T("Saisissez un relevé pour avoir un %", "Enter a reading to get a %"), () => L.T("semaine", "week") + " —") { Visible = () => tab == 1 },
+                    new SettingsForm.Info(L.T("Selon BgWatch", "According to BgWatch"), () => L.T("Saisissez un relevé pour avoir un %", "Enter a reading to get a %"), () => L.T("semaine", "week") + " -") { Visible = () => tab == 1 },
                     new SettingsForm.Stepper(L.T("Semaine : % restant", "Week: % left"), null, () => "80 %", (d, big) => { }) { Visible = () => tab == 1 },
                     new SettingsForm.Choice(L.T("Abonnement", "Plan"), L.T("AI Pro et AI Ultra : 5 h et semaine ; sinon la semaine", "AI Pro and AI Ultra: 5 h and week; otherwise week only"), AntigravityQuotaProvider.Plans, () => 0, v => { }) { Visible = () => tab == 1 }],
                     L.T("Surveillance", "Monitoring"), L.T("Ce qu'il reste sur chaque abonnement, à caler sur le vrai chiffre.", "What is left on each plan, to calibrate on the real figure.")),

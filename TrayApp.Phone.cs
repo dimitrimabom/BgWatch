@@ -300,7 +300,7 @@ internal sealed class PairForm : Form
         TextRenderer.DrawText(g, L.T("Le téléphone doit être sur le même Wi-Fi que ce PC.", "The phone must be on the same Wi-Fi as this PC."),
             fSmall, new Rectangle(pad, S(56), w, S(20)), Theme.Sub, TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
 
-        // Étapes : « ① Installer l'appli ——— ② Associer », l'étape en cours en couleur d'accent ; cliquables.
+        // Étapes : « ① Installer l'appli ··· ② Associer », l'étape en cours en couleur d'accent ; cliquables.
         int ty = S(92);
         _tab1 = StepTab(pad, "1", L.T("Installer l'appli", "Install the app"), Step == 0);
         string l2 = L.T("Associer", "Pair");
