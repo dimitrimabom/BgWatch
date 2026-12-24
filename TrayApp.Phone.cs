@@ -123,6 +123,9 @@ internal sealed partial class TrayApp
         {
             yield return new SettingsForm.Info(L.T("Téléphones connectés", "Connected phones"), PhoneStatus, () => null);
             yield return new SettingsForm.Info(L.T("Appli du téléphone", "Phone app"), PhoneApkStatus, () => null);
+            yield return new SettingsForm.Button(L.T("Mettre à jour l'appli du téléphone", "Update the phone app"),
+                L.T("Propose tout de suite la version gardée sur ce PC aux téléphones connectés", "Offers the version kept on this PC to the connected phones right now"),
+                L.T("Proposer", "Offer"), () => _phoneLink?.OfferUpdateToAll());
             yield return new SettingsForm.Button(L.T("Associer un téléphone", "Pair a phone"),
                 L.T("Installer l'appli, puis scanner le QR code", "Install the app, then scan the QR code"),
                 L.T("Afficher", "Show"), ShowPairing);
