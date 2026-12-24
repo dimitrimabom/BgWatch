@@ -276,6 +276,11 @@ internal sealed partial class JobListControl : Control
         TextRenderer.DrawText(g, j.DisplayTitle, _fTitle, new Rectangle(titleX, y, titleW, S(22)), Theme.Text, OneLine | TextFormatFlags.Left | TextFormatFlags.NoPadding);
         TextRenderer.DrawText(g, right, _fText, new Rectangle(x, y, cw, S(22)), Theme.Sub, OneLine | TextFormatFlags.Right | TextFormatFlags.NoPadding);
         y += S(23);
+        if (LaunchedByClaude(j))
+        {
+            TextRenderer.DrawText(g, L.T("Lancé par Claude", "Started by Claude"), _fSmall, new Rectangle(x, y, cw, S(18)), Theme.Dim, OneLine | TextFormatFlags.Left | TextFormatFlags.NoPadding);
+            y += S(18);
+        }
 
         // Une seule ligne d'information : le pourcentage en gras, puis le débit ou la commande (le reste est dans l'infobulle).
         string detail = stuck

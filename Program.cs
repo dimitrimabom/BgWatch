@@ -338,6 +338,7 @@ internal static class Program
                 for (int i = 0; i < 3; i++) { Thread.Sleep(1000); r = scanner.Tick(false); finished.AddRange(r.Finished); }
             }
             else r = new(DemoJobs(), []);
+            if (args.Contains("--sample-claude") && r.Running.Count > 0) r = r with { Running = r.Running.Select((j, i) => i == 0 ? j with { FromClaude = true } : j).ToList() };
             if (args.Contains("--sample-empty")) r = r with { Running = [] };
             if (args.Contains("--sample-many"))
             {

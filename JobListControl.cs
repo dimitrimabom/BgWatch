@@ -141,7 +141,10 @@ internal sealed partial class JobListControl : Control
     /// <summary>Une barre sous la tâche, sauf pour un serveur qui écoute : il tourne jusqu'à ce qu'on l'arrête.</summary>
     static bool HasBar(JobSnapshot j) => !(j.ServerUrl != null && j.Progress?.Percent == null);
 
-    int CardHeight(JobSnapshot j) => S(HasBar(j) ? 77 : 65) + (CardDetails ? S(18) : 0);
+    /// <summary>« Lancé par Claude » : une commande que Claude Code a démarrée (pas une tâche annoncée par un agent, qui a déjà son nom).</summary>
+    static bool LaunchedByClaude(JobSnapshot j) => j.FromClaude && !j.FromAgent;
+
+    int CardHeight(JobSnapshot j) => S(HasBar(j) ? 77 : 65) + (CardDetails ? S(18) : 0) + (LaunchedByClaude(j) ? S(18) : 0);
 
     public int LayoutItems(int width)
     {
