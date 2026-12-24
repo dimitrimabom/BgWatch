@@ -338,6 +338,13 @@ internal static class Program
                 for (int i = 0; i < 3; i++) { Thread.Sleep(1000); r = scanner.Tick(false); finished.AddRange(r.Finished); }
             }
             else r = new(DemoJobs(), []);
+            if (args.Contains("--sample-empty")) r = r with { Running = [] };
+            if (args.Contains("--sample-many"))
+            {
+                var mnow = DateTime.Now;
+                string[] names = ["vite build", "npm run test:e2e", "hf download", "ffmpeg -i in.mov", "robocopy D:\\ E:\\", "dotnet publish", "docker build .", "cargo build", "pytest", "gradlew assemble", "tsc --watch", "make all"];
+                r = r with { Running = names.Select((t, i) => new JobSnapshot { Key = t, Title = t, CommandLine = t, ExeName = "x", ShellName = "PowerShell", StartedAt = mnow.AddMinutes(-(i + 1) * 3), State = JobState.Running }).ToList() };
+            }
             if (args.Contains("--sample-agent"))
             {
                 var ib = new AgentInbox();
