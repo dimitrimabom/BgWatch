@@ -187,8 +187,12 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
                 {
                     if (mi.Owner is not ToolStripDropDown parent) return;
                     var r = mi.Bounds;
-                    var origin = parent.PointToScreen(new Point(parent.ClientRectangle.Right - 2, r.Top - mi.DropDown.Padding.Top));
-                    mi.DropDown.Location = origin;
+                    var dd = mi.DropDown;
+                    var wa = Screen.FromControl(parent).WorkingArea;
+                    var origin = parent.PointToScreen(new Point(parent.ClientRectangle.Right - 2, r.Top - dd.Padding.Top));
+                    if (origin.X + dd.Width > wa.Right) origin.X = parent.Left - dd.Width + 2;   // pas la place à droite : collé à gauche
+                    if (origin.Y + dd.Height > wa.Bottom) origin.Y = Math.Max(wa.Top, wa.Bottom - dd.Height);
+                    dd.Location = origin;
                 };
                 StyleItems(mi.DropDownItems);
             }
@@ -227,10 +231,15 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
         e.Graphics.DrawLine(pen, 10, y, e.Item.Width - 10, y);
     }
 
+    /// <summary>Texte dessiné ici pour qu'il soit vraiment centré dans la ligne (le rendu de base le laisse trop haut).</summary>
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
     {
-        e.TextColor = e.Item.Enabled ? Theme.Text : Theme.Dim;
-        base.OnRenderItemText(e);
+        var item = e.Item;
+        var color = item.Enabled ? Theme.Text : Theme.Dim;
+        float k = item.Owner?.DeviceDpi / 96f ?? 1f;
+        var rect = new Rectangle(e.TextRectangle.X, (int)Math.Round(k), e.TextRectangle.Width, item.Height);   // 1 px de plus vers le bas : les lettres de Segoe UI montent
+        TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, rect, color,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
     }
 
     protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
