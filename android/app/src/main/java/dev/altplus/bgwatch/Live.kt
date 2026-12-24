@@ -20,6 +20,12 @@ object Live {
     @Volatile var state: State? = null
         private set
 
+    /** Dernier état reçu, gardé quand la connexion tombe : l'écran le montre grisé (« dernier état connu »). */
+    @Volatile var held: State? = null
+        private set
+    @Volatile var heldAt = 0L
+        private set
+
     private val main = Handler(Looper.getMainLooper())
     private val listeners = mutableSetOf<() -> Unit>()
 
@@ -49,6 +55,7 @@ object Live {
 
     private fun publish(s: State?) {
         state = s
+        if (s != null) { held = s; heldAt = System.currentTimeMillis() }
         main.post { listeners.toList().forEach { it() } }
     }
 
