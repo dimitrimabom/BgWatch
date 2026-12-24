@@ -14,4 +14,5 @@
     <color name="err">#C23A47</color>
     <color name="warn">#8A5A00</color>
     <color name="button">#EEF2F7</color>
+    <color name="track">#E1E7EF</color>
 </resources>
