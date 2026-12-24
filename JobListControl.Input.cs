@@ -186,7 +186,7 @@ internal sealed partial class JobListControl : Control
             if (job.State == JobState.Running && !job.IsBuiltin)
                 menu.Items.Add(L.T("Arrêter le processus…", "Stop process…"), null, (_, _) => Kill(job));
         }
-        foreach (ToolStripItem i in menu.Items) i.ForeColor = Theme.Text;
+        DarkMenuRenderer.Style(menu);
         TrayApp.KeepOpenOnToggle(menu);
         menu.Closed += (_, _) => BeginInvoke(menu.Dispose);
         menu.Show(this, e.Location);

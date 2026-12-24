@@ -284,8 +284,8 @@ internal sealed partial class JobListControl : Control
 
         // Une seule ligne d'information : le pourcentage en gras, puis le débit ou la commande (le reste est dans l'infobulle).
         string detail = stuck
-            ? L.T($"Aucune activité depuis {Fmt.Duration(DateTime.Now - j.IdleSince!.Value)} — peut-être bloquée",
-                  $"No activity for {Fmt.Duration(DateTime.Now - j.IdleSince!.Value)} — maybe stuck")
+            ? L.T($"Aucune activité depuis {Fmt.Duration(DateTime.Now - j.IdleSince!.Value)} : peut-être bloquée",
+                  $"No activity for {Fmt.Duration(DateTime.Now - j.IdleSince!.Value)}: maybe stuck")
             : (j.ServerUrl != null ? L.T("En écoute sur ", "Listening on ") + j.ServerUrl : null)
               ?? SpeedAndEta(j, pct != null && estimated)
               ?? j.Progress?.Line

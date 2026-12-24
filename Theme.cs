@@ -150,6 +150,83 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
 {
     public DarkMenuRenderer() : base(new DarkMenuColors()) { RoundedEdges = false; }
 
+    /// <summary>Menu au style du design : fond de carte, coins arrondis, lignes aérées, survol arrondi, séparateurs en retrait, sous-menus collés.</summary>
+    public static void Style(ToolStripDropDown menu)
+    {
+        menu.Renderer = new DarkMenuRenderer();
+        menu.Font = new Font("Segoe UI", 10f);
+        menu.Padding = new Padding(6);
+        if (menu is ToolStripDropDownMenu dm) { dm.ShowImageMargin = false; dm.ShowCheckMargin = dm.ShowCheckMargin; }
+        Round(menu);
+        StyleItems(menu.Items);
+    }
+
+    /// <summary>DWMWCP_ROUND : coins arrondis de Windows 11 (ignoré ailleurs), posés à chaque ouverture.</summary>
+    static void Round(ToolStripDropDown dd)
+    {
+        void Apply() { int round = 2; Native.DwmSetWindowAttribute(dd.Handle, 33, ref round, sizeof(int)); }
+        dd.Opened += (_, _) => Apply();
+    }
+
+    static void StyleItems(ToolStripItemCollection items)
+    {
+        foreach (ToolStripItem i in items)
+        {
+            if (i is not ToolStripMenuItem mi) continue;
+            mi.ForeColor = Theme.Text;
+            mi.Padding = new Padding(10, 6, 14, 6);
+            if (mi.HasDropDownItems)
+            {
+                mi.DropDown.Renderer = new DarkMenuRenderer();
+                mi.DropDown.Font = new Font("Segoe UI", 10f);
+                mi.DropDown.Padding = new Padding(6);
+                if (mi.DropDown is ToolStripDropDownMenu sd) sd.ShowImageMargin = false;
+                Round(mi.DropDown);
+                // Le sous-menu s'ouvrait loin du menu : on le recolle à son bord droit, aligné sur la ligne.
+                mi.DropDownOpened += (_, _) =>
+                {
+                    if (mi.Owner is not ToolStripDropDown parent) return;
+                    var r = mi.Bounds;
+                    var origin = parent.PointToScreen(new Point(parent.ClientRectangle.Right - 2, r.Top - mi.DropDown.Padding.Top));
+                    mi.DropDown.Location = origin;
+                };
+                StyleItems(mi.DropDownItems);
+            }
+        }
+    }
+
+    protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
+    {
+        using var b = new SolidBrush(Theme.Card);
+        e.Graphics.FillRectangle(b, e.AffectedBounds);
+    }
+
+    protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
+    {
+        var r = new Rectangle(0, 0, e.ToolStrip.Width - 1, e.ToolStrip.Height - 1);
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        using var pen = new Pen(Theme.Border);
+        using var path = Theme.RoundRect(r, 8);
+        e.Graphics.DrawPath(pen, path);
+    }
+
+    protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+    {
+        if (!e.Item.Selected && !e.Item.Pressed || !e.Item.Enabled) return;
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        var r = new Rectangle(2, 1, e.Item.Width - 4, e.Item.Height - 2);
+        using var b = new SolidBrush(Theme.MenuHover);
+        using var path = Theme.RoundRect(r, 6);
+        e.Graphics.FillPath(b, path);
+    }
+
+    protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
+    {
+        using var pen = new Pen(Theme.Border);
+        int y = e.Item.Height / 2;
+        e.Graphics.DrawLine(pen, 10, y, e.Item.Width - 10, y);
+    }
+
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
     {
         e.TextColor = e.Item.Enabled ? Theme.Text : Theme.Dim;
@@ -171,7 +248,7 @@ internal sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
 
     protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
     {
-        e.ArrowColor = Theme.Text;
+        e.ArrowColor = Theme.Sub;
         base.OnRenderArrow(e);
     }
 }

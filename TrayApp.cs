@@ -194,6 +194,7 @@ internal sealed partial class TrayApp : ApplicationContext
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(L.T("Quitter BgWatch", "Quit BgWatch"), null, (_, _) => quit());
         foreach (ToolStripItem i in menu.Items) Airy(i);
+        DarkMenuRenderer.Style(menu);
         return menu;
 
         // Plus d'espace : marge à gauche et lignes un peu plus hautes, plus lisible que le menu Windows serré.

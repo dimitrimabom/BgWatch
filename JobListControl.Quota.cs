@@ -197,7 +197,7 @@ internal sealed partial class JobListControl : Control
     {
         // Une estimation au-delà de 100 % n'a pas de sens (la limite n'est pas dépassée de 72 %) : le rapport
         // % / dollar par défaut est trop haut pour cet usage. On affiche « ≥ 100 % » et on invite à saisir le vrai chiffre.
-        string value = w.Percent is double p ? (w.Estimated && p >= 100 ? "≥ " + Fmt.Percent(100) : (w.Estimated ? "≈ " : "") + Fmt.Percent(Math.Min(p, 999))) : "—";
+        string value = w.Percent is double p ? (w.Estimated && p >= 100 ? "≥ " + Fmt.Percent(100) : (w.Estimated ? "≈ " : "") + Fmt.Percent(Math.Min(p, 999))) : "-";
         var color = w.Percent is double v ? (v >= 95 ? Theme.Err : v >= 80 ? Theme.Warn : Theme.Accent) : Theme.Dim;
         var ink = w.Percent is double vv && vv >= 80 ? color : Theme.Text;
         const TextFormatFlags Pad = TextFormatFlags.NoPadding;

@@ -15,20 +15,20 @@ You start a download, a build or an install, then move on to something else. BgW
 
 ## Features
 
-- **Clear titles** — “Installing torch”, “Cloning repository linux”, “Building the Android APK of my-app (release)”, with the exact command right below. An unknown command simply keeps its name.
-- **Progress** — percentage, speed and time left when the command prints them. Dedicated rules for **git** (one overall percentage that never goes back), **Docker** (all layers together) and **Flutter** (current step, then the file produced).
-- **Estimates** — a command that shows no progress gets one from its previous runs, marked “≈”.
-- **Dev servers** — `npm run dev`, `python -m http.server`… show their address instead of an endless bar.
-- **Claude Code** — the commands Claude runs show up too, with their project.
-- **Projects** — tasks are grouped under a heading showing the project's state (running, stuck, failed), even when only one project runs.
-- **Stuck tasks** — a command with no CPU, disk or new output for a while (10 minutes by default) is flagged “maybe stuck”, never a dev server.
-- **AI agents** — Claude Code, Codex, Gemini… can announce their long tasks, progress and waits for your answer through BgWatch's MCP server (**Settings → Agents**).
-- **Resources** — hover a task to see what it has used since it started: CPU now and on average, memory now and at its peak, and the volume read and written. A cleaner panel too: one thin line per AI quota, three lines per task. The technical detail under each task can be turned on in Settings.
-- **Shortcuts** — right-click a task → **Open folder**, **Open a terminal here**, or, on a failure, **Copy failure report** (ready to paste into Claude, secrets masked). On a finished task, **Run again…** shows the exact command, then runs it in its original folder and shell (cmd, PowerShell or Git Bash), in a new window.
-- **Chain** — right-click a running task → **Run a command when it finishes…**: type the next command (for example `npm test` after a build). BgWatch starts it in the same folder, with the same shell, once the task ends — only if it succeeds, or always. Never after a stop you asked for (Ctrl+C, closed window). A link icon marks chained tasks; closing BgWatch forgets the chain.
-- **History** — finished tasks are kept across restarts (7 days by default), with the last line of failures. It is sorted by day and by project, repeated commands are merged into one “×N” line. A search box finds a task by its name, command, project or shell, and the **Claude**, **Terminal** and **Failures** buttons filter it.
-- **Which agent to use next** — when one agent is near its limit (80 % or more, on a measured figure) and another has room (under 50 %), the panel says so under the quotas. Each agent is judged on its own gauges, never compared percent to percent; turn it off in Settings → Quotas.
-- **Notifications** — for tasks longer than 30 seconds, or right-click a task → **Notify me when it finishes**. Rules per command or per project (always, never, only past 5 or 15 min) from the same menu → **Notifications**, a daily summary at the hour you pick, and, if you want, a copy on your phone with the BgWatch app for Android on the same Wi-Fi (off by default, sent only when you are away from the PC). BgWatch only alerts you about a failure, an agent waiting for your answer, or a long task that finished; stuck tasks stay in the panel.
+- **Clear titles**: “Installing torch”, “Cloning repository linux”, “Building the Android APK of my-app (release)”, with the exact command right below. An unknown command simply keeps its name.
+- **Progress**: percentage, speed and time left when the command prints them. Dedicated rules for **git** (one overall percentage that never goes back), **Docker** (all layers together) and **Flutter** (current step, then the file produced).
+- **Estimates**: a command that shows no progress gets one from its previous runs, marked “≈”.
+- **Dev servers**: `npm run dev`, `python -m http.server`… show their address instead of an endless bar.
+- **Claude Code**: the commands Claude runs show up too, with their project.
+- **Projects**: tasks are grouped under a heading showing the project's state (running, stuck, failed), even when only one project runs.
+- **Stuck tasks**: a command with no CPU, disk or new output for a while (10 minutes by default) is flagged “maybe stuck”, never a dev server.
+- **AI agents**: Claude Code, Codex, Gemini… can announce their long tasks, progress and waits for your answer through BgWatch's MCP server (**Settings → Agents**).
+- **Resources**: hover a task to see what it has used since it started: CPU now and on average, memory now and at its peak, and the volume read and written. A cleaner panel too: one thin line per AI quota, three lines per task. The technical detail under each task can be turned on in Settings.
+- **Shortcuts**: right-click a task → **Open folder**, **Open a terminal here**, or, on a failure, **Copy failure report** (ready to paste into Claude, secrets masked). On a finished task, **Run again…** shows the exact command, then runs it in its original folder and shell (cmd, PowerShell or Git Bash), in a new window.
+- **Chain**: right-click a running task → **Run a command when it finishes…**: type the next command (for example `npm test` after a build). BgWatch starts it in the same folder, with the same shell, once the task ends: only if it succeeds, or always. Never after a stop you asked for (Ctrl+C, closed window). A link icon marks chained tasks; closing BgWatch forgets the chain.
+- **History**: finished tasks are kept across restarts (7 days by default), with the last line of failures. It is sorted by day and by project, repeated commands are merged into one “×N” line. A search box finds a task by its name, command, project or shell, and the **Claude**, **Terminal** and **Failures** buttons filter it.
+- **Which agent to use next**: when one agent is near its limit (80 % or more, on a measured figure) and another has room (under 50 %), the panel says so under the quotas. Each agent is judged on its own gauges, never compared percent to percent; turn it off in Settings → Quotas.
+- **Notifications**: for tasks longer than 30 seconds, or right-click a task → **Notify me when it finishes**. Rules per command or per project (always, never, only past 5 or 15 min) from the same menu → **Notifications**, a daily summary at the hour you pick, and, if you want, a copy on your phone with the BgWatch app for Android on the same Wi-Fi (off by default, sent only when you are away from the PC). BgWatch only alerts you about a failure, an agent waiting for your answer, or a long task that finished; stuck tasks stay in the panel.
 
 ## Install
 
@@ -220,7 +220,7 @@ L'appli Android (Kotlin) est dans `android\` : `cd android; .\gradlew assembleDe
       <img src="assets/altplus-logo-badge.png" alt="altplus" height="40">
     </picture>
   </a>
-  <br><sub>Developed by · Développé par <a href="https://www.altplus.dev/"><b>altplus</b></a> — <a href="LICENSE">MIT</a></sub>
+  <br><sub>Developed by · Développé par <a href="https://www.altplus.dev/"><b>altplus</b></a> : <a href="LICENSE">MIT</a></sub>
 </p>
 
 ## Signature du code / Code signing

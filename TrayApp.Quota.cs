@@ -261,7 +261,7 @@ internal sealed partial class TrayApp
         {
             var id = a.Id;
             yield return new SettingsForm.Info(a.Name,
-                () => L.T("Depuis le ", "Since ") + (UsageHistory.Since(id) is DateTime d ? d.ToString("d MMM yyyy") : "—"),
+                () => L.T("Depuis le ", "Since ") + (UsageHistory.Since(id) is DateTime d ? d.ToString("d MMM yyyy") : "-"),
                 () => $"7 {L.T("j", "d")} {Usd(UsageHistory.Total(id, 7))}  ·  30 {L.T("j", "d")} {Usd(UsageHistory.Total(id, 30))}  ·  90 {L.T("j", "d")} {Usd(UsageHistory.Total(id, 90))}  ·  12 {L.T("mois", "mo")} {Usd(UsageHistory.Total(id, 365))}");
         }
     }
@@ -399,7 +399,7 @@ internal sealed partial class TrayApp
     }
 
     static string QuotaValue(QuotaWindowState w) =>
-        w.Percent is double p ? (w.Estimated ? "≈ " : "") + Fmt.Percent(Math.Round(p, p < 10 ? 1 : 0)) : "—";
+        w.Percent is double p ? (w.Estimated ? "≈ " : "") + Fmt.Percent(Math.Round(p, p < 10 ? 1 : 0)) : "-";
 
     void SaveQuotaDraft(string provider, bool withFive)
     {

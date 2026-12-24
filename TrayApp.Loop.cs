@@ -93,9 +93,9 @@ internal sealed partial class TrayApp
         _hicon = h;
 
         string tip = _running.Count == 0
-            ? L.T("BgWatch — rien en cours", "BgWatch — nothing running")
+            ? L.T("BgWatch : rien en cours", "BgWatch: nothing running")
             : "BgWatch\n" + string.Join("\n", _running.Select(j =>
-                j.Progress?.Percent is double p ? $"{j.Title} — {Fmt.Percent(p)}" : $"{j.Title} — {Fmt.Clock(j.Duration)}"));
+                j.Progress?.Percent is double p ? $"{j.Title}: {Fmt.Percent(p)}" : $"{j.Title}: {Fmt.Clock(j.Duration)}"));
         _icon.Text = tip.Length > 127 ? tip[..126] + "…" : tip;
     }
 
