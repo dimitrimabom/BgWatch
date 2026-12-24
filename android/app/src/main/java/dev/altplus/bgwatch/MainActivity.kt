@@ -137,7 +137,8 @@ class MainActivity : Activity() {
         pairBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
         pairBox.addView(row(getString(R.string.scan_title), sub(getString(R.string.scan_sub)), button(getString(R.string.scan), ::scan)))
         pairBox.addView(row(getString(R.string.paste_title), sub(getString(R.string.paste_sub)), button(getString(R.string.paste), ::paste)))
-        pairBox.addView(row(getString(R.string.unpair_title), sub(""), button(getString(R.string.unpair), ::confirmUnpair)).also { unpairSubOf = it })
+        unpairSub = sub("")
+        pairBox.addView(row(getString(R.string.unpair_title), unpairSub, button(getString(R.string.unpair), ::confirmUnpair)))
         homeBox.addView(pairBox)
         col.addView(homeBox)
 
@@ -160,7 +161,7 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33 && !notificationsAllowed()) askNotifications()
     }
 
-    private var unpairSubOf: View? = null
+    private lateinit var unpairSub: TextView
 
     // ── Briques visuelles ──────────────────────────────────────────────────────────────────────────
 
@@ -354,8 +355,7 @@ class MainActivity : Activity() {
         statusSub.text = sub
         (statusDot.background as GradientDrawable).setColor(c(dot))
         assocSub.text = getString(R.string.assoc_sub, p.name)
-        ((unpairSubOf as ViewGroup).getChildAt(0) as ViewGroup).let { ((it.getChildAt(0) as ViewGroup).getChildAt(0) as ViewGroup).getChildAt(1) as TextView }
-            .text = getString(R.string.unpair_sub, p.name)
+        unpairSub.text = getString(R.string.unpair_sub, p.name)
         val notifOff = !notificationsAllowed()
         val batteryOff = !getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
         notifRow.visibility = if (notifOff) View.VISIBLE else View.GONE
