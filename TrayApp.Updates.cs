@@ -19,6 +19,7 @@ internal sealed partial class TrayApp
     {
         _statusClear?.Stop();
         _popup.List.UpdateState = st;
+        _updateDialog?.SetProgress(st);
         SettingsForm.Open?.Invalidate();
         if (_popup.Visible) _popup.Relayout();
         if (st != null && clearAfterMs > 0)
@@ -42,7 +43,7 @@ internal sealed partial class TrayApp
     {
         if (manual) OpenSettings(); // tout se suit dans les réglages, bloc « Mises à jour » en bas à gauche
         if (_updating) return;
-        if (manual && _available is { } waiting && Updater.IsNewer(waiting)) { ShowUpdateDialog(waiting); return; }
+        if (manual && _available is { } waiting && Updater.IsNewer(waiting)) { _ = InstallUpdate(waiting); return; }   // depuis les réglages : on installe tout de suite, sans fenêtre
         if (manual && _popup.List.UpdateState is { Kind: UpdateKind.Busy }) return; // recherche déjà en cours
         if (!AppInfo.RepoConfigured)
         {
@@ -70,7 +71,7 @@ internal sealed partial class TrayApp
             _popup.List.Invalidate();
             UpdateMenuItem();
             if (_settings.AutoUpdate && !manual) { await InstallUpdate(r); return; }
-            if (manual) { SetUpdateStatus(null); ShowUpdateDialog(r); }
+            if (manual) SetUpdateStatus(null);   // le bloc des réglages passe à « Installer la X » : pas de fenêtre en plus
             else
             {
                 // Recherche automatique : la fenêtre s'ouvre toute seule si vous êtes devant le PC, sinon une bulle prévient.
@@ -93,13 +94,17 @@ internal sealed partial class TrayApp
     {
         if (_updateDialog is { IsDisposed: false }) { _updateDialog.Activate(); return; }
         var dlg = _updateDialog = new UpdateDialog(r.Version, r.Published, AppInfo.VersionText, UpdateDialog.CleanNotes(r.Notes), _settings.AutoUpdate);
+        // « Mettre à jour maintenant » : la mise à jour se suit dans cette fenêtre, sans ouvrir les réglages.
+        dlg.InstallRequested += () =>
+        {
+            if (dlg.AutoInstall != _settings.AutoUpdate) { _settings.AutoUpdate = dlg.AutoInstall; _settings.Save(); }
+            _ = InstallUpdate(r);
+        };
         dlg.FormClosed += (_, _) =>
         {
             if (dlg.AutoInstall != _settings.AutoUpdate) { _settings.AutoUpdate = dlg.AutoInstall; _settings.Save(); SettingsForm.Open?.Invalidate(); }
-            bool now = dlg.DialogResult == DialogResult.Yes;
             _updateDialog = null;
             dlg.Dispose();
-            if (now) _ = InstallUpdate(r);
         };
         dlg.Show();
         dlg.Activate();
@@ -112,7 +117,7 @@ internal sealed partial class TrayApp
         string v = r.Version.ToString(3);
         try
         {
-            if (!_popup.Visible && SettingsForm.Open == null)
+            if (!_popup.Visible && SettingsForm.Open == null && _updateDialog == null)
                 Balloon(L.T($"Mise à jour vers {v}…", $"Updating to {v}…"),
                     L.T("Cliquez pour suivre l'installation.", "Click to follow the installation."), ToolTipIcon.Info, () => OpenSettings());
             SetUpdateStatus(new(L.T($"Téléchargement de la version {v}…", $"Downloading version {v}…"), 0, UpdateKind.Busy));
@@ -141,7 +146,7 @@ internal sealed partial class TrayApp
             Log.Error(ex);
             _updating = false;
             SetUpdateStatus(new(L.T("La mise à jour a échoué", "The update failed"), null, UpdateKind.Error, ex.Message), 30000);
-            if (!_popup.Visible && SettingsForm.Open == null)
+            if (!_popup.Visible && SettingsForm.Open == null && _updateDialog == null)
                 Balloon(L.T("Mise à jour impossible", "Update failed"), ex.Message, ToolTipIcon.Warning, () => Updater.OpenUrl(r.PageUrl));
         }
     }

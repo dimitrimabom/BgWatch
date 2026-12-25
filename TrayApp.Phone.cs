@@ -396,7 +396,7 @@ internal sealed class PairForm : Form
         void Button(Rectangle r, string text, bool accent, bool hover)
         {
             using var path = Theme.RoundRect(r, S(8));
-            using var fill = new SolidBrush(accent ? (hover ? ControlPaint.Light(Theme.Accent, 0.15f) : Theme.Accent) : hover ? Theme.Mix(Theme.CardHover, Theme.Text, 0.06) : Theme.CardHover);
+            using var fill = new SolidBrush(accent ? (hover ? ControlPaint.Light(Theme.Accent, 0.15f) : Theme.Accent) : hover ? Theme.Mix(Theme.Text, Theme.CardHover, 0.06) : Theme.CardHover);
             g.FillPath(fill, path);
             if (!accent) { using var pen = new Pen(Theme.Border); g.DrawPath(pen, path); }
             TextRenderer.DrawText(g, text, fBold, r, accent ? Theme.OnAccent : Theme.Text, Center);
