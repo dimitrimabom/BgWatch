@@ -3,10 +3,12 @@ using System.Drawing.Imaging;
 
 namespace BgWatch;
 
-/// <summary>Icône de l'appli (exe, installateur, raccourcis, fenêtres) : anneau de progression sur carré sombre.</summary>
+/// <summary>Icône de l'appli (exe, installateur, raccourcis, fenêtres) : anneau de progression bleu du design sur carré sombre.</summary>
 internal static class AppIcon
 {
     static Icon? _icon;
+    /// <summary>Bleu du design (thème sombre), fixe : l'icône ne change pas avec le thème Windows.</summary>
+    static readonly Color Blue = Color.FromArgb(0x7a, 0xa7, 0xff);
 
     public static Icon Get()
     {
@@ -32,16 +34,16 @@ internal static class AppIcon
         // Carré arrondi sombre avec léger dégradé
         var bg = new RectangleF(s * 0.03f, s * 0.03f, s * 0.94f, s * 0.94f);
         using (var path = Theme.RoundRect(bg, s * 0.22f))
-        using (var brush = new LinearGradientBrush(bg, Color.FromArgb(0x2e, 0x2e, 0x34), Color.FromArgb(0x16, 0x16, 0x1a), 90f))
+        using (var brush = new LinearGradientBrush(bg, Color.FromArgb(0x1b, 0x23, 0x2d), Color.FromArgb(0x0c, 0x10, 0x15), 90f))
             g.FillPath(brush, path);
 
         float w = Math.Max(1.6f, s * 0.11f);
         var ring = new RectangleF(s * 0.24f, s * 0.24f, s * 0.52f, s * 0.52f);
-        using (var track = new Pen(Color.FromArgb(70, 255, 255, 255), w)) g.DrawEllipse(track, ring);
-        using (var arc = new Pen(Theme.Accent, w) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+        using (var track = new Pen(Color.FromArgb(0x3a, 0x46, 0x58), w)) g.DrawEllipse(track, ring);
+        using (var arc = new Pen(Blue, w) { StartCap = LineCap.Round, EndCap = LineCap.Round })
             g.DrawArc(arc, ring, -90, 250);
         float d = s * 0.14f;
-        using (var dot = new SolidBrush(Theme.Accent))
+        using (var dot = new SolidBrush(Blue))
             g.FillEllipse(dot, s / 2 - d / 2, s / 2 - d / 2, d, d);
         return bmp;
     }
