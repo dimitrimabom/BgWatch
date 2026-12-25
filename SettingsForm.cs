@@ -46,7 +46,8 @@ internal sealed class SettingsForm : Form
 
     /// <summary>Ligne « Mises à jour » : la recherche, le téléchargement et le résultat s'affichent ici même.</summary>
     /// <summary>Valeur réglée par − / + (Maj+clic : pas plus grand). Step reçoit -1 ou +1 et l'état de Maj.</summary>
-    public sealed record Stepper(string Title, string? Desc, Func<string> Value, Action<int, bool> Step) : Row(Title, Desc);
+    /// <summary>Champ avec − et +. Edit (facultatif) : on peut aussi cliquer sur la valeur et la taper ; EditText donne le texte de départ ; Edit rend false si le texte n'est pas valide.</summary>
+    public sealed record Stepper(string Title, string? Desc, Func<string> Value, Action<int, bool> Step, Func<string, bool>? Edit = null, Func<string>? EditText = null) : Row(Title, Desc);
     /// <summary>Ligne d'information dont le texte change (ex. quota actuel) ; Accent : texte mis en avant à droite.</summary>
     public sealed record Info(string Title, Func<string> Live, Func<string?> Accent) : Row(Title, "");
     /// <summary>Sous-titre dans une rubrique (ex. un agent dans « Quota »), sans carte.</summary>
@@ -108,6 +109,7 @@ internal sealed class SettingsForm : Form
 
     void SelectSection(int i)
     {
+        CloseEdit(true);
         _current = Math.Clamp(i, 0, _sections.Length - 1);
         _scroll = _target = 0;
         _glide.Stop();
@@ -123,6 +125,7 @@ internal sealed class SettingsForm : Form
 
     protected override void OnMouseWheel(MouseEventArgs e)
     {
+        CloseEdit(true);
         base.OnMouseWheel(e);
         ScrollTo(_target - e.Delta * S(90) / 120);
     }
@@ -381,7 +384,7 @@ internal sealed class SettingsForm : Form
         return (items, cards, y);
     }
 
-    int RowH(Row row) => row.Desc == null ? S(64) : DescLines(row) > 1 ? S(108) : S(86);
+    int RowH(Row row) => row.Desc == null ? S(64) : DescLines(row) switch { >= 3 => S(130), 2 => S(108), _ => S(86) };
 
     /// <summary>Largeur de la zone de texte d'une ligne (carte moins le contrôle à droite).</summary>
     int TextWidth(Row row)
@@ -390,13 +393,15 @@ internal sealed class SettingsForm : Form
         return contentW - ControlWidth(row) - S(48) - S(16);
     }
 
-    /// <summary>Une description trop longue passe sur deux lignes au lieu d'être coupée.</summary>
+    /// <summary>Nombre de lignes (1 à 3) que prend la description une fois coupée aux mots : la ligne grandit au lieu de couper le texte.</summary>
     int DescLines(Row row)
     {
         string? d = row is Info i ? i.Live() : row.Desc;
         if (string.IsNullOrEmpty(d)) return 1;
-        int w = TextRenderer.MeasureText(d, _fDesc ?? Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
-        return w > TextWidth(row) ? 2 : 1;
+        var size = TextRenderer.MeasureText(d, _fDesc ?? Font, new Size(Math.Max(S(60), TextWidth(row)), 0),
+            TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+        int lineH = TextRenderer.MeasureText("Ag", _fDesc ?? Font, Size.Empty, TextFormatFlags.NoPadding).Height;
+        return Math.Clamp((int)Math.Ceiling(size.Height / (double)lineH - 0.1), 1, 3);
     }
 
     int ControlWidth(Row row, Graphics? g = null) => row switch
@@ -472,7 +477,7 @@ internal sealed class SettingsForm : Form
             int hit = AddHit(bottom, UpdateClick!);
             using var p = Theme.RoundRect(bottom, S(8));
             bool accent = waiting != null;
-            using var fill = new SolidBrush(accent ? Theme.Accent : hit == _hoverHit ? Theme.Mix(Theme.CardHover, Theme.Text, 0.06) : Theme.CardHover);
+            using var fill = new SolidBrush(accent ? Theme.Accent : hit == _hoverHit ? Theme.Mix(Theme.Text, Theme.CardHover, 0.06) : Theme.CardHover);
             g.FillPath(fill, p);
             if (!accent) { using var pen = new Pen(Theme.Border, S(1)); g.DrawPath(pen, p); }
             TextRenderer.DrawText(g, label, _fCtl, bottom, accent ? Theme.OnAccent : Theme.Text, One | TextFormatFlags.HorizontalCenter);
@@ -502,10 +507,10 @@ internal sealed class SettingsForm : Form
         int tx = r.X + S(24), tw = r.Width - controlW - S(48) - S(16);
         if (row.Desc != null)
         {
-            bool two = DescLines(row) > 1;
+            int nLines = DescLines(row); bool two = nLines > 1;
             TextRenderer.DrawText(g, row.Title, _fRow, new Rectangle(tx, r.Y + S(16), tw, S(26)), Theme.Text, One | TextFormatFlags.NoPadding);
             if (two)
-                TextRenderer.DrawText(g, row.Desc, _fDesc, new Rectangle(tx, r.Y + S(44), tw, S(42)), Theme.Dim,
+                TextRenderer.DrawText(g, row.Desc, _fDesc, new Rectangle(tx, r.Y + S(44), tw, S(20) * nLines), Theme.Dim,
                     TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | TextFormatFlags.Top | TextFormatFlags.NoPadding);
             else TextRenderer.DrawText(g, row.Desc, _fDesc, new Rectangle(tx, r.Y + S(44), tw, S(24)), Theme.Dim, One | TextFormatFlags.NoPadding);
         }
@@ -521,7 +526,7 @@ internal sealed class SettingsForm : Form
                 int hit = AddHit(Rectangle.Inflate(sw, S(6), S(8)), () => { t.Set(!t.Get()); Invalidate(); });
                 using (var p = Theme.RoundRect(sw, S(12)))
                 {
-                    using var b = new SolidBrush(on ? Theme.Accent : hit == _hoverHit ? Theme.Mix(Theme.Track, Theme.Text, 0.1) : Theme.Track);
+                    using var b = new SolidBrush(on ? Theme.Accent : hit == _hoverHit ? Theme.Mix(Theme.Text, Theme.Track, 0.1) : Theme.Track);
                     g.FillPath(b, p);
                 }
                 int k = S(16), kx = on ? sw.Right - S(4) - k : sw.X + S(4);
@@ -574,7 +579,9 @@ internal sealed class SettingsForm : Form
                     }
                     TextRenderer.DrawText(g, glyph, _fCtl, inner, Theme.Text, One | TextFormatFlags.HorizontalCenter);
                 }
-                TextRenderer.DrawText(g, st.Value(), _fCtl, new Rectangle(minus.Right, all.Y, plus.X - minus.Right, all.Height), Theme.Text, One | TextFormatFlags.HorizontalCenter);
+                var valueR = new Rectangle(minus.Right, all.Y, plus.X - minus.Right, all.Height);
+                if (st.Edit != null && st.Enabled?.Invoke() != false) AddHit(Rectangle.Inflate(valueR, 0, -S(3)), () => BeginEdit(st, valueR));
+                TextRenderer.DrawText(g, st.Value(), _fCtl, valueR, Theme.Text, One | TextFormatFlags.HorizontalCenter);
                 break;
             }
             case Button b:
@@ -584,7 +591,7 @@ internal sealed class SettingsForm : Form
                 bool done = IsFlashing(b);
                 using (var p = Theme.RoundRect(br, S(8)))
                 {
-                    using var fill = new SolidBrush(hit == _hoverHit && !done ? Theme.Mix(Theme.CardHover, Theme.Text, 0.06) : Theme.CardHover);
+                    using var fill = new SolidBrush(hit == _hoverHit && !done ? Theme.Mix(Theme.Text, Theme.CardHover, 0.06) : Theme.CardHover);
                     g.FillPath(fill, p);
                     using var pen = new Pen(done ? Theme.Ok : Theme.Border, S(done ? 2 : 1));
                     g.DrawPath(pen, p);
@@ -593,6 +600,42 @@ internal sealed class SettingsForm : Form
                 break;
             }
         }
+    }
+
+    // ── Saisie directe dans un champ − / + : un petit champ de texte posé sur la valeur ───────────────
+    TextBox? _edit;
+
+    void BeginEdit(Stepper st, Rectangle r)
+    {
+        CloseEdit(true);
+        var tb = new TextBox
+        {
+            Bounds = new Rectangle(r.X + S(4), r.Y + (r.Height - _fCtl!.Height - S(2)) / 2, r.Width - S(8), _fCtl.Height + S(2)),
+            BorderStyle = BorderStyle.None, BackColor = Theme.Card, ForeColor = Theme.Text, Font = _fCtl,
+            TextAlign = HorizontalAlignment.Center, Text = (st.EditText ?? st.Value)(),
+        };
+        tb.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; CloseEdit(true); }
+            else if (e.KeyCode == Keys.Escape) { e.SuppressKeyPress = true; CloseEdit(false); }
+        };
+        tb.LostFocus += (_, _) => CloseEdit(true);
+        _edit = tb; _editStepper = st;
+        Controls.Add(tb);
+        tb.Focus(); tb.SelectAll();
+    }
+
+    Stepper? _editStepper;
+
+    void CloseEdit(bool commit)
+    {
+        if (_edit is not { } tb) return;
+        var st = _editStepper; string text = tb.Text;
+        _edit = null; _editStepper = null;
+        Controls.Remove(tb);
+        tb.Dispose();
+        if (commit && st?.Edit != null && text.Trim().Length > 0) st.Edit(text.Trim());   // texte invalide : on garde l'ancienne valeur
+        Invalidate();
     }
 
     int ChoiceWidth(Graphics g, Choice c) =>

@@ -268,6 +268,37 @@ internal sealed partial class TrayApp
 
     static string Usd(double v) => v < 10 ? $"${v:0.00}" : $"${v:0}";
 
+    // ── Saisie directe : on peut taper la valeur au lieu de cliquer sur − et + ──────────────────────
+    static bool TryPercent(string s, out double v)
+    {
+        s = s.Replace("%", "").Replace(',', '.').Trim();
+        return double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v) && v >= 0 && v <= 100;
+    }
+
+    /// <summary>« 13:15 », « 13h15 » ou « 13 » : la prochaine fois que l'horloge affichera cette heure.</summary>
+    static bool TryClock(string s, out DateTime next)
+    {
+        next = default;
+        s = s.Trim().Replace('h', ':').Replace('H', ':');
+        if (s.EndsWith(':')) s += "00";
+        if (!s.Contains(':')) s += ":00";
+        if (!TimeSpan.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, out var t) || t < TimeSpan.Zero || t >= TimeSpan.FromHours(24)) return false;
+        next = DateTime.Today + t;
+        if (next < DateTime.Now) next = next.AddDays(1);
+        return true;
+    }
+
+    /// <summary>Une date avec ou sans heure (« 28/12 », « 28/12 06:00 »), sinon une heure seule.</summary>
+    static bool TryWhen(string s, out DateTime when)
+    {
+        if (DateTime.TryParse(s, L.Culture, System.Globalization.DateTimeStyles.None, out when))
+        {
+            if (when < DateTime.Now && when.Year == DateTime.Now.Year && when.Date != DateTime.Today) { try { when = when.AddYears(1); } catch { } }
+            return true;
+        }
+        return TryClock(s, out when);
+    }
+
     static string In(TimeSpan d) => d.TotalHours >= 1 ? $"{(int)d.TotalHours} h {d.Minutes:00}" : $"{Math.Max(0, d.Minutes)} min";
 
     /// <summary>Ligne « Selon BgWatch » : ce que l'agent affiche aujourd'hui, et d'où vient le chiffre.</summary>
@@ -301,16 +332,24 @@ internal sealed partial class TrayApp
         string pct = remaining ? L.T("% restant", "% left") : L.T("% utilisé", "% used");
 
         yield return new SettingsForm.Stepper(L.T($"Session (5 h) : {pct}", $"Session (5 h): {pct}"),
-            L.T("Maj+clic sur − ou + : pas plus grand", "Shift+click on − or +: bigger steps"),
-            () => Shown(d.Five), (dir, big) => { d.Five = Step(d.Five, dir, big); d.SavedAt = null; }) { Enabled = five };
+            L.T("Cliquez sur la valeur pour la taper. Maj+clic sur − ou + : pas plus grand", "Click the value to type it. Shift+click on − or +: bigger steps"),
+            () => Shown(d.Five), (dir, big) => { d.Five = Step(d.Five, dir, big); d.SavedAt = null; },
+            t => { if (!TryPercent(t, out var v)) return false; d.Five = remaining ? 100 - v : v; d.SavedAt = null; return true; },
+            () => Math.Round(remaining ? 100 - d.Five : d.Five).ToString()) { Enabled = five };
         yield return new SettingsForm.Stepper(L.T("Session (5 h) : remise à zéro", "Session (5 h): resets"), null,
             () => $"{d.FiveReset:HH:mm} ({In(d.FiveReset - DateTime.Now)})",
-            (dir, big) => { d.FiveReset = d.FiveReset.AddMinutes(dir * (big ? 60 : 15)); Clamp5(); d.SavedAt = null; }) { Enabled = five };
+            (dir, big) => { d.FiveReset = d.FiveReset.AddMinutes(dir * (big ? 60 : 15)); Clamp5(); d.SavedAt = null; },
+            t => { if (!TryClock(t, out var n)) return false; d.FiveReset = n; Clamp5(); d.SavedAt = null; return true; },
+            () => d.FiveReset.ToString("HH:mm")) { Enabled = five };
         yield return new SettingsForm.Stepper(L.T($"Semaine : {pct}", $"Week: {pct}"), null,
-            () => Shown(d.Week), (dir, big) => { d.Week = Step(d.Week, dir, big); d.SavedAt = null; });
+            () => Shown(d.Week), (dir, big) => { d.Week = Step(d.Week, dir, big); d.SavedAt = null; },
+            t => { if (!TryPercent(t, out var v)) return false; d.Week = remaining ? 100 - v : v; d.SavedAt = null; return true; },
+            () => Math.Round(remaining ? 100 - d.Week : d.Week).ToString());
         yield return new SettingsForm.Stepper(L.T("Semaine : remise à zéro", "Week: resets"), null,
             () => d.WeekReset.ToString("ddd HH:mm", L.Culture),
-            (dir, big) => { d.WeekReset = d.WeekReset.AddHours(dir * (big ? 24 : 1)); ClampWeek(); d.SavedAt = null; });
+            (dir, big) => { d.WeekReset = d.WeekReset.AddHours(dir * (big ? 24 : 1)); ClampWeek(); d.SavedAt = null; },
+            t => { if (!TryWhen(t, out var n)) return false; d.WeekReset = n; ClampWeek(); d.SavedAt = null; return true; },
+            () => d.WeekReset.ToString("g", L.Culture));
     }
 
     SettingsForm.Row[] ClaudeQuotaRows()
@@ -361,8 +400,10 @@ internal sealed partial class TrayApp
                     : L.T("Saisissez votre usage du mois", "Enter this month's usage"),
                 () => QuotaOf(id) is QuotaReport q ? $"{L.T("mois", "month")} {QuotaValue(q.SevenDay)}" : null),
             new SettingsForm.Stepper(L.T("Mois : % utilisé", "Month: % used"),
-                L.T($"Sur la page d'usage de votre compte {name}. Maj+clic : pas plus grand", $"On your {name} account's usage page. Shift+click: bigger steps"),
-                () => Fmt.Percent(d.Week), (dir, big) => { d.Week = Math.Clamp(d.Week + dir * (big ? 10 : 1), 0, 100); d.SavedAt = null; }),
+                L.T($"Sur la page d'usage de votre compte {name}. Cliquez sur la valeur pour la taper. Maj+clic : pas plus grand", $"On your {name} account's usage page. Click the value to type it. Shift+click: bigger steps"),
+                () => Fmt.Percent(d.Week), (dir, big) => { d.Week = Math.Clamp(d.Week + dir * (big ? 10 : 1), 0, 100); d.SavedAt = null; },
+                t => { if (!TryPercent(t, out var v)) return false; d.Week = v; d.SavedAt = null; return true; },
+                () => Math.Round(d.Week).ToString()),
             new SettingsForm.Stepper(L.T("Mois : remise à zéro", "Month: resets"),
                 L.T("Le jour où votre quota se renouvelle. Maj+clic : une semaine", "The day your quota renews. Shift+click: one week"),
                 () => d.WeekReset.ToString("d MMM", L.Culture),
@@ -371,7 +412,14 @@ internal sealed partial class TrayApp
                     var n = d.WeekReset.AddDays(dir * (big ? 7 : 1));
                     d.WeekReset = n <= DateTime.Now ? DateTime.Now.Date.AddDays(1) : n > DateTime.Now.AddDays(33) ? DateTime.Now.AddDays(33).Date : n;
                     d.SavedAt = null;
-                }),
+                },
+                t =>
+                {
+                    if (!TryWhen(t, out var n)) return false;
+                    d.WeekReset = n.Date <= DateTime.Now.Date ? DateTime.Now.Date.AddDays(1) : n.Date > DateTime.Now.AddDays(33).Date ? DateTime.Now.AddDays(33).Date : n.Date;
+                    d.SavedAt = null; return true;
+                },
+                () => d.WeekReset.ToString("d", L.Culture)),
             new SettingsForm.Button(L.T("Enregistrer ces chiffres", "Save these figures"),
                 L.T("Sans enregistrement, la jauge garde l'ancien chiffre", "Without saving, the gauge keeps the old figure"),
                 L.T("Enregistrer", "Save"), () => SaveQuotaDraft(id, withFive: false), L.T("Enregistré ✓", "Saved ✓")),

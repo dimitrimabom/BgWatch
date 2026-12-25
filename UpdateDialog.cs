@@ -13,6 +13,28 @@ internal sealed class UpdateDialog : Form
     readonly string _title, _sub;
     Rectangle _toggle, _later, _now;
     int _hover = -1;
+    UpdateStatus? _status;
+    bool _busy;
+
+    /// <summary>L'utilisateur a demandé « Mettre à jour maintenant » : l'installation se suit dans cette fenêtre.</summary>
+    public event Action? InstallRequested;
+
+    /// <summary>État de l'installation (téléchargement, vérification, erreur), affiché à la place des boutons.</summary>
+    public void SetProgress(UpdateStatus? st)
+    {
+        _status = st;
+        _busy = _busy && st?.Kind == UpdateKind.Busy;
+        Invalidate();
+    }
+
+    void StartInstall()
+    {
+        if (_busy) return;
+        _busy = true;
+        _status = new(L.T("Préparation…", "Getting ready…"), null, UpdateKind.Busy);
+        Invalidate();
+        InstallRequested?.Invoke();
+    }
 
     /// <summary>Le réglage « installer sans me demander » tel que coché dans la fenêtre.</summary>
     public bool AutoInstall => _auto;
@@ -63,11 +85,11 @@ internal sealed class UpdateDialog : Form
     {
         base.OnKeyDown(e);
         // Fenêtre non bloquante : on ferme nous-mêmes, en gardant la réponse pour l'appelant.
-        if (e.KeyCode == Keys.Enter) { DialogResult = DialogResult.Yes; Close(); }
+        if (e.KeyCode == Keys.Enter) StartInstall();
         else if (e.KeyCode == Keys.Escape) { DialogResult = DialogResult.No; Close(); }
     }
 
-    int HitTest(Point p) => _now.Contains(p) ? 0 : _later.Contains(p) ? 1 : _toggle.Contains(p) ? 2 : -1;
+    int HitTest(Point p) => _busy ? -1 : _now.Contains(p) ? 0 : _later.Contains(p) ? 1 : _toggle.Contains(p) ? 2 : -1;
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
@@ -88,7 +110,7 @@ internal sealed class UpdateDialog : Form
         base.OnMouseClick(e);
         switch (HitTest(e.Location))
         {
-            case 0: DialogResult = DialogResult.Yes; Close(); break;
+            case 0: StartInstall(); break;
             case 1: DialogResult = DialogResult.No; Close(); break;
             case 2: _auto = !_auto; Invalidate(); break;
         }
@@ -113,6 +135,29 @@ internal sealed class UpdateDialog : Form
         using (var pen = new Pen(Theme.Border, 1)) { g.FillPath(b, p); g.DrawPath(pen, p); }
         TextRenderer.DrawText(g, L.T("Nouveautés", "What's new"), fHead, new Rectangle(card.X + S(16), card.Y + S(10), w - S(32), S(24)), Theme.Sub, One);
 
+        int by = ClientSize.Height - S(24) - S(36);
+        if (_busy || _status is { Kind: UpdateKind.Error })
+        {
+            // Installation en cours (ou échec) : l'état prend la place de l'interrupteur et des boutons.
+            _toggle = _later = _now = Rectangle.Empty;
+            var st = _status!;
+            string head = st.Text + (st.Percent is double pc ? $"  {pc:0} %" : "");
+            TextRenderer.DrawText(g, head, fBold, new Rectangle(pad, S(322), w, S(24)), st.Kind == UpdateKind.Error ? Theme.Err : Theme.Text, One);
+            if (st.Detail != null) TextRenderer.DrawText(g, st.Detail, fSub, new Rectangle(pad, S(346), w, S(22)), Theme.Sub, One);
+            var track = new Rectangle(pad, by + S(15), w, S(6));
+            using (var tp = Theme.RoundRect(track, S(3))) using (var tb = new SolidBrush(Theme.Track)) g.FillPath(tb, tp);
+            int fillW = st.Percent is double pp ? (int)(track.Width * Math.Clamp(pp, 0, 100) / 100)
+                : track.Width / 4;
+            int fx = st.Percent is null ? track.X + (int)((track.Width - fillW) * (0.5 + 0.5 * Math.Sin(Environment.TickCount / 300.0))) : track.X;
+            if (st.Kind == UpdateKind.Busy && fillW > S(4))
+            {
+                using var bp = Theme.RoundRect(new Rectangle(fx, track.Y, fillW, track.Height), S(3));
+                using var bb = new SolidBrush(Theme.Accent);
+                g.FillPath(bb, bp);
+            }
+            if (st.Kind != UpdateKind.Error) return;
+        }
+
         // Interrupteur « installer sans me demander ».
         _toggle = new Rectangle(pad, S(324), w, S(28));
         var sw = new Rectangle(pad, S(326), S(40), S(24));
@@ -123,7 +168,6 @@ internal sealed class UpdateDialog : Form
         TextRenderer.DrawText(g, L.T("Installer les prochaines mises à jour sans me demander", "Install future updates without asking"), fSub,
             new Rectangle(pad + S(52), S(324), w - S(52), S(28)), Theme.Sub, One);
 
-        int by = ClientSize.Height - S(24) - S(36);
         string now = L.T("Mettre à jour maintenant", "Update now"), later = L.T("Plus tard", "Later");
         int nw = TextRenderer.MeasureText(g, now, fBold).Width + S(40), lw = TextRenderer.MeasureText(g, later, fBold).Width + S(32);
         _now = new Rectangle(ClientSize.Width - pad - nw, by, nw, S(36));
@@ -134,7 +178,7 @@ internal sealed class UpdateDialog : Form
         void Btn(Rectangle r, string text, bool accent, bool hover)
         {
             using var path = Theme.RoundRect(r, S(8));
-            using var fill = new SolidBrush(accent ? (hover ? ControlPaint.Light(Theme.Accent, 0.15f) : Theme.Accent) : hover ? Theme.Mix(Theme.CardHover, Theme.Text, 0.06) : Theme.CardHover);
+            using var fill = new SolidBrush(accent ? (hover ? ControlPaint.Light(Theme.Accent, 0.15f) : Theme.Accent) : hover ? Theme.Mix(Theme.Text, Theme.CardHover, 0.06) : Theme.CardHover);
             g.FillPath(fill, path);
             if (!accent) { using var pen = new Pen(Theme.Border); g.DrawPath(pen, path); }
             TextRenderer.DrawText(g, text, fBold, r, accent ? Theme.OnAccent : Theme.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
