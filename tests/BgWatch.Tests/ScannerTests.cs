@@ -18,6 +18,30 @@ public class ScannerTests
         Assert.Equal(expected, Scanner.CommandWords(command).ToArray());
 
     [Theory]
+    [InlineData(false, false, true)]  // orphelin : à rattacher
+    [InlineData(true, true, true)]    // enfant d'un shell non reconnu comme lanceur : à rattacher
+    [InlineData(true, false, false)]  // enfant d'un autre programme (npm → node) : suite de la tâche du parent
+    public void CanAdopt_orphan_or_child_of_a_shell(bool parentExists, bool parentIsShell, bool expected) =>
+        Assert.Equal(expected, Scanner.CanAdopt(parentExists, parentIsShell));
+
+    [Fact]
+    public void UnderTrackedJob_finds_a_tracked_ancestor()
+    {
+        var parents = new Dictionary<uint, uint> { [4] = 3, [3] = 2, [2] = 1 };
+        uint? ParentOf(uint p) => parents.TryGetValue(p, out var x) ? x : null;
+        Assert.True(Scanner.UnderTrackedJobCore(4, ParentOf, p => p == 2));
+        Assert.False(Scanner.UnderTrackedJobCore(4, ParentOf, p => p == 9));
+        Assert.False(Scanner.UnderTrackedJobCore(1, ParentOf, p => true));
+    }
+
+    [Fact]
+    public void UnderTrackedJob_stops_on_a_parent_loop()
+    {
+        uint? Loop(uint p) => p == 1 ? 2u : 1u;
+        Assert.False(Scanner.UnderTrackedJobCore(1, Loop, _ => false));
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("   ")]
     [InlineData(";;&&||")]

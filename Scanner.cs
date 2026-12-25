@@ -434,14 +434,22 @@ internal sealed class Scanner
             _known.Remove(pid);
         }
 
+        bool UnderTrackedJob(Native.ProcEntry e) => UnderTrackedJobCore(e.Pid,
+            pid => byPid.TryGetValue(pid, out var x) && byPid.ContainsKey(x.Ppid) ? x.Ppid : null,
+            pid => byPid.TryGetValue(pid, out var a) && get(a) is { Valid: true } ap && current.ContainsKey($"{pid}:{ap.Creation}"));
+
         var pending = _hookInbox.Unassigned.Where(e => now - e.TimeUtc > TimeSpan.FromSeconds(2)).ToList();
         if (pending.Count > 0)
             foreach (var e in entries)
             {
-                if (_adopted.ContainsKey(e.Pid) || byPid.ContainsKey(e.Ppid) || Shells.IsShell(e.Name)
-                    || Shells.IsIgnoredChild(e.Name) || e.Pid == _selfPid) continue;
+                // Orphelin, ou enfant d'un shell que BgWatch ne reconnaît pas comme lanceur de Claude
+                // (journal du 23-24/12 : dans 3 cas sur 4 aucun lanceur n'était visible). Le hook confirme plus bas.
+                bool parentExists = byPid.TryGetValue(e.Ppid, out var parentEntry);
+                if (_adopted.ContainsKey(e.Pid) || !CanAdopt(parentExists, parentExists && Shells.IsShell(parentEntry.Name))
+                    || Shells.IsShell(e.Name) || Shells.IsIgnoredChild(e.Name) || e.Pid == _selfPid) continue;
                 var p = get(e);
                 if (!p.Valid || current.ContainsKey($"{e.Pid}:{p.Creation}")) continue;
+                if (parentExists && UnderTrackedJob(e)) continue; // déjà affiché par la tâche de son ancêtre
                 var created = DateTime.FromFileTimeUtc(p.Creation);
                 string exe = Path.GetFileNameWithoutExtension(e.Name);
                 var ev = pending.FirstOrDefault(h => (created - h.TimeUtc).TotalSeconds is >= -1 and <= 8
@@ -460,6 +468,25 @@ internal sealed class Scanner
             var snap = BuildJob(e, p, e, p, kids, get, ts, claude: true);
             current[snap.Key] = snap;
         }
+    }
+
+    /// <summary>
+    /// Un processus peut être rattaché à une commande annoncée par Claude s'il est orphelin
+    /// ou si son parent est un shell (que BgWatch n'a pas reconnu comme lanceur de Claude).
+    /// Sous un autre programme (npm → node), c'est une suite de la tâche du parent : on n'y touche pas.
+    /// </summary>
+    internal static bool CanAdopt(bool parentExists, bool parentIsShell) => !parentExists || parentIsShell;
+
+    /// <summary>Un ancêtre de ce processus est déjà une tâche affichée.</summary>
+    internal static bool UnderTrackedJobCore(uint pid, Func<uint, uint?> parentOf, Func<uint, bool> isTracked)
+    {
+        uint? cur = parentOf(pid);
+        for (int i = 0; i < 16 && cur is uint c && c != 0; i++)
+        {
+            if (isTracked(c)) return true;
+            cur = parentOf(c);
+        }
+        return false;
     }
 
     /// <summary>Premier mot de chaque commande d'une ligne (« sleep 40; python x.py | tee » → sleep, python, tee).</summary>
