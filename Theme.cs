@@ -95,17 +95,20 @@ internal static class IconRenderer
         var rect = new RectangleF(4, 4, 24, 24);
         var fg = light ? Color.FromArgb(0x1f, 0x1f, 0x1f) : Color.White;
 
+        var accent = light ? Color.FromArgb(0x2f, 0x5f, 0xd0) : Color.FromArgb(0x7a, 0xa7, 0xff);
+        var trackColor = light ? Color.FromArgb(0xb4, 0xbe, 0xcc) : Color.FromArgb(0x5a, 0x65, 0x78);
+        using (var track = new Pen(trackColor, 4f)) g.DrawEllipse(track, rect);
+
         if (count == 0)
         {
-            using var idle = new Pen(Color.FromArgb(light ? 140 : 170, fg), 3.2f);
-            g.DrawEllipse(idle, rect);
-            using var dot = new SolidBrush(Color.FromArgb(light ? 140 : 170, fg));
-            g.FillEllipse(dot, 13, 13, 6, 6);
+            // Rien en cours : le logo de l'appli (anneau bleu ouvert et point au centre).
+            using var arc = new Pen(accent, 4f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            g.DrawArc(arc, rect, -90, 250);
+            using var dot = new SolidBrush(accent);
+            g.FillEllipse(dot, 12, 12, 8, 8);
             return bmp;
         }
 
-        using (var track = new Pen(Color.FromArgb(70, fg), 4f)) g.DrawEllipse(track, rect);
-        var accent = light ? Color.FromArgb(0x2f, 0x5f, 0xd0) : Theme.Accent;
         using (var pen = new Pen(accent, 4f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
         {
             if (pct is double p) g.DrawArc(pen, rect, -90, (float)Math.Max(10, p * 3.6));
