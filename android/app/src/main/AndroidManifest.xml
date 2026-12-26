@@ -37,6 +37,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="bgwatch" android:host="pair" />
             </intent-filter>
+            <!-- Lien https du QR code unique : l'appareil photo ouvre l'appli si elle est installée (vérifié par assetlinks.json), sinon la page de jumelage. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="bgwatch.vercel.app" android:path="/pair" />
+            </intent-filter>
         </activity>
 
         <activity
