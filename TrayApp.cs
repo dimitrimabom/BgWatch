@@ -133,6 +133,10 @@ internal sealed partial class TrayApp : ApplicationContext
                     L.T($"Version précédente : {_settings.UpdatedFrom}", $"Previous version: {_settings.UpdatedFrom}"), ToolTipIcon.Info);
             _settings.UpdatedFrom = null;
             _settings.Save();
+            // Mise à jour terminée : la nouvelle version s'ouvre sur le panneau.
+            var shown = new System.Windows.Forms.Timer { Interval = 2500 };
+            shown.Tick += (_, _) => { shown.Dispose(); ShowPopup(); };
+            shown.Start();
         }
         else if (!autostart)
             _icon.ShowBalloonTip(5000, L.T("BgWatch est actif", "BgWatch is running"),

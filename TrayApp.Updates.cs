@@ -139,6 +139,7 @@ internal sealed partial class TrayApp
             SetUpdateStatus(new(L.T($"Installation de la version {v}…", $"Installing version {v}…"), null, UpdateKind.Busy,
                 L.T("BgWatch va se fermer puis redémarrer tout seul.", "BgWatch will close and restart by itself.")));
             await Task.Delay(1800); // le temps de lire le message
+            _updateDialog?.Close(); // la fenêtre de mise à jour se ferme ; la nouvelle version ouvre le panneau en démarrant
             Updater.RunInstaller(path); // l'installateur ferme BgWatch puis relance la nouvelle version
         }
         catch (Exception ex)
