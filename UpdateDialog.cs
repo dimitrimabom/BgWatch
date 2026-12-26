@@ -23,15 +23,20 @@ internal sealed class UpdateDialog : Form
     public void SetProgress(UpdateStatus? st)
     {
         _status = st;
-        _busy = _busy && st?.Kind == UpdateKind.Busy;
+        _busy = st?.Kind == UpdateKind.Busy;
+        _wave.Enabled = _busy && st?.Percent == null;
         Invalidate();
     }
+
+    /// <summary>Fait glisser la barre quand on ne connaît pas l'avancement (installation) : la fenêtre reste vivante jusqu'au redémarrage.</summary>
+    readonly System.Windows.Forms.Timer _wave = new() { Interval = 40 };
 
     void StartInstall()
     {
         if (_busy) return;
         _busy = true;
         _status = new(L.T("Préparation…", "Getting ready…"), null, UpdateKind.Busy);
+        _wave.Enabled = true;
         Invalidate();
         InstallRequested?.Invoke();
     }
@@ -46,6 +51,7 @@ internal sealed class UpdateDialog : Form
 
     public UpdateDialog(Version version, DateTime? published, string current, string notes, bool autoInstall)
     {
+        _wave.Tick += (_, _) => Invalidate();
         Text = L.T("Mise à jour de BgWatch", "BgWatch update");
         Icon = AppIcon.Get();
         AutoScaleMode = AutoScaleMode.None;

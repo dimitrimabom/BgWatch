@@ -103,6 +103,9 @@ internal static class Program
             string notes = UpdateDialog.CleanNotes("La fenêtre de mise à jour montre la version et ce qu'elle change, puis « Mettre à jour maintenant » ou « Plus tard ».\nChaque bouton des réglages confirme le clic.\n\nCorrectif : un quota estimé au-dessus de 100 % s'affiche « ≥ 100 % ».");
             using var uf = new UpdateDialog(new Version(2, 15, 0), new DateTime(2026, 12, 23, 9, 0, 0, DateTimeKind.Utc), "2.14.1", notes, false);
             uf.ShowInTaskbar = false; uf.Opacity = 0; uf.Show(); Application.DoEvents();
+            if (args.Contains("--downloading")) uf.SetProgress(new UpdateStatus(L.T("Téléchargement de la version 2.15.0", "Downloading version 2.15.0"), 42, UpdateKind.Busy, "17 Mo / 40 Mo"));
+            if (args.Contains("--installing")) uf.SetProgress(new UpdateStatus(L.T("Installation de la version 2.15.0…", "Installing version 2.15.0…"), null, UpdateKind.Busy, L.T("BgWatch va se fermer puis redémarrer tout seul.", "BgWatch will close and restart by itself.")));
+            Application.DoEvents();
             using var bmp = new Bitmap(uf.Width, uf.Height);
             uf.DrawToBitmap(bmp, new Rectangle(Point.Empty, bmp.Size));
             bmp.Save(args[ru + 1]);
