@@ -3,11 +3,12 @@ namespace BgWatch;
 internal sealed partial class TrayApp
 {
     // ── Réglages ─────────────────────────────────────────────────────────────────────────────────────
-    // Ordre des pages : Général, Panneau, Tâches, Quotas, Sur ce PC, Téléphone, Agents.
-    const int QuotaSection = 3;
-    const int NotificationsIndex = 4;
-    const int PhoneIndex = 5;
-    const int AgentsIndex = 6;
+    // Pages : 0 Réglages (courte), 1 Quotas, 2 Alertes en détail, 3 Téléphone, 4 Agents IA.
+    const int QuotaSection = 1;
+    const int NotificationsIndex = 2;
+    const int PhoneIndex = 3;
+    const int AgentsIndex = 4;
+    bool _advancedOpen;
     static string GroupApp => L.T("Application", "Application");
     static string GroupWatch => L.T("Surveillance", "Monitoring");
     static string GroupAlerts => L.T("Alertes", "Alerts");
@@ -75,106 +76,95 @@ internal sealed partial class TrayApp
         void Save() => _settings.Save();
         int[] lingerVals = [6, 30, 120];
         int[] dayVals = [1, 7, 30];
+        int[] stuckVals = [0, 5, 10, 30];
+        bool Adv() => _advancedOpen;
+        SettingsForm.Row V(SettingsForm.Row r) => r with { Visible = Adv };
+        SettingsForm.Row Go(string title, int page) =>
+            V(new SettingsForm.Button(title, null, L.T("Ouvrir", "Open"), () => SettingsForm.Open?.ShowSection(page), ""));
+
+        var main = new SettingsForm.Section(L.T("Réglages", "Settings"), "\uE713",
+        [
+            // ── Alertes ────────────────────────────────────────────────────────────────────────────
+            new SettingsForm.Heading(GroupAlerts),
+            new SettingsForm.Toggle(L.T("Une tâche se termine", "A task finishes"), null,
+                () => _settings.Notify, v => { _settings.Notify = v; Save(); }),
+            new SettingsForm.Toggle(L.T("Une tâche échoue", "A task fails"), null,
+                () => _settings.NotifyFailuresAlways, v => { _settings.NotifyFailuresAlways = v; Save(); }),
+            new SettingsForm.Toggle(L.T("Un agent attend ma réponse", "An agent is waiting for me"), null,
+                () => _settings.NotifyClaudeWaiting, v => { _settings.NotifyClaudeWaiting = v; Save(); }),
+            // ── Application ────────────────────────────────────────────────────────────────────────
+            new SettingsForm.Heading(GroupApp),
+            new SettingsForm.VersionRow(L.T("Version", "Version")),
+            new SettingsForm.Toggle(L.T("Lancer avec Windows", "Start with Windows"), null,
+                Startup.IsEnabled, v =>
+                {
+                    try { Startup.Set(v); }
+                    catch (Exception ex) { Log.Error(ex); MessageBox.Show(L.T("Impossible de modifier le démarrage automatique : ", "Could not change the startup setting: ") + ex.Message, "BgWatch"); }
+                }),
+            new SettingsForm.Toggle(L.T("Installer les mises à jour seul", "Install updates by itself"), null,
+                () => _settings.AutoUpdate, v => { _settings.AutoUpdate = v; Save(); }),
+            // ── Avancé (replié) ────────────────────────────────────────────────────────────────────
+            new SettingsForm.Fold(L.T("Avancé", "Advanced"), Adv, () => _advancedOpen = !_advancedOpen),
+            V(new SettingsForm.Toggle(L.T("Grouper par projet", "Group by project"), null,
+                () => _settings.GroupByProject, v => { _settings.GroupByProject = v; Save(); PushToList(); })),
+            V(new SettingsForm.Toggle(L.T("Détail technique sous chaque tâche", "Technical detail under each task"), null,
+                () => _settings.CardDetails, v => { _settings.CardDetails = v; Save(); PushToList(); })),
+            V(new SettingsForm.Toggle(L.T("Suivre les scripts sans fenêtre", "Track windowless scripts"), null,
+                () => _settings.IncludeNonInteractive, v => { _settings.IncludeNonInteractive = v; Save(); })),
+            V(new SettingsForm.Cycle(L.T("Tâche « bloquée » après", "Task “stuck” after"), null,
+                [L.T("Jamais", "Never"), "5 min", "10 min", "30 min"],
+                () => Math.Max(0, Array.IndexOf(stuckVals, _settings.StuckMinutes)),
+                i => { _settings.StuckMinutes = stuckVals[i]; Save(); PushToList(); })),
+            V(new SettingsForm.Cycle(L.T("Garder l'historique", "Keep history"), null,
+                [L.T("Aujourd'hui", "Today"), L.T("7 jours", "7 days"), L.T("30 jours", "30 days")],
+                () => Math.Max(0, Array.IndexOf(dayVals, _settings.HistoryDays)),
+                i => { _settings.HistoryDays = dayVals[i]; Save(); var k = HistoryStore.Trim(_today, dayVals[i]); _today.Clear(); _today.AddRange(k); HistoryStore.Save(_today); PushToList(); })),
+            V(new SettingsForm.Cycle(L.T("Tâche finie visible", "Finished task visible"), null,
+                ["6 s", "30 s", "2 min"],
+                () => Math.Max(0, Array.IndexOf(lingerVals, _settings.FinishedLingerSeconds)),
+                i => { _settings.FinishedLingerSeconds = lingerVals[i]; Save(); })),
+            V(new SettingsForm.Cycle(L.T("Résumé chaque jour à", "Daily summary at"), null,
+                [L.T("Jamais", "Never"), "17 h", "18 h", "19 h", "20 h"],
+                () => Math.Max(0, Array.IndexOf(DaySummary.Hours, _settings.DailySummaryHour)),
+                i =>
+                {
+                    _settings.DailySummaryHour = DaySummary.Hours[i];
+                    // Heure déjà passée : le premier bilan viendra demain, pas tout de suite.
+                    if (i > 0 && DateTime.Now.Hour >= DaySummary.Hours[i]) _settings.DailySummaryShown = DateTime.Now.ToString("yyyy-MM-dd");
+                    Save();
+                })),
+            V(new SettingsForm.Toggle(L.T("Raccourci Ctrl+Alt+B", "Shortcut Ctrl+Alt+B"), null,
+                () => _settings.Hotkey, v =>
+                {
+                    _settings.Hotkey = v; Save();
+                    if (!_popup.SetHotkey(v))
+                        MessageBox.Show(L.T("Ctrl+Alt+B est déjà utilisé par une autre application.", "Ctrl+Alt+B is already used by another application."), "BgWatch");
+                })),
+            V(new SettingsForm.Toggle(L.T("Panneau épinglé toujours devant", "Pinned panel always on top"), null,
+                () => _settings.PinnedOnTop, v => { _settings.PinnedOnTop = _popup.PinnedOnTop = v; Save(); })),
+            V(new SettingsForm.Button(L.T("Effacer les durées mémorisées", "Clear remembered durations"), null,
+                L.T("Effacer", "Clear"), () =>
+                {
+                    if (MessageBox.Show(L.T("Effacer les durées enregistrées ? Les estimations repartiront de zéro.",
+                            "Clear recorded durations? Estimates will start from scratch."),
+                            "BgWatch", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                        _scanner.ClearHistory();
+                }, "")),
+            Go(L.T("Quotas", "Quotas"), QuotaSection),
+            Go(L.T("Alertes en détail", "Alerts in detail"), NotificationsIndex),
+            Go(L.T("Téléphone", "Phone"), PhoneIndex),
+            Go(L.T("Agents IA", "AI agents"), AgentsIndex),
+            // ── Pied ───────────────────────────────────────────────────────────────────────────────
+            new SettingsForm.Links([
+                (L.T("Signaler un problème", "Report a problem"), () => Updater.OpenUrl(AppInfo.NewIssueUrl())),
+                (L.T("Nouveautés", "What's new"), () => Updater.OpenUrl(AppInfo.ReleasesUrl)),
+                ("GitHub", () => Updater.OpenUrl(AppInfo.RepoUrl)),
+            ]),
+        ]);
 
         var sections = new SettingsForm.Section[]
         {
-            // ── Application ────────────────────────────────────────────────────────────────────────
-            new(L.T("Général", "General"), "\uE713",
-            [
-                new SettingsForm.Heading(L.T("Démarrage", "Startup")),
-                new SettingsForm.Toggle(L.T("Lancer BgWatch au démarrage de Windows", "Start BgWatch with Windows"),
-                    L.T("L'icône apparaît dans la barre des tâches dès l'ouverture de votre session", "The icon appears in the taskbar as soon as you sign in"),
-                    Startup.IsEnabled, v =>
-                    {
-                        try { Startup.Set(v); }
-                        catch (Exception ex) { Log.Error(ex); MessageBox.Show(L.T("Impossible de modifier le démarrage automatique : ", "Could not change the startup setting: ") + ex.Message, "BgWatch"); }
-                    }),
-                new SettingsForm.Heading(L.T("Mises à jour", "Updates")),
-                new SettingsForm.Toggle(L.T("Installer les mises à jour sans me demander", "Install updates without asking"),
-                    L.T("Désactivé : une fenêtre vous montre les nouveautés et vous choisissez quand installer", "Off: a window shows what's new and you choose when to install"),
-                    () => _settings.AutoUpdate, v => { _settings.AutoUpdate = v; Save(); }),
-                new SettingsForm.Info(L.T("Version installée", "Installed version"), () => AppInfo.VersionText, () => null),
-                new SettingsForm.Button(L.T("Rechercher les mises à jour", "Check for updates"),
-                    L.T("BgWatch regarde aussi tout seul, régulièrement", "BgWatch also checks by itself, regularly"),
-                    L.T("Rechercher", "Check"), () => CheckForUpdates(manual: true)),
-                new SettingsForm.Heading(L.T("Apparence", "Appearance")),
-                new SettingsForm.Choice(L.T("Thème", "Theme"), L.T("« Comme Windows » suit le mode clair ou sombre de votre système", "“Like Windows” follows your system's light or dark mode"),
-                    [L.T("Comme Windows", "Like Windows"), L.T("Sombre", "Dark"), L.T("Clair", "Light")],
-                    () => (int)_settings.Theme,
-                    i => { _settings.Theme = (ThemeMode)i; Save(); Theme.Apply(_settings.Theme); RefreshTheme(); }),
-                new SettingsForm.Heading(L.T("Aide", "Help")),
-                new SettingsForm.Button(L.T("Signaler un problème", "Report a problem"),
-                    L.T("Ouvre une issue GitHub, avec la version déjà remplie", "Opens a GitHub issue with the version prefilled"),
-                    L.T("Signaler", "Report"), () => Updater.OpenUrl(AppInfo.NewIssueUrl())),
-                new SettingsForm.Button(L.T("Nouveautés", "What's new"),
-                    L.T("Ce que change chaque version", "What each version changes"),
-                    L.T("Voir", "View"), () => Updater.OpenUrl(AppInfo.ReleasesUrl)),
-                new SettingsForm.Button(L.T("BgWatch sur GitHub", "BgWatch on GitHub"),
-                    L.T("Code source et documentation", "Source code and documentation"),
-                    L.T("Ouvrir", "Open"), () => Updater.OpenUrl(AppInfo.RepoUrl)),
-            ], GroupApp, L.T("Démarrage, apparence, mises à jour et aide.", "Startup, appearance, updates and help.")),
-
-            new(L.T("Panneau", "Panel"), "\uE8A1",
-            [
-                new SettingsForm.Heading(L.T("Fenêtre", "Window")),
-                new SettingsForm.Toggle(L.T("Garder le panneau au-dessus des autres fenêtres", "Keep the panel above other windows"),
-                    L.T("Quand il est épinglé. Sinon il reste ouvert mais peut passer derrière", "When pinned. Otherwise it stays open but can go behind"),
-                    () => _settings.PinnedOnTop, v => { _settings.PinnedOnTop = _popup.PinnedOnTop = v; Save(); }),
-                new SettingsForm.Toggle(L.T("Raccourci clavier Ctrl+Alt+B", "Keyboard shortcut Ctrl+Alt+B"),
-                    _settings.Hotkey && !_popup.HotkeyRegistered
-                        ? L.T("Déjà utilisé par une autre application", "Already used by another application")
-                        : L.T("Ouvre ou ferme le panneau depuis n'importe où", "Opens or closes the panel from anywhere"),
-                    () => _settings.Hotkey, v =>
-                    {
-                        _settings.Hotkey = v; Save();
-                        if (!_popup.SetHotkey(v))
-                            MessageBox.Show(L.T("Ctrl+Alt+B est déjà utilisé par une autre application.", "Ctrl+Alt+B is already used by another application."), "BgWatch");
-                    }),
-                new SettingsForm.Heading(L.T("Tâches en cours", "Running tasks")),
-                new SettingsForm.Toggle(L.T("Regrouper par projet", "Group by project"),
-                    L.T("Un intitulé par projet quand plusieurs projets tournent en même temps", "One heading per project when several projects run at once"),
-                    () => _settings.GroupByProject, v => { _settings.GroupByProject = v; Save(); PushToList(); }),
-                new SettingsForm.Toggle(L.T("Afficher le détail technique sous chaque tâche", "Show technical detail under each task"),
-                    L.T("CPU, mémoire et programme. Dans tous les cas, ils s'affichent en survolant la tâche", "CPU, memory and program. Either way, they show when you hover the task"),
-                    () => _settings.CardDetails, v => { _settings.CardDetails = v; Save(); PushToList(); }),
-                new SettingsForm.Choice(L.T("Garder une tâche terminée à l'écran pendant", "Keep a finished task on screen for"),
-                    L.T("Avant qu'elle ne passe dans l'historique", "Before it moves to the history"),
-                    ["6 s", "30 s", "2 min"],
-                    () => Math.Max(0, Array.IndexOf(lingerVals, _settings.FinishedLingerSeconds)),
-                    i => { _settings.FinishedLingerSeconds = lingerVals[i]; Save(); }),
-                new SettingsForm.Heading(L.T("Historique", "History")),
-                new SettingsForm.Choice(L.T("Conserver l'historique pendant", "Keep the history for"),
-                    L.T("Les tâches plus anciennes sont effacées de ce PC", "Older tasks are deleted from this PC"),
-                    [L.T("Aujourd'hui", "Today"), L.T("7 jours", "7 days"), L.T("30 jours", "30 days")],
-                    () => Math.Max(0, Array.IndexOf(dayVals, _settings.HistoryDays)),
-                    i => { _settings.HistoryDays = dayVals[i]; Save(); var k = HistoryStore.Trim(_today, dayVals[i]); _today.Clear(); _today.AddRange(k); HistoryStore.Save(_today); PushToList(); }),
-            ], GroupApp, L.T("Ce que montre la fenêtre qui s'ouvre depuis l'icône.", "What the window that opens from the icon shows.")),
-
-            // ── Surveillance ───────────────────────────────────────────────────────────────────────
-            new(L.T("Tâches", "Tasks"), "\uE9D9",
-            [
-                new SettingsForm.Heading(L.T("Programmes", "Programs")),
-                new SettingsForm.Toggle(L.T("Suivre aussi les scripts sans fenêtre", "Also track scripts with no window"),
-                    L.T("Commandes lancées en tâche de fond, sans console visible", "Commands started in the background with no visible console"),
-                    () => _settings.IncludeNonInteractive, v => { _settings.IncludeNonInteractive = v; Save(); }),
-                new SettingsForm.Heading(L.T("Tâches bloquées", "Stuck tasks")),
-                new SettingsForm.Choice(L.T("Marquer « peut-être bloquée » après", "Mark “maybe stuck” after"),
-                    L.T("Sans CPU, disque ni nouvelle ligne de sortie (jamais pour un serveur de développement). Montré dans le panneau, sans notification.", "No CPU, disk or new output line (never for a dev server). Shown in the panel, no notification."),
-                    [L.T("Jamais", "Never"), "5 min", "10 min", "30 min"],
-                    () => Math.Max(0, Array.IndexOf(new[] { 0, 5, 10, 30 }, _settings.StuckMinutes)),
-                    i => { _settings.StuckMinutes = new[] { 0, 5, 10, 30 }[i]; Save(); PushToList(); }),
-                new SettingsForm.Heading(L.T("Estimations", "Estimates")),
-                new SettingsForm.Button(L.T("Effacer les durées mémorisées", "Clear remembered durations"),
-                    L.T("BgWatch s'en sert pour estimer l'avancement (« ≈ 60 % ») des commandes qui n'en affichent pas", "BgWatch uses them to estimate progress (“≈ 60%”) for commands that show none"),
-                    L.T("Effacer", "Clear"), () =>
-                    {
-                        if (MessageBox.Show(L.T("Effacer les durées enregistrées ? Les estimations repartiront de zéro.",
-                                "Clear recorded durations? Estimates will start from scratch."),
-                                "BgWatch", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
-                            _scanner.ClearHistory();
-                    }, ""),
-            ], GroupWatch, L.T("Ce que BgWatch surveille sur ce PC. Rien ne quitte votre ordinateur.", "What BgWatch watches on this PC. Nothing leaves your computer.")),
-
+            main,
             QuotaSettingsSection(),
             NotificationsSection(),
             PhoneSection(),
