@@ -43,7 +43,7 @@ internal sealed partial class JobListControl : Control
             return;
         }
         if (h >= 0 && _items[h].Kind == Kind.Quota && OverRefresh(h, e.Location)) { QuotaRefreshRequested?.Invoke(); return; }
-        if (h >= 0 && _items[h].Kind == Kind.Quota) { QuotaClicked?.Invoke(Quotas[_items[h].Index].ProviderId); return; }
+        if (h >= 0 && _items[h].Kind == Kind.Quota) return;
         if (h >= 0 && _items[h].Kind == Kind.Update && UpdateState?.Kind != UpdateKind.Busy) { UpdateDismissed?.Invoke(); return; }
         if (h >= 0 && _items[h].Kind is Kind.HistProject or Kind.HistMerged)
         {
@@ -131,7 +131,7 @@ internal sealed partial class JobListControl : Control
                           : L.T("Épingler : le panneau reste affiché", "Pin: keep the panel open"))
                 : null;
         ScheduleTip(h, tip);
-        Cursor = _searchBox.Contains(e.Location) ? Cursors.IBeam : onChip || h >= 0 && (_items[h].Kind is Kind.More or Kind.TodayHeader or Kind.Header or Kind.Quota or Kind.HistProject or Kind.HistMerged
+        Cursor = _searchBox.Contains(e.Location) ? Cursors.IBeam : onChip || h >= 0 && OverRefresh(h, e.Location) || h >= 0 && (_items[h].Kind is Kind.More or Kind.TodayHeader or Kind.Header or Kind.HistProject or Kind.HistMerged
                             || (_items[h].Kind == Kind.Update && UpdateState?.Kind != UpdateKind.Busy)) && !(_items[h].Kind == Kind.TodayHeader && !_updateButton.Contains(e.Location)) ? Cursors.Hand : Cursors.Default;
         Invalidate();
     }

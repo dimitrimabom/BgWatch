@@ -6,8 +6,6 @@ internal sealed partial class JobListControl : Control
     /// <summary>Un quota par agent installé ; vide = pas de carte (réglage désactivé ou aucun agent).</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public IReadOnlyList<QuotaReport> Quotas { get; set; } = [];
-    /// <summary>Clic sur une carte (identifiant de l'agent) : saisir le vrai chiffre.</summary>
-    public event Action<string>? QuotaClicked;
     /// <summary>Clic sur le bouton d'actualisation de la carte Claude (2.19.1).</summary>
     public event Action? QuotaRefreshRequested;
     /// <summary>Une actualisation a été demandée et le relevé n'est pas encore arrivé.</summary>
@@ -140,9 +138,11 @@ internal sealed partial class JobListControl : Control
         {
             var empty = new Rectangle(x, r.Y, cw, S(54));
             FillCard(g, empty, S(14), hover);
-            TextRenderer.DrawText(g, q.Provider, _fCard, new Rectangle(x + S(16), r.Y, S(140), empty.Height), Theme.Text, OneLine | TextFormatFlags.Left | TextFormatFlags.NoPadding);
-            TextRenderer.DrawText(g, L.T("Cliquez pour saisir votre quota", "Click to enter your quota"), _fSub,
-                new Rectangle(x + S(160), r.Y, cw - S(176), empty.Height), Theme.Dim, OneLine | TextFormatFlags.Right | TextFormatFlags.NoPadding);
+            int nameW = TextRenderer.MeasureText(q.Provider, _fCard, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
+            TextRenderer.DrawText(g, q.Provider, _fCard, new Rectangle(x + S(16), r.Y, nameW + S(4), empty.Height), Theme.Text, OneLine | TextFormatFlags.Left | TextFormatFlags.NoPadding);
+            int tx = x + S(16) + nameW + S(16);
+            TextRenderer.DrawText(g, L.T("Indisponible pour le moment", "Unavailable for now"), _fSmall,
+                new Rectangle(tx, r.Y, x + cw - S(16) - tx, empty.Height), Theme.Dim, OneLine | TextFormatFlags.Right | TextFormatFlags.NoPadding);
             return;
         }
         var card = new Rectangle(x, r.Y, cw, S(GaugeHead) + gauges.Count * S(GaugeSection));
@@ -195,7 +195,7 @@ internal sealed partial class JobListControl : Control
     void DrawGauge(Graphics g, Rectangle r, string label, QuotaWindowState w, string line)
     {
         Divider(g, r.Y, r.X, r.Right);
-        // Une estimation au-delà de 100 % n'a pas de sens : on affiche « ≥ 100 % » et on invite à saisir le vrai chiffre.
+        // Une estimation au-delà de 100 % n'a pas de sens : on affiche « ≥ 100 % ».
         string value = w.Percent is double p ? (w.Estimated && p >= 100 ? "≥ " + Fmt.Percent(100) : (w.Estimated ? "≈ " : "") + Fmt.Percent(Math.Min(p, 999))) : "-";
         var color = w.Percent is double v ? (v >= 95 ? Theme.Err : v >= 80 ? Theme.Warn : Theme.Accent) : Theme.Dim;
         if (w.Percent is double near && near >= 80 && near < 100) value += L.T("  ·  bientôt atteint", "  ·  nearly reached");
@@ -249,58 +249,44 @@ internal sealed partial class JobListControl : Control
 
     string QuotaTip(QuotaReport q)
     {
+        if (q.Unavailable == QuotaReport.Planned)
+            return L.T($"BgWatch ne sait pas encore lire le quota de {q.Provider}. Prévu dans une prochaine version.",
+                $"BgWatch cannot read {q.Provider}'s quota yet. Planned for a future version.");
+        if (q.Unavailable == QuotaReport.Missing)
+            return L.T($"{q.Provider} n'est pas installé sur ce PC. Son quota s'affichera dès qu'il le sera.",
+                $"{q.Provider} is not installed on this PC. Its quota will show up as soon as it is.");
         if (q.ProviderId == "antigravity") return AntigravityTip(q);
         if (q.ProviderId == "codex") return CodexTip(q);
-        if (q.Monthly) return ManualTip(q);
         var lines = new List<string>
         {
             L.T("Quota de votre abonnement Claude (claude.ai, appli et Claude Code ensemble).",
                 "Your Claude plan's quota (claude.ai, app and Claude Code together)."),
         };
-        if (!Calibrated(q))
-            lines.Add(L.T("Estimation d'après la consommation de ce PC et votre abonnement. Pour un chiffre juste,\ncliquez et recopiez celui de l'appli Claude (Réglages → Utilisation) : BgWatch se cale dessus.\nEn terminal, Claude Code le transmet tout seul (Réglages → Suivi).",
-                "Estimated from this PC's usage and your plan. For an accurate figure, click and copy\nthe one from the Claude app (Settings → Usage): BgWatch calibrates on it.\nIn a terminal, Claude Code sends it automatically (Settings → Tracking)."));
-        else
-            lines.Add(L.T("« ≈ » : dernier relevé + consommation de Claude Code sur ce PC depuis.\nL'usage sur claude.ai ou le téléphone n'apparaît qu'au relevé suivant. Cliquez pour en saisir un.",
-                "\"≈\": last reading + Claude Code usage on this PC since then.\nUsage on claude.ai or your phone only shows at the next reading. Click to enter one."));
-        if (q.FiveHour.Estimated && q.FiveHour.Percent >= 100 || q.SevenDay.Estimated && q.SevenDay.Percent >= 100)
-            lines.Add(L.T("« ≥ 100 % » : l'estimation dépasse la limite, donc elle est trop haute. Cliquez et saisissez le vrai chiffre\nde l'appli Claude : BgWatch se cale dessus et l'écart disparaît.",
-                "\"≥ 100%\": the estimate is above the limit, so it is too high. Click and enter the real figure\nfrom the Claude app: BgWatch calibrates on it and the gap goes away."));
+        lines.Add(!Calibrated(q)
+            ? L.T("Estimation d'après la consommation de ce PC et votre abonnement. Le chiffre exact arrive dès que Claude le donne\n(appli de bureau ouverte, ou Claude Code en terminal avec la barre d'état).",
+                "Estimated from this PC's usage and your plan. The exact figure arrives as soon as Claude reports it\n(desktop app open, or Claude Code in a terminal with the status line).")
+            : L.T("« ≈ » : dernier relevé + consommation de Claude Code sur ce PC depuis.\nL'usage sur claude.ai ou le téléphone n'apparaît qu'au relevé suivant.",
+                "\"≈\": last reading + Claude Code usage on this PC since then.\nUsage on claude.ai or your phone only shows at the next reading."));
         lines.Add(L.T($"Sur ce PC : {CostText(q.FiveHour.LocalCost)} sur 5 h, {CostText(q.SevenDay.LocalCost)} sur 7 jours (équivalent API).",
             $"On this PC: {CostText(q.FiveHour.LocalCost)} over 5 h, {CostText(q.SevenDay.LocalCost)} over 7 days (API equivalent)."));
         lines.Add(QuotaTimes(q));
         return string.Join("\n", lines);
     }
 
-    string ManualTip(QuotaReport q) => string.Join("\n",
-        L.T($"Quota mensuel de {q.Provider}, tel que vous l'avez saisi : {q.Provider} ne l'écrit pas sur ce PC.",
-            $"{q.Provider}'s monthly quota, as you entered it: {q.Provider} does not write it on this PC."),
-        L.T("Cliquez pour mettre le chiffre à jour (depuis la page d'usage de votre compte). Après la remise à zéro, la jauge repart de 0.",
-            "Click to update the figure (from your account's usage page). After the reset, the gauge starts again at 0."),
-        QuotaTimes(q));
-
     string CodexTip(QuotaReport q) => string.Join("\n",
         L.T("Quota de Codex (OpenAI), tel que Codex le note lui-même dans ses sessions sur ce PC.",
             "Codex's quota (OpenAI), as Codex itself records it in its sessions on this PC."),
-        L.T("Chiffre exact au dernier échange de Codex : rien à saisir. Il se met à jour dès que vous utilisez Codex.",
-            "Exact figure at Codex's last exchange: nothing to enter. It updates as soon as you use Codex."),
+        L.T("Chiffre exact au dernier échange de Codex. Il se met à jour dès que vous utilisez Codex.",
+            "Exact figure at Codex's last exchange. It updates as soon as you use Codex."),
         QuotaTimes(q));
 
-    string AntigravityTip(QuotaReport q)
-    {
-        var lines = new List<string>
-        {
-            L.T("Quota d'Antigravity (modèles Gemini), d'après ses conversations sur ce PC.",
-                "Antigravity's quota (Gemini models), from its conversations on this PC."),
-            Calibrated(q)
-                ? L.T("« ≈ » : dernier relevé + consommation d'Antigravity sur ce PC depuis. Cliquez pour en saisir un nouveau.",
-                      "\"≈\": last reading + Antigravity usage on this PC since then. Click to enter a new one.")
-                : L.T("Google ne publie pas la taille des quotas : cliquez et recopiez ce qu'affiche Antigravity\n(sélecteur de modèle → View Usage, groupe Gemini). BgWatch se cale dessus.",
-                      "Google does not publish quota sizes: click and copy what Antigravity shows\n(model picker → View Usage, Gemini group). BgWatch calibrates on it."),
-            L.T($"Sur ce PC : {CostText(q.SevenDay.LocalCost)} sur 7 jours (équivalent API, tarif Gemini Pro).",
-                $"On this PC: {CostText(q.SevenDay.LocalCost)} over 7 days (API equivalent, Gemini Pro pricing)."),
-            QuotaTimes(q),
-        };
-        return string.Join("\n", lines);
-    }
+    string AntigravityTip(QuotaReport q) => string.Join("\n",
+        L.T("Quota d'Antigravity (modèles Gemini).", "Antigravity's quota (Gemini models)."),
+        Calibrated(q)
+            ? L.T("Chiffre exact donné par Antigravity quand il est ouvert sur ce PC.", "Exact figure given by Antigravity while it is open on this PC.")
+            : L.T("Le chiffre exact arrive quand Antigravity (l'IDE ou agy) est ouvert. Sinon, estimation d'après ses conversations.",
+                  "The exact figure arrives while Antigravity (the IDE or agy) is open. Otherwise, estimated from its conversations."),
+        L.T($"Sur ce PC : {CostText(q.SevenDay.LocalCost)} sur 7 jours (équivalent API, tarif Gemini Pro).",
+            $"On this PC: {CostText(q.SevenDay.LocalCost)} over 7 days (API equivalent, Gemini Pro pricing)."),
+        QuotaTimes(q));
 }

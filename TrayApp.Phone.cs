@@ -70,7 +70,7 @@ internal sealed partial class TrayApp
             return;
         }
         if (!force && DateTime.Now - _phoneStateAt < PhoneStateGap) return;
-        var p = PhoneState.Build(_running, _waiting.Values.ToList(), _settings.ShowQuota ? _quotas.Values.ToList() : [], _settings.StuckMinutes, DateTime.Now);
+        var p = PhoneState.Build(_running, _waiting.Values.ToList(), _settings.ShowQuota ? _quotas.Values.Where(q => q.Unavailable == null).ToList() : [], _settings.StuckMinutes, DateTime.Now);
         if (p.Key == _phoneStateKey) { if (force) _phoneLink.SetState(p.Json); return; }
         _phoneStateKey = p.Key;
         _phoneStateAt = DateTime.Now;
