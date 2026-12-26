@@ -343,7 +343,7 @@ internal static class Program
             {
                 var mnow = DateTime.Now;
                 string[] names = ["vite build", "npm run test:e2e", "hf download", "ffmpeg -i in.mov", "robocopy D:\\ E:\\", "dotnet publish", "docker build .", "cargo build", "pytest", "gradlew assemble", "tsc --watch", "make all"];
-                r = r with { Running = names.Select((t, i) => new JobSnapshot { Key = t, Title = t, CommandLine = t, ExeName = "x", ShellName = "PowerShell", StartedAt = mnow.AddMinutes(-(i + 1) * 3), State = JobState.Running }).ToList() };
+                r = r with { Running = names.Select((t, i) => new JobSnapshot { Cwd = args.Contains("--sample-project") ? @"C:\Dev\app" : null, Key = t, Title = t, CommandLine = t, ExeName = "x", ShellName = "PowerShell", StartedAt = mnow.AddMinutes(-(i + 1) * 3), State = JobState.Running }).ToList() };
             }
             if (args.Contains("--sample-agent"))
             {
@@ -485,7 +485,7 @@ internal static class Program
         var now = DateTime.Now;
         JobSnapshot J(string label, string cmd, string shell, int sec, ProgressInfo? p, string? url = null) => new()
         {
-            Key = label, Title = cmd, Label = label, CommandLine = cmd, ExeName = "x", ShellName = shell,
+            Cwd = Environment.GetCommandLineArgs().Contains("--sample-project") ? @"C:\Dev\app" : null, Key = label, Title = cmd, Label = label, CommandLine = cmd, ExeName = "x", ShellName = shell,
             StartedAt = now.AddSeconds(-sec), Progress = p, ServerUrl = url, CpuPercent = 7, MemoryBytes = 182 * 1024 * 1024,
         };
         return
