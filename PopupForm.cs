@@ -179,8 +179,9 @@ internal sealed class PopupForm : Form
     {
         int w = S(420);
         int maxH = Math.Min(S(640), (_screen ?? Screen.PrimaryScreen!).WorkingArea.Height - S(40));
-        int h = List.Page != null || _settings != null ? S(640) : List.LayoutItems(w);   // une page a la taille fixe du design : 420 x 640
-        var size = new Size(w, Math.Min(h, maxH));
+        List.ViewportH = Math.Min(S(640), maxH);   // le panneau a la taille fixe du design : 420 x 640
+        if (List.Page == null && _settings == null) List.LayoutItems(w);
+        var size = new Size(w, List.ViewportH);
         if (ClientSize != size)
         {
             ClientSize = size;

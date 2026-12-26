@@ -58,12 +58,6 @@ internal sealed partial class JobListControl : Control
             if (UpdatePill() is { Clickable: true }) UpdateClicked?.Invoke();
             return;
         }
-        if (h >= 0 && _items[h].Kind == Kind.TodayHeader && Today.Count > 0)
-        {
-            _tab = _tab == PanelTab.History ? PanelTab.Tasks : PanelTab.History;
-            _scrollY = 0;
-            LayoutChanged?.Invoke();
-        }
     }
 
     /// <summary>Le pointeur est sur le bouton d'actualisation de la carte Claude de l'élément <paramref name="h"/>.</summary>
@@ -138,7 +132,7 @@ internal sealed partial class JobListControl : Control
                 : null;
         ScheduleTip(h, tip);
         Cursor = _searchBox.Contains(e.Location) ? Cursors.IBeam : onChip || h >= 0 && (_items[h].Kind is Kind.More or Kind.TodayHeader or Kind.Header or Kind.Quota or Kind.HistProject or Kind.HistMerged
-                            || (_items[h].Kind == Kind.Update && UpdateState?.Kind != UpdateKind.Busy)) && !(_items[h].Kind == Kind.TodayHeader && Today.Count == 0 && !_updateButton.Contains(e.Location)) ? Cursors.Hand : Cursors.Default;
+                            || (_items[h].Kind == Kind.Update && UpdateState?.Kind != UpdateKind.Busy)) && !(_items[h].Kind == Kind.TodayHeader && !_updateButton.Contains(e.Location)) ? Cursors.Hand : Cursors.Default;
         Invalidate();
     }
 
