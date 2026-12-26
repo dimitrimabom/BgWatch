@@ -10,9 +10,19 @@ data class Pairing(val id: String, val name: String, val port: Int, val hosts: L
     companion object {
         private const val PREFS = "pairing"
 
-        /** « bgwatch://pair?v=1&id=…&n=…&p=…&h=ip1,ip2&k=… » ; null si ce n'est pas un lien valable. */
+        /** Lien du QR code unique : les mêmes données que « bgwatch:// », placées après le « # » (jamais envoyées à un serveur). */
+        const val WEB_PAIR = "https://bgwatch.vercel.app/pair"
+
+        /**
+         * « https://bgwatch.vercel.app/pair#v=1&id=…&n=…&p=…&h=ip1,ip2&k=… » (QR code unique)
+         * ou « bgwatch://pair?v=1&… » (ancien lien) ; null si ce n'est pas un lien valable.
+         */
         fun parse(text: String?): Pairing? {
-            val uri = runCatching { Uri.parse(text?.trim() ?: return null) }.getOrNull() ?: return null
+            var uri = runCatching { Uri.parse(text?.trim() ?: return null) }.getOrNull() ?: return null
+            if (uri.scheme == "https" && uri.host == "bgwatch.vercel.app" && uri.path == "/pair") {
+                // Les données sont dans le fragment : on les relit comme une chaîne de paramètres.
+                uri = Uri.parse("bgwatch://pair?" + (uri.encodedFragment ?: return null))
+            }
             if (uri.scheme != "bgwatch" || uri.host != "pair" || uri.getQueryParameter("v") != "1") return null
             val id = uri.getQueryParameter("id")?.takeIf { it.matches(Regex("[0-9a-f]{4,32}")) } ?: return null
             val port = uri.getQueryParameter("p")?.toIntOrNull()?.takeIf { it in 1..65535 } ?: return null

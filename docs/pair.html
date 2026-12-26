@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0c1015">
+<title>Jumeler BgWatch</title>
+<link rel="icon" type="image/png" href="img/bgwatch.png">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#0c1015;color:#edf1f7;font-family:'Segoe UI',system-ui,sans-serif}
+  main{width:100%;max-width:420px;display:flex;flex-direction:column;gap:16px}
+  img{width:56px;height:56px;border-radius:14px}
+  h1{margin:0;font-size:24px;font-weight:600}
+  p{margin:0;font-size:15px;line-height:1.5;color:#9aa7b8}
+  .card{background:#141a22;border:1px solid #263040;border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:12px}
+  .card strong{font-size:16px;font-weight:600;color:#edf1f7}
+  a.btn{display:block;text-align:center;padding:14px 16px;border-radius:10px;font-size:16px;font-weight:600;text-decoration:none;background:#7aa7ff;color:#0c1015}
+  a.btn.alt{background:#1b2330;color:#edf1f7;border:1px solid #263040}
+  a.btn:focus-visible{outline:2px solid #edf1f7;outline-offset:2px}
+  .note{font-size:13px}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <img src="img/bgwatch.png" alt="" width="56" height="56">
+  <h1>Jumeler ce téléphone</h1>
+
+  <div id="bad" hidden class="card">
+    <strong>Ce lien est incomplet.</strong>
+    <p>Sur ton PC, ouvre BgWatch, appuie sur l'icône téléphone et scanne le code qui s'affiche.</p>
+  </div>
+
+  <div id="ok" hidden>
+    <div class="card">
+      <strong>Tu as déjà l'application ?</strong>
+      <p>Appuie ici, elle s'ouvre et se jumelle toute seule.</p>
+      <a id="open" class="btn" href="#">Ouvrir dans BgWatch</a>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <strong>Pas encore installée ?</strong>
+      <p>Télécharge-la, installe-la, puis scanne de nouveau le code sur l'écran du PC.</p>
+      <a class="btn alt" href="https://github.com/dimitrimabom/BgWatch/releases/latest/download/BgWatch-Android.apk">Télécharger l'application</a>
+    </div>
+  </div>
+
+  <p class="note">Tout passe par ton Wi-Fi, rien par un serveur. Les informations de jumelage restent dans ce lien : cette page ne les envoie nulle part.</p>
+</main>
+<script>
+  // Les données sont après le « # » : le navigateur ne les envoie jamais à un serveur.
+  var data = location.hash.replace(/^#/, '');
+  var good = /(^|&)v=1(&|$)/.test(data) && /(^|&)k=[A-Za-z0-9_-]{40,}(&|$)/.test(data) && /(^|&)id=[0-9a-f]{4,32}(&|$)/.test(data);
+  document.getElementById(good ? 'ok' : 'bad').hidden = false;
+  if (good) {
+    // Android : ouvre l'appli si elle est là. Ailleurs, le bouton ne fait rien d'utile : on prévient.
+    var isAndroid = /Android/i.test(navigator.userAgent);
+    var open = document.getElementById('open');
+    if (isAndroid) {
+      open.href = 'intent://pair?' + data + '#Intent;scheme=bgwatch;package=dev.altplus.bgwatch;end';
+    } else {
+      open.textContent = 'À ouvrir depuis ton téléphone';
+      open.removeAttribute('href');
+      open.style.opacity = '.6';
+    }
+  }
+</script>
+</body>
+</html>

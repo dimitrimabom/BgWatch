@@ -513,7 +513,7 @@ class MainActivity : Activity() {
 
     private fun handleLink(intent: Intent?) {
         val data = intent?.data ?: return
-        if (data.scheme == "bgwatch") pair(data.toString())
+        if (data.scheme == "bgwatch" || data.scheme == "https") pair(data.toString())
     }
 
     private fun pair(text: String?) {

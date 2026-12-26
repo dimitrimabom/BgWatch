@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "dev.altplus.bgwatch",
+      "sha256_cert_fingerprints": [
+        "FB:8E:47:BB:B9:30:CD:FE:7A:D7:63:93:B1:38:9E:3A:D7:31:CA:03:C8:02:58:DC:C2:0E:1F:C1:00:43:E6:F2"
+      ]
+    }
+  }
+]
