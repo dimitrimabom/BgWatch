@@ -30,6 +30,14 @@ internal sealed partial class JobListControl : Control
                     DrawHeader(g, r);
                     break;
 
+                case Kind.Tabs:
+                    DrawTabs(g, r);
+                    break;
+
+                case Kind.TabEmpty:
+                    DrawTabEmpty(g, r);
+                    break;
+
                 case Kind.Waiting:
                     DrawWaiting(g, r, Waiting[it.Index]);
                     break;
@@ -234,6 +242,42 @@ internal sealed partial class JobListControl : Control
         DrawThemeIcon(g, _themeButton, _themeButton.Contains(_mouse));
         DrawPin(g, _pinButton, _pinButton.Contains(_mouse));
         DrawGear(g, _gearButton, _gearButton.Contains(_mouse));
+    }
+
+    /// <summary>Barre d'onglets : Tâches, Quotas, Historique. L'onglet actif est en gras, souligné de la couleur d'accent.</summary>
+    void DrawTabs(Graphics g, Rectangle r)
+    {
+        string[] names = [L.T("Tâches", "Tasks"), L.T("Quotas", "Quotas"), L.T("Historique", "History")];
+        using var line = new Pen(Theme.Border, 1);
+        g.DrawLine(line, r.X, r.Bottom - 1, r.Right, r.Bottom - 1);
+        int tw = r.Width / 3;
+        for (int i = 0; i < 3; i++)
+        {
+            var tr = new Rectangle(r.X + i * tw, r.Y, i == 2 ? r.Width - 2 * tw : tw, r.Height);
+            _tabRects[i] = tr;
+            bool on = (int)_tab == i;
+            using var f = new Font(on ? "Segoe UI Semibold" : "Segoe UI", 10f);
+            TextRenderer.DrawText(g, names[i], f, new Rectangle(tr.X, tr.Y, tr.Width, tr.Height - S(2)), on ? Theme.Text : Theme.Sub,
+                TextFormatFlags.SingleLine | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            if (on)
+            {
+                using var ub = new SolidBrush(Theme.Accent);
+                g.FillRectangle(ub, tr.X, tr.Bottom - S(2), tr.Width, S(2));
+            }
+        }
+    }
+
+    /// <summary>Onglet vide : Quotas sans aucun quota suivi, Historique sans tâche terminée aujourd'hui.</summary>
+    void DrawTabEmpty(Graphics g, Rectangle r)
+    {
+        bool quotas = _tab == PanelTab.Quotas;
+        TextRenderer.DrawText(g, quotas ? L.T("Aucun quota suivi", "No quota followed") : L.T("Rien de terminé aujourd'hui", "Nothing finished today"), _fTitle,
+            new Rectangle(r.X + S(20), r.Y + S(30), r.Width - S(40), S(24)), Theme.Text, OneLine | TextFormatFlags.Left | TextFormatFlags.NoPadding);
+        TextRenderer.DrawText(g, quotas
+            ? L.T("Pas de compte à lier : BgWatch lit ce que tes outils affichent déjà.", "No account to link: BgWatch reads what your tools already show.")
+            : L.T("Les tâches terminées apparaissent ici, avec leur durée.", "Finished tasks show up here, with their duration."), _fText,
+            new Rectangle(r.X + S(20), r.Y + S(58), r.Width - S(40), S(60)), Theme.Sub,
+            TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.Top);
     }
 
     void DrawSection(Graphics g, Rectangle r)
