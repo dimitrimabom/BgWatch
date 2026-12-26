@@ -53,9 +53,19 @@ internal sealed partial class TrayApp : ApplicationContext
         _popup.List.UpdateDismissed += () => SetUpdateStatus(null);
         _popup.List.PinToggled += () => SetPinned(!_settings.PanelPinned);
         _popup.List.SettingsClicked += () => OpenSettings();
+        _popup.List.PhoneClicked += ShowPairing;
+        _popup.List.ThemeClicked += () =>
+        {
+            // Comme Windows → Clair → Sombre → Comme Windows
+            _settings.Theme = _settings.Theme switch { ThemeMode.Auto => ThemeMode.Light, ThemeMode.Light => ThemeMode.Dark, _ => ThemeMode.Auto };
+            _settings.Save();
+            Theme.Apply(_settings.Theme);
+            RefreshTheme();
+        };
         _popup.List.UpdateClicked += () => CheckForUpdates(manual: true); // ouvre les réglages et installe
         _popup.PinnedOnTop = _settings.PinnedOnTop;
         Theme.Apply(_settings.Theme);
+        _popup.List.ThemeChoice = _settings.Theme;
         _popup.ApplyTheme();
         _today.AddRange(HistoryStore.Load(_settings.HistoryDays));
         _popup.HotkeyPressed += TogglePopup;

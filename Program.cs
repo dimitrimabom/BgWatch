@@ -418,6 +418,8 @@ internal static class Program
                 if (q >= 0 && q + 1 < args.Length) list.SearchText = args[q + 1];
                 if (sample) list.Running = list.Running.Take(1).ToList(); // la capture montre surtout l'historique
             }
+            if (args.Contains("--sample-theme-light")) list.ThemeChoice = ThemeMode.Light;
+            if (args.Contains("--sample-theme-dark")) list.ThemeChoice = ThemeMode.Dark;
             int full = list.LayoutItems(420);
             int h = Math.Min(full, sample ? 900 : 460); // même hauteur max que le panneau sur un petit écran
             list.Size = new Size(420, h);

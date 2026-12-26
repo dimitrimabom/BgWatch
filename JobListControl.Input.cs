@@ -29,6 +29,8 @@ internal sealed partial class JobListControl : Control
         if (h >= 0 && _items[h].Kind == Kind.Header)
         {
             if (_gearButton.Contains(e.Location)) SettingsClicked?.Invoke();
+            else if (_phoneButton.Contains(e.Location)) PhoneClicked?.Invoke();
+            else if (_themeButton.Contains(e.Location)) ThemeClicked?.Invoke();
             else PinToggled?.Invoke();
             return;
         }
@@ -59,6 +61,13 @@ internal sealed partial class JobListControl : Control
     bool OverRefresh(int h, Point p) =>
         _items[h].Kind == Kind.Quota && HasRefresh(Quotas[_items[h].Index]) && RefreshRect(_items[h].Rect, Quotas[_items[h].Index]).Contains(p.X, p.Y + _scrollY);
 
+    string ThemeTip() => ThemeChoice switch
+    {
+        ThemeMode.Light => L.T("Thème : clair", "Theme: light"),
+        ThemeMode.Dark => L.T("Thème : sombre", "Theme: dark"),
+        _ => L.T("Thème : comme Windows", "Theme: like Windows"),
+    };
+
     string UpdateTip() =>
         UpdateState is { Kind: UpdateKind.Busy } st ? st.Text + (st.Percent is double p ? $" ({p:0} %)" : "")
         : L.T($"Version {UpdateAvailable} disponible : cliquer pour l'installer", $"Version {UpdateAvailable} available: click to install it");
@@ -70,7 +79,7 @@ internal sealed partial class JobListControl : Control
             if ((_items[i].Job != null || _items[i].Kind is Kind.TodayHeader or Kind.Header or Kind.Update or Kind.Quota or Kind.HistProject or Kind.More) && _items[i].Rect.Contains(p))
             {
                 var drawn = new Point(p.X, p.Y - _scrollY);
-                if (_items[i].Kind == Kind.Header && !_pinButton.Contains(drawn) && !_gearButton.Contains(drawn)) continue;
+                if (_items[i].Kind == Kind.Header && !_pinButton.Contains(drawn) && !_gearButton.Contains(drawn) && !_phoneButton.Contains(drawn) && !_themeButton.Contains(drawn)) continue;
                 return i;
             }
         return -1;
@@ -97,7 +106,7 @@ internal sealed partial class JobListControl : Control
         if (_searchBox.Contains(e.Location)) Cursor = Cursors.IBeam;
         int h = HitTest(e.Location);
         // Dans l'en-tête, passer de l'épingle à la roue dentée change d'élément survolé.
-        int sub = h >= 0 && _items[h].Kind == Kind.Header ? (_gearButton.Contains(e.Location) ? 2 : 1)
+        int sub = h >= 0 && _items[h].Kind == Kind.Header ? (_gearButton.Contains(e.Location) ? 2 : _phoneButton.Contains(e.Location) ? 5 : _themeButton.Contains(e.Location) ? 6 : 1)
             : h >= 0 && _items[h].Kind == Kind.TodayHeader && _updateButton.Contains(e.Location) ? 3
             : h >= 0 && OverRefresh(h, e.Location) ? 4 : 0;
         if (h == _hover && sub == _hoverSub) return;
@@ -108,6 +117,8 @@ internal sealed partial class JobListControl : Control
             : h >= 0 && _items[h].Kind == Kind.Quota ? QuotaTip(Quotas[_items[h].Index])
             : h >= 0 && _items[h].Kind == Kind.Advice && _advice != null ? AdviceTip(_advice)
             : h >= 0 && _items[h].Kind == Kind.Header && _gearButton.Contains(e.Location) ? L.T("Réglages", "Settings")
+            : h >= 0 && _items[h].Kind == Kind.Header && _phoneButton.Contains(e.Location) ? L.T("Téléphone", "Phone")
+            : h >= 0 && _items[h].Kind == Kind.Header && _themeButton.Contains(e.Location) ? ThemeTip()
             : h >= 0 && _items[h].Kind == Kind.TodayHeader && _updateButton.Contains(e.Location) ? UpdateTip()
             : h >= 0 && _items[h].Kind == Kind.Header
                 ? (Pinned ? L.T("Désépingler : le panneau se fermera quand vous cliquerez ailleurs", "Unpin: the panel will close when you click elsewhere")

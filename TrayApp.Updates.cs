@@ -209,7 +209,8 @@ internal sealed partial class TrayApp
 
     void ShowWelcome()
     {
-        using (var f = new WelcomeForm()) f.ShowDialog();
+        bool example;
+        using (var f = new WelcomeForm()) { f.ShowDialog(); example = f.ShowExample; }
         // Les choix de l'écran (même fermé par la croix : on garde les valeurs affichées).
         var last = WelcomeForm.LastChoices;
         _settings.ShowClaude = last.TrackClaude;
@@ -224,6 +225,7 @@ internal sealed partial class TrayApp
             ToggleClaudeHook();
         }
         ShowPopup();
+        if (example) RunAgentDemo();
     }
 
     void OnPrefsChanged(object? s, Microsoft.Win32.UserPreferenceChangedEventArgs e)
@@ -235,6 +237,7 @@ internal sealed partial class TrayApp
 
     void RefreshTheme()
     {
+        _popup.List.ThemeChoice = _settings.Theme;
         _popup.ApplyTheme();
         SettingsForm.Open?.ApplyTheme();
     }
