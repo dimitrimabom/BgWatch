@@ -86,7 +86,11 @@ internal sealed partial class TrayApp
                 var snaps = _quotaSnaps;
                 if (_settings.ShowQuota)
                 {
+                    if (_settings.ClaudeOAuthUsage && _claudeQuota.IsAvailable) ClaudeOAuthUsage.Poll(DateTime.UtcNow);
                     snaps = QuotaSnapshots.Load();
+                    if (_settings.ClaudeDesktopUsage && ClaudeDesktopUsage.Read(snaps, DateTime.UtcNow) is { } ds
+                        && !snaps.Any(x => x.Provider == ds.Provider && x.TakenAt == ds.TakenAt))
+                    { QuotaSnapshots.Add(snaps, ds); QuotaSnapshots.Save(snaps); }
                     foreach (var p in QuotaProviders.Where(p => p.IsAvailable))
                     {
                         try { reports.Add(p.Read(snaps, DateTime.UtcNow, _settings.PlanFor(p.Id, DefaultPlan(p.Id)))); }
