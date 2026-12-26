@@ -17,13 +17,17 @@ internal sealed partial class JobListControl : Control
     /// <summary>Seule la carte de Claude a le bouton : c'est la seule dont le chiffre exact passe par Claude lui-même.</summary>
     static bool HasRefresh(QuotaReport q) => q.ProviderId == "claude";
 
-    /// <summary>Zone du bouton d'actualisation, juste après le nom de la première jauge de l'agent.</summary>
-    Rectangle RefreshRect(Rectangle card, QuotaReport q)
+    /// <summary>Titre de la jauge du design : « Claude : session de 5 h », « Claude : semaine », « Codex : mois ».</summary>
+    static string GaugeTitle(QuotaReport q, int i) =>
+        q.HasFiveHour ? (i == 0 ? L.T($"{q.Provider} : session de 5 h", $"{q.Provider}: 5-hour session") : L.T($"{q.Provider} : semaine", $"{q.Provider}: week"))
+        : q.Monthly ? L.T($"{q.Provider} : mois", $"{q.Provider}: month") : L.T($"{q.Provider} : semaine", $"{q.Provider}: week");
+
+    /// <summary>Zone du bouton d'actualisation, juste après le titre de la première jauge de l'agent.</summary>
+    Rectangle RefreshRect(Rectangle item, QuotaReport q)
     {
         EnsureFonts();
-        string name = QuotaGauges(q).FirstOrDefault().Label ?? q.Provider;
-        int w = TextRenderer.MeasureText(name, _fGroup, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
-        return new Rectangle(card.X + S(20) + w + S(6), card.Y - S(2), S(22), S(22));
+        int w = TextRenderer.MeasureText(GaugeTitle(q, 0), _fCard, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
+        return new Rectangle(item.X + S(20) + S(16) + w + S(6), item.Y + S(14), S(22), S(22));
     }
 
     /// <summary>« 12 min », « 3 h » : ancienneté d'un relevé, pour la ligne sous le nom.</summary>
@@ -111,13 +115,13 @@ internal sealed partial class JobListControl : Control
         return list;
     }
 
-    /// <summary>Hauteur d'une jauge : nom et chiffre, barre de 6 px, ligne de remise à zéro.</summary>
-    const int GaugeH = 53, GaugeGap = 14;
+    /// <summary>Carte de jauge du design : 98 px (titre, barre de 6 px, ligne), 10 px entre deux cartes.</summary>
+    const int GaugeH = 98, GaugeGap = 10;
 
     int QuotaHeight(QuotaReport q)
     {
         int n = QuotaGauges(q).Count;
-        int body = n == 0 ? S(28) : n * S(GaugeH) + (n - 1) * S(GaugeGap);
+        int body = n == 0 ? S(54) : n * S(GaugeH) + (n - 1) * S(GaugeGap);
         return body + (q.Heavy != null ? S(22) : 0);
     }
 
@@ -130,25 +134,21 @@ internal sealed partial class JobListControl : Control
 
     void DrawQuota(Graphics g, Rectangle r, QuotaReport q, bool hover, bool first)
     {
-        if (first) Divider(g, r.Y - S(14), 0, r.Right);
-        if (hover)
-        {
-            using var hb = new SolidBrush(Theme.Card);
-            g.FillRectangle(hb, new Rectangle(r.X, r.Y - S(7), r.Width, r.Height + S(14)));
-        }
         int x = r.X + S(20), cw = r.Width - S(40);
         var gauges = QuotaGauges(q);
         if (gauges.Count == 0)
         {
-            TextRenderer.DrawText(g, q.Provider, _fGroup, new Rectangle(x, r.Y + S(4), S(120), S(20)), Theme.Text, OneLine | TextFormatFlags.Left | TextFormatFlags.NoPadding);
-            TextRenderer.DrawText(g, L.T("Cliquez pour saisir votre quota", "Click to enter your quota"), _fSmall,
-                new Rectangle(x + S(120), r.Y + S(4), cw - S(120), S(20)), Theme.Dim, OneLine | TextFormatFlags.Right | TextFormatFlags.NoPadding);
+            var empty = new Rectangle(x, r.Y, cw, S(54));
+            FillCard(g, empty, S(14), hover);
+            TextRenderer.DrawText(g, q.Provider, _fCard, new Rectangle(x + S(16), r.Y, S(140), empty.Height), Theme.Text, OneLine | TextFormatFlags.Left | TextFormatFlags.NoPadding);
+            TextRenderer.DrawText(g, L.T("Cliquez pour saisir votre quota", "Click to enter your quota"), _fSub,
+                new Rectangle(x + S(160), r.Y, cw - S(176), empty.Height), Theme.Dim, OneLine | TextFormatFlags.Right | TextFormatFlags.NoPadding);
             return;
         }
         int y = r.Y;
         for (int i = 0; i < gauges.Count; i++)
         {
-            DrawGauge(g, new Rectangle(x, y, cw, S(GaugeH)), gauges[i].Label, gauges[i].State, GaugeLine(q, gauges[i].State, i == 0));
+            DrawGauge(g, new Rectangle(x, y, cw, S(GaugeH)), GaugeTitle(q, i), gauges[i].State, GaugeLine(q, gauges[i].State, i == 0), hover);
             y += S(GaugeH) + S(GaugeGap);
         }
         if (HasRefresh(q)) DrawRefresh(g, RefreshRect(r, q), q, hover);
@@ -161,20 +161,15 @@ internal sealed partial class JobListControl : Control
         }
     }
 
-    /// <summary>Ligne sous la barre : forfait et fraîcheur du relevé (première jauge), estimation, remise à zéro.</summary>
+    /// <summary>Ligne sous la barre (design) : « Se renouvelle dans 2 h 10 », ou « vendredi à 09:00 » quand c'est loin.</summary>
     string GaugeLine(QuotaReport q, QuotaWindowState w, bool first)
     {
-        var parts = new List<string>();
-        if (first && q.Plan is string plan) parts.Add(plan);
-        if (first && HasRefresh(q) && QuotaRefreshPending) parts.Add(L.T("demande envoyée…", "request sent…"));
-        else if (first && HasRefresh(q) && q.Calibrated && (q.HasFiveHour ? q.FiveHour.MeasuredAt : q.SevenDay.MeasuredAt) is DateTime m)
-        {
-            var age = DateTime.UtcNow - m.ToUniversalTime();
-            parts.Add(age < TimeSpan.FromMinutes(1) ? L.T("relevé à l'instant", "measured just now") : L.T($"relevé il y a {AgeText(age)}", $"measured {AgeText(age)} ago"));
-        }
-        else if (w.Estimated) parts.Add(L.T("estimation", "estimate"));
-        if (w.ResetsAt is DateTime rs) parts.Add(L.T($"remise à zéro dans {ResetIn(rs.ToUniversalTime() - DateTime.UtcNow)}", $"resets in {ResetIn(rs.ToUniversalTime() - DateTime.UtcNow)}"));
-        return string.Join("  ·  ", parts);
+        if (first && HasRefresh(q) && QuotaRefreshPending) return L.T("Demande envoyée…", "Request sent…");
+        if (w.ResetsAt is not DateTime rs) return w.Estimated ? L.T("Estimation", "Estimate") : "";
+        var local = rs.ToLocalTime();
+        var left = rs.ToUniversalTime() - DateTime.UtcNow;
+        if (left < TimeSpan.FromHours(24)) return L.T($"Se renouvelle dans {ResetIn(left)}", $"Renews in {ResetIn(left)}");
+        return L.T("Se renouvelle ", "Renews ") + local.ToString(L.Fr ? "dddd 'à' HH:mm" : "dddd 'at' HH:mm", L.Culture);
     }
 
     void DrawRefresh(Graphics g, Rectangle r, QuotaReport q, bool cardHover)
@@ -193,30 +188,31 @@ internal sealed partial class JobListControl : Control
         : L.T("Actualiser avec le chiffre réel : copie un prompt à coller dans Claude (une toute petite requête), et le demande aussi à Claude au prochain travail qu'il annonce.",
               "Refresh with the real figure: copies a prompt to paste into Claude (one tiny request), and also asks Claude at the next task it announces.");
 
-    void DrawGauge(Graphics g, Rectangle r, string label, QuotaWindowState w, string line)
+    void DrawGauge(Graphics g, Rectangle r, string label, QuotaWindowState w, string line, bool hover)
     {
-        // Une estimation au-delà de 100 % n'a pas de sens (la limite n'est pas dépassée de 72 %) : le rapport
-        // % / dollar par défaut est trop haut pour cet usage. On affiche « ≥ 100 % » et on invite à saisir le vrai chiffre.
+        FillCard(g, r, S(14), hover);
+        // Une estimation au-delà de 100 % n'a pas de sens : on affiche « ≥ 100 % » et on invite à saisir le vrai chiffre.
         string value = w.Percent is double p ? (w.Estimated && p >= 100 ? "≥ " + Fmt.Percent(100) : (w.Estimated ? "≈ " : "") + Fmt.Percent(Math.Min(p, 999))) : "-";
         var color = w.Percent is double v ? (v >= 95 ? Theme.Err : v >= 80 ? Theme.Warn : Theme.Accent) : Theme.Dim;
-        var ink = w.Percent is double vv && vv >= 80 ? color : Theme.Text;
+        if (w.Percent is double near && near >= 80 && near < 100) value += L.T("  ·  bientôt atteint", "  ·  nearly reached");
         const TextFormatFlags Pad = TextFormatFlags.NoPadding;
-        TextRenderer.DrawText(g, label, _fGroup, new Rectangle(r.X, r.Y, r.Width, S(18)), Theme.Text, OneLine | TextFormatFlags.Left | Pad);
-        TextRenderer.DrawText(g, value, _fGroup, new Rectangle(r.X, r.Y, r.Width, S(18)), ink, OneLine | TextFormatFlags.Right | Pad);
-
-        var bar = new Rectangle(r.X, r.Y + S(24), r.Width, S(6));
+        int x = r.X + S(16), cw = r.Width - S(32), y = r.Y + S(16);
+        TextRenderer.DrawText(g, label, _fCard, new Rectangle(x, y, cw, S(22)), Theme.Text, OneLine | TextFormatFlags.Left | Pad);
+        TextRenderer.DrawText(g, value, _fPct, new Rectangle(x, y, cw, S(22)), color, OneLine | TextFormatFlags.Right | Pad);
+        y += S(22) + S(10);
+        var bar = new Rectangle(x, y, cw, S(6));
         using (var tp = Theme.RoundRect(bar, S(3)))
         using (var tb = new SolidBrush(Theme.Track)) g.FillPath(tb, tp);
         if (w.Percent is double pv && pv > 0)
         {
-            int fw = Math.Max(S(6), (int)(r.Width * Math.Min(pv, 100) / 100));
+            int fw = Math.Max(S(6), (int)(cw * Math.Min(pv, 100) / 100));
             var fill = w.Estimated ? Color.FromArgb(170, color) : color;
-            using var fp = Theme.RoundRect(new Rectangle(r.X, bar.Y, fw, bar.Height), S(3));
+            using var fp = Theme.RoundRect(new Rectangle(x, bar.Y, fw, bar.Height), S(3));
             using var fb = new SolidBrush(fill);
             g.FillPath(fb, fp);
         }
         if (line.Length > 0)
-            TextRenderer.DrawText(g, line, _fSmall, new Rectangle(r.X, r.Y + S(36), r.Width, S(17)), Theme.Sub, OneLine | TextFormatFlags.Left | Pad);
+            TextRenderer.DrawText(g, line, _fSub, new Rectangle(x, y + S(6) + S(10), cw, S(18)), Theme.Sub, OneLine | TextFormatFlags.Left | Pad);
     }
 
     /// <summary>Quand les fenêtres se remettent à zéro et d'où vient le chiffre : ce qui encombrait les cartes avant la 2.11.</summary>

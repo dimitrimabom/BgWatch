@@ -415,10 +415,13 @@ internal static class Program
             if (args.Contains("--tab-quotas")) list.Tab = JobListControl.PanelTab.Quotas;
             if (args.Contains("--tab-tasks")) list.Tab = JobListControl.PanelTab.Tasks;
             if (args.Contains("--tab-history")) list.Tab = JobListControl.PanelTab.History;
-            int full = list.LayoutItems(420);
-            int h = Math.Min(full, sample ? 900 : 460); // même hauteur max que le panneau sur un petit écran
-            list.Size = new Size(420, h);
-            list.LayoutItems(420);
+            int fx(int v) => (int)Math.Round(v * list.DeviceDpi / 96.0);
+            int rw0 = args.Contains("--fixed") ? fx(420) : 420;
+            if (args.Contains("--fixed")) list.ViewportH = fx(640);
+            int full = list.LayoutItems(rw0);
+            int h = args.Contains("--fixed") ? fx(640) : Math.Min(full, sample ? 900 : 460); // même hauteur max que le panneau sur un petit écran
+            list.Size = new Size(rw0, h);
+            list.LayoutItems(rw0);
             if (args.Contains("--live"))
             {
                 // Le vrai champ de recherche ne se dessine qu'à l'écran : fenêtre affichée un instant, puis capture.
@@ -438,8 +441,8 @@ internal static class Program
             }
             int sc = Array.IndexOf(args, "--scroll");
             if (sc >= 0 && sc + 1 < args.Length && int.TryParse(args[sc + 1], out var scy)) list.ScrollNow(scy);
-            using var bmp = new Bitmap(420, h);
-            list.DrawToBitmap(bmp, new Rectangle(0, 0, 420, h));
+            using var bmp = new Bitmap(rw0, h);
+            list.DrawToBitmap(bmp, new Rectangle(0, 0, rw0, h));
             bmp.Save(args[ren + 1]);
             using var ico = IconRenderer.Render(r.Running.Count, null, 3, false);
             ico.Save(Path.ChangeExtension(args[ren + 1], ".icon.png"));
