@@ -193,41 +193,34 @@ internal static class Program
             Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
             bool a = true, b = false, off = args.Contains("--sample-off"); int c = 1, t = 0;
             // Aperçu des rubriques avec des valeurs d'exemple (la vraie fenêtre se construit dans TrayApp.Settings.cs).
-            int tab = args.Contains("--tab2") ? 1 : 0;
+            int tab = args.Contains("--tab2") ? 1 : 0; bool adv = args.Contains("--sample-adv");
             string[] plans = ["Free", "Pro", "Max 5x", "Max 20x", "Team", "Enterprise"];
             SettingsForm.Row Agent(string title, string? d, string label) => new SettingsForm.Button(title, d, label, () => { });
             var sections = new SettingsForm.Section[]
             {
-                new(L.T("Général", "General"), "\uE713", [
-                    new SettingsForm.Heading(L.T("Démarrage et mises à jour", "Startup and updates")),
-                    new SettingsForm.Toggle(L.T("Lancer BgWatch au démarrage de Windows", "Start BgWatch with Windows"), L.T("L'icône apparaît dans la barre des tâches dès l'ouverture de votre session", "The icon appears in the taskbar as soon as you sign in"), () => a, v => a = v),
-                    new SettingsForm.Toggle(L.T("Installer les mises à jour automatiquement", "Install updates automatically"), L.T("Désactivé : un bouton ⬇ apparaît dans le panneau et vous choisissez quand installer", "Off: a ⬇ button appears in the panel and you choose when to install"), () => a, v => a = v),
-                    new SettingsForm.Heading(L.T("Apparence", "Appearance")),
-                    new SettingsForm.Choice(L.T("Thème", "Theme"), L.T("« Comme Windows » suit le mode clair ou sombre de votre système", "“Like Windows” follows your system's light or dark mode"), [L.T("Comme Windows", "Like Windows"), L.T("Sombre", "Dark"), L.T("Clair", "Light")], () => t, v => t = v),
-                    new SettingsForm.Heading(L.T("Aide", "Help")),
-                    Agent(L.T("Signaler un problème", "Report a problem"), L.T("Ouvre une issue GitHub, avec la version déjà remplie", "Opens a GitHub issue with the version prefilled"), L.T("Signaler", "Report")),
-                    Agent(L.T("Nouveautés", "What's new"), L.T("Ce que change chaque version", "What each version changes"), L.T("Voir", "View"))],
-                    L.T("Application", "Application"), L.T("Démarrage, apparence, mises à jour et aide.", "Startup, appearance, updates and help.")),
-                new(L.T("Panneau", "Panel"), "\uE8A1", [
-                    new SettingsForm.Heading(L.T("Fenêtre", "Window")),
-                    new SettingsForm.Toggle(L.T("Garder le panneau au-dessus des autres fenêtres", "Keep the panel above other windows"), L.T("Quand il est épinglé. Sinon il reste ouvert mais peut passer derrière", "When pinned. Otherwise it stays open but can go behind"), () => a, v => a = v),
-                    new SettingsForm.Toggle(L.T("Raccourci clavier Ctrl+Alt+B", "Keyboard shortcut Ctrl+Alt+B"), L.T("Ouvre ou ferme le panneau depuis n'importe où", "Opens or closes the panel from anywhere"), () => a, v => a = v),
-                    new SettingsForm.Heading(L.T("Tâches en cours", "Running tasks")),
-                    new SettingsForm.Toggle(L.T("Regrouper par projet", "Group by project"), L.T("Un intitulé par projet quand plusieurs projets tournent en même temps", "One heading per project when several projects run at once"), () => a, v => a = v),
-                    new SettingsForm.Toggle(L.T("Afficher le détail technique sous chaque tâche", "Show technical detail under each task"), L.T("CPU, mémoire et programme. Dans tous les cas, ils s'affichent en survolant la tâche", "CPU, memory and program. Either way, they show when you hover the task"), () => b, v => b = v),
-                    new SettingsForm.Choice(L.T("Garder une tâche terminée à l'écran pendant", "Keep a finished task on screen for"), L.T("Avant qu'elle ne passe dans l'historique", "Before it moves to the history"), ["6 s", "30 s", "2 min"], () => 0, v => { }),
-                    new SettingsForm.Heading(L.T("Historique", "History")),
-                    new SettingsForm.Choice(L.T("Conserver l'historique pendant", "Keep the history for"), L.T("Les tâches plus anciennes sont effacées de ce PC", "Older tasks are deleted from this PC"), [L.T("Aujourd'hui", "Today"), L.T("7 jours", "7 days"), L.T("30 jours", "30 days")], () => 1, v => { })],
-                    L.T("Application", "Application"), L.T("Ce que montre la fenêtre qui s'ouvre depuis l'icône.", "What the window that opens from the icon shows.")),
-                new(L.T("Tâches", "Tasks"), "\uE9D9", [
-                    new SettingsForm.Heading(L.T("Agents IA", "AI agents")),
-                    new SettingsForm.Toggle(L.T("Suivre les commandes lancées par les agents", "Track commands run by agents"), L.T("Ce que Claude Code et les agents compatibles exécutent en arrière-plan", "What Claude Code and compatible agents run in the background"), () => a, v => a = v),
-                    new SettingsForm.Toggle(L.T("Titres précis pour Claude Code", "Precise titles for Claude Code"), L.T("Ajoute un petit « hook » : chaque commande garde sa description et son projet", "Adds a small “hook”: each command keeps its description and project"), () => a, v => a = v),
-                    new SettingsForm.Heading(L.T("Autres programmes", "Other programs")),
-                    new SettingsForm.Toggle(L.T("Suivre aussi les scripts sans fenêtre", "Also track scripts with no window"), L.T("Commandes lancées en tâche de fond, sans console visible", "Commands started in the background with no visible console"), () => b, v => b = v),
-                    new SettingsForm.Heading(L.T("Estimations", "Estimates")),
-                    Agent(L.T("Effacer les durées mémorisées", "Clear remembered durations"), L.T("BgWatch s'en sert pour estimer l'avancement (« ≈ 60 % ») des commandes qui n'en affichent pas", "BgWatch uses them to estimate progress (“≈ 60%”) for commands that show none"), L.T("Effacer", "Clear"))],
-                    L.T("Surveillance", "Monitoring"), L.T("Ce que BgWatch surveille sur ce PC. Rien ne quitte votre ordinateur.", "What BgWatch watches on this PC. Nothing leaves your computer.")),
+                new(L.T("Réglages", "Settings"), "\uE713", [
+                    new SettingsForm.Heading(L.T("Alertes", "Alerts")),
+                    new SettingsForm.Toggle(L.T("Une tâche se termine", "A task finishes"), null, () => a, v => a = v),
+                    new SettingsForm.Toggle(L.T("Une tâche échoue", "A task fails"), null, () => a, v => a = v),
+                    new SettingsForm.Toggle(L.T("Un agent attend ma réponse", "An agent is waiting for me"), null, () => b, v => b = v),
+                    new SettingsForm.Heading(L.T("Application", "Application")),
+                    new SettingsForm.VersionRow("Version"),
+                    new SettingsForm.Toggle(L.T("Lancer avec Windows", "Start with Windows"), null, () => a, v => a = v),
+                    new SettingsForm.Toggle(L.T("Installer les mises à jour seul", "Install updates by itself"), null, () => b, v => b = v),
+                    new SettingsForm.Fold(L.T("Avancé", "Advanced"), () => adv, () => adv = !adv),
+                    new SettingsForm.Toggle(L.T("Grouper par projet", "Group by project"), null, () => a, v => a = v) { Visible = () => adv },
+                    new SettingsForm.Toggle(L.T("Détail technique sous chaque tâche", "Technical detail under each task"), null, () => b, v => b = v) { Visible = () => adv },
+                    new SettingsForm.Toggle(L.T("Suivre les scripts sans fenêtre", "Track windowless scripts"), null, () => a, v => a = v) { Visible = () => adv },
+                    new SettingsForm.Cycle(L.T("Tâche « bloquée » après", "Task “stuck” after"), null, ["Jamais", "5 min", "10 min", "30 min"], () => 2, v => { }) { Visible = () => adv },
+                    new SettingsForm.Cycle(L.T("Garder l'historique", "Keep history"), null, ["Aujourd'hui", "7 jours", "30 jours"], () => 2, v => { }) { Visible = () => adv },
+                    new SettingsForm.Cycle(L.T("Tâche finie visible", "Finished task visible"), null, ["6 s", "30 s", "2 min"], () => 0, v => { }) { Visible = () => adv },
+                    new SettingsForm.Cycle(L.T("Résumé chaque jour à", "Daily summary at"), null, ["Jamais", "17 h", "18 h"], () => 0, v => { }) { Visible = () => adv },
+                    new SettingsForm.Toggle(L.T("Raccourci Ctrl+Alt+B", "Shortcut Ctrl+Alt+B"), null, () => a, v => a = v) { Visible = () => adv },
+                    Agent(L.T("Effacer les durées mémorisées", "Clear remembered durations"), null, L.T("Effacer", "Clear")) with { Visible = () => adv },
+                    Agent("Quotas", null, L.T("Ouvrir", "Open")) with { Visible = () => adv },
+                    Agent(L.T("Téléphone", "Phone"), null, L.T("Ouvrir", "Open")) with { Visible = () => adv },
+                    new SettingsForm.Links([(L.T("Signaler un problème", "Report a problem"), () => { }), (L.T("Nouveautés", "What's new"), () => { }), ("GitHub", () => { })]),
+                    ]),
                 new(L.T("Quotas", "Quotas"), "\uEC4A", [
                     new SettingsForm.Toggle(L.T("Afficher les quotas dans le panneau", "Show quotas in the panel"), L.T("Une ligne par agent, avec les jauges 5 heures et semaine", "One line per agent, with the 5-hour and weekly gauges"), () => !off, v => { }),
                     new SettingsForm.Toggle(L.T("Me prévenir quand une limite approche", "Alert me when a limit is near"), L.T("Avant la remise à zéro, ou quand une conversation devient très lourde", "Before the reset, or when a conversation gets very heavy"), () => a, v => a = v) { Enabled = () => !off },
@@ -274,6 +267,7 @@ internal static class Program
                 UpdateAvailable = () => args.Contains("--sample-available") || args.Contains("--sample-update") ? "9.9.9" : null,
                 UpdateClick = () => { },
             };
+            if (args.Contains("--sample-scroll")) f.ScrollNow(2000);
             _ = f.Handle; foreach (Control cc in f.Controls) _ = cc.Handle;
             if (args.Contains("--sample-flash")) f.FlashAll();
             using var bmp = new Bitmap(f.Width, f.Height); // fenêtre entière, barre de titre comprise
