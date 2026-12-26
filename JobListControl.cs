@@ -226,8 +226,8 @@ internal sealed partial class JobListControl : Control
         {
             if (grouped)
             {
-                _items.Add(new Item(Kind.Group, new Rectangle(0, y, w, S(38)), null, gi));
-                y += S(38);
+                _items.Add(new Item(Kind.Group, new Rectangle(0, y, w, S(46)), null, gi)); // 8 px de plus : la carte ne colle plus au filet
+                y += S(46);
             }
             foreach (var j in _groups[gi].Jobs)
             {

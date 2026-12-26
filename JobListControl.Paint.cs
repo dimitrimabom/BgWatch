@@ -304,7 +304,7 @@ internal sealed partial class JobListControl : Control
     }
 
     /// <summary>Intitulé d'un groupe : nom à gauche, compteurs à droite, filet dessous.</summary>
-    void DrawGroupHeader(Graphics g, Rectangle r, string name, List<(string Text, Color Color)> parts)
+    void DrawGroupHeader(Graphics g, Rectangle r, string name, List<(string Text, Color Color)> parts, int gap = 0)
     {
         int rx = r.Right - S(20);
         for (int i = parts.Count - 1; i >= 0; i--)
@@ -316,7 +316,7 @@ internal sealed partial class JobListControl : Control
         }
         TextRenderer.DrawText(g, name, _fGroup, new Rectangle(r.X + S(20), r.Y + S(12), Math.Max(S(40), rx - r.X - S(24)), S(18)), Theme.Sub,
             OneLine | TextFormatFlags.Left | TextFormatFlags.NoPadding);
-        Divider(g, r.Bottom - 1, r.X, r.Right);
+        Divider(g, r.Bottom - 1 - gap, r.X, r.Right);
     }
 
     /// <summary>Carte du design : fond, filet, coins de 14 px ; titre et chiffre, barre de 6 px, ligne « Depuis … ».</summary>
@@ -429,7 +429,7 @@ internal sealed partial class JobListControl : Control
         if (grp.Failed > 0) parts.Add((L.T(grp.Failed == 1 ? "1 échec" : $"{grp.Failed} échecs", grp.Failed == 1 ? "1 failure" : $"{grp.Failed} failures"), Theme.Err));
         if (grp.Stuck > 0) parts.Add((L.T(grp.Stuck == 1 ? "1 bloquée ?" : $"{grp.Stuck} bloquées ?", grp.Stuck == 1 ? "1 stuck?" : $"{grp.Stuck} stuck?"), Theme.Warn));
         parts.Add((grp.Jobs.Count.ToString(), Theme.Dim));
-        DrawGroupHeader(g, r, grp.Name.Length > 0 ? grp.Name : L.T("Sans projet", "No project"), parts);
+        DrawGroupHeader(g, r, grp.Name.Length > 0 ? grp.Name : L.T("Sans projet", "No project"), parts, S(8));
     }
 
     void DrawGear(Graphics g, Rectangle r, bool hover)
