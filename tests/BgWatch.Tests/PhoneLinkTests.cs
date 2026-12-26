@@ -36,7 +36,7 @@ public class PhoneLinkTests
     {
         var key = Enumerable.Range(0, 32).Select(i => (byte)(i * 8 + 3)).ToArray();
         var link = PhonePairing.Link("a1b2c3", "PC de Rina", 47821, ["192.168.1.20", "10.0.0.5"], key);
-        Assert.StartsWith("bgwatch://pair?v=1&id=a1b2c3&n=PC%20de%20Rina&p=47821&h=192.168.1.20,10.0.0.5&k=", link);
+        Assert.StartsWith("https://bgwatch.vercel.app/pair#v=1&id=a1b2c3&n=PC%20de%20Rina&p=47821&h=192.168.1.20,10.0.0.5&k=", link);
         var k = link[(link.IndexOf("&k=") + 3)..];
         Assert.DoesNotContain('+', k); Assert.DoesNotContain('/', k); Assert.DoesNotContain('=', k);
         var b64 = k.Replace('-', '+').Replace('_', '/');

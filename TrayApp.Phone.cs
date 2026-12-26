@@ -185,45 +185,40 @@ internal sealed partial class TrayApp
     {
         if (_phoneLink == null || PhoneKey() == null) return;
         if (PairForm.Open is { } open) { open.Activate(); return; }
-        new PairForm(PhonePairing.ApkUrl, PairLink(), () => _phoneLink?.Connected ?? [], () => _phoneLink?.Error).Show();
+        new PairForm(PairLink(), () => _phoneLink?.Connected ?? [], () => _phoneLink?.Error).Show();
     }
 }
 
 /// <summary>
-/// Fenêtre d'association, un seul QR code à la fois : d'abord celui qui télécharge l'appli (appareil photo du téléphone),
-/// puis celui à scanner dans l'appli (adresse du PC et clé : il ne doit être montré qu'à soi). Affiche le téléphone
-/// dès qu'il se connecte.
+/// Fenêtre d'association : un seul QR code. Le lien https mène à la page de jumelage ; l'appareil photo du téléphone ouvre
+/// l'appli si elle est installée (elle s'associe toute seule), sinon la page propose de la télécharger. Le code contient
+/// l'adresse du PC et la clé : il ne doit être montré qu'à soi. Affiche le téléphone dès qu'il se connecte.
 /// </summary>
 internal sealed class PairForm : Form
 {
     public static PairForm? Open { get; private set; }
 
-    readonly bool[,] _apk, _pair;
+    readonly bool[,] _qr;
     readonly Func<IReadOnlyList<string>> _connected;
     readonly Func<string?> _error;
     readonly string _pairLink;
     bool _copied;
-    Rectangle _next, _back, _tab1, _tab2, _copy, _skip;
+    Rectangle _done, _copy;
     int _hover = -1;
 
-    /// <summary>0 : installer l'appli ; 1 : associer.</summary>
-    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
-    public int Step { get; set; }
-
-    public PairForm(string apkUrl, string pairLink, Func<IReadOnlyList<string>> connected, Func<string?> error)
+    public PairForm(string pairLink, Func<IReadOnlyList<string>> connected, Func<string?> error)
     {
-        _apk = Matrix(apkUrl);
-        _pair = Matrix(pairLink);
+        _qr = Matrix(pairLink);
         _pairLink = pairLink;
         _connected = connected;
         _error = error;
-        Text = L.T("Associer un téléphone", "Pair a phone");
+        Text = L.T("Téléphone", "Phone");
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = MinimizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
         DoubleBuffered = true;
-        ClientSize = new Size(S(560), S(424));
+        ClientSize = new Size(S(440), S(612));
         BackColor = Theme.Bg;
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Open = this;
@@ -250,8 +245,7 @@ internal sealed class PairForm : Form
         Native.DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
     }
 
-    int HitTest(Point p) =>
-        _next.Contains(p) ? 0 : _back.Contains(p) ? 1 : _tab1.Contains(p) ? 2 : _tab2.Contains(p) ? 3 : _copy.Contains(p) ? 4 : _skip.Contains(p) ? 5 : -1;
+    int HitTest(Point p) => _done.Contains(p) ? 0 : _copy.Contains(p) ? 1 : -1;
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
@@ -272,13 +266,11 @@ internal sealed class PairForm : Form
         base.OnMouseClick(e);
         switch (HitTest(e.Location))
         {
-            case 0 when Step == 0: case 3: case 5: Step = 1; break;
-            case 4:
+            case 0: Close(); return;
+            case 1:
                 // Pour un téléphone dont le lecteur de QR code ne marche pas : le lien se colle dans l'appli (« Coller »).
                 try { Clipboard.SetText(_pairLink); _copied = true; } catch (System.Runtime.InteropServices.ExternalException) { }
                 break;
-            case 0: Close(); return;
-            case 1: case 2: Step = 0; break;
             default: return;
         }
         Invalidate();
@@ -291,107 +283,77 @@ internal sealed class PairForm : Form
         using var fTitle = new Font("Segoe UI Semibold", 15.5f);
         using var fText = new Font("Segoe UI", 10f);
         using var fSmall = new Font("Segoe UI", 9f);
-        using var fBold = new Font("Segoe UI Semibold", 9.75f);
+        using var fBold = new Font("Segoe UI Semibold", 10.5f);
         using var fCtl = new Font("Segoe UI", 9.75f);
-        const TextFormatFlags Wrap = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.Top;
+        const TextFormatFlags Wrap = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.Top | TextFormatFlags.HorizontalCenter;
         const TextFormatFlags Center = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
-        int pad = S(28), w = ClientSize.Width - pad * 2;
+        int pad = S(24), w = ClientSize.Width - pad * 2;
         var phones = _connected();
 
-        TextRenderer.DrawText(g, L.T("Recevoir les notifications sur Android", "Get notifications on Android"), fTitle,
-            new Rectangle(pad, S(22), w, S(32)), Theme.Text, TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
-        TextRenderer.DrawText(g, L.T("Le téléphone doit être sur le même Wi-Fi que ce PC.", "The phone must be on the same Wi-Fi as this PC."),
-            fSmall, new Rectangle(pad, S(56), w, S(20)), Theme.Sub, TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+        TextRenderer.DrawText(g, L.T("Téléphone", "Phone"), fTitle,
+            new Rectangle(pad, S(20), w, S(32)), Theme.Text, TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+        TextRenderer.DrawText(g, L.T("Voir BgWatch sur ton téléphone", "See BgWatch on your phone"),
+            fSmall, new Rectangle(pad, S(54), w, S(20)), Theme.Sub, TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
 
-        // Étapes : « ① Installer l'appli ··· ② Associer », l'étape en cours en couleur d'accent ; cliquables.
-        int ty = S(92);
-        _tab1 = StepTab(pad, "1", L.T("Installer l'appli", "Install the app"), Step == 0);
-        string l2 = L.T("Associer", "Pair");
-        int w2 = S(28) + TextRenderer.MeasureText(g, l2, fBold, Size.Empty, TextFormatFlags.NoPrefix).Width + S(6);
-        _tab2 = StepTab(ClientSize.Width - pad - w2, "2", l2, Step == 1);
-        using (var pen = new Pen(Theme.Border, 1))
-            g.DrawLine(pen, _tab1.Right + S(16), ty + S(14), _tab2.X - S(16), ty + S(14));
-
-        Rectangle StepTab(int x, string n, string label, bool on)
+        // Carte : le QR code sur fond blanc (lisible aussi en thème sombre), puis la consigne, centrées.
+        var card = new Rectangle(pad, S(88), w, S(344));
+        using (var path = Theme.RoundRect(card, S(14)))
         {
-            int lw = TextRenderer.MeasureText(g, label, fBold, Size.Empty, TextFormatFlags.NoPrefix).Width;
-            var r = new Rectangle(x, ty, S(28) + lw + S(6), S(28));
-            var circle = new Rectangle(x, ty + S(3), S(22), S(22));
-            using (var b = new SolidBrush(on ? Theme.Accent : Theme.Track)) g.FillEllipse(b, circle);
-            TextRenderer.DrawText(g, n, fBold, circle, on ? Theme.OnAccent : Theme.Sub, Center);
-            TextRenderer.DrawText(g, label, fBold, new Rectangle(x + S(28), ty, lw + S(6), S(28)), on ? Theme.Text : Theme.Dim,
-                TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
-            return r;
+            using var fill = new SolidBrush(Theme.Card);
+            g.FillPath(fill, path);
+            using var pen = new Pen(Theme.Border);
+            g.DrawPath(pen, path);
         }
-
-        // Le QR code de l'étape, sur une carte blanche à gauche (lisible aussi en thème sombre), le texte à droite.
-        var qr = Step == 0 ? _apk : _pair;
-        int size = S(188);
-        var card = new Rectangle(pad, S(144), size, size);
-        using (var path = Theme.RoundRect(card, S(10)))
+        int size = S(216);
+        var qrBox = new Rectangle(card.X + (card.Width - size) / 2, card.Y + S(22), size, size);
+        using (var path = Theme.RoundRect(qrBox, S(10)))
         using (var white = new SolidBrush(Color.White))
-        {
             g.FillPath(white, path);
-            if (Theme.IsLight) { using var pen = new Pen(Theme.Border); g.DrawPath(pen, path); }
-        }
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.None;
-        int n = qr.GetLength(0);
+        int n = _qr.GetLength(0);
         float cell = (float)(size - S(16)) / n;
         using (var black = new SolidBrush(Color.Black))
             for (int yy = 0; yy < n; yy++)
                 for (int xx = 0; xx < n; xx++)
-                    if (qr[yy, xx]) g.FillRectangle(black, card.X + S(8) + xx * cell, card.Y + S(8) + yy * cell, cell + 0.5f, cell + 0.5f);
+                    if (_qr[yy, xx]) g.FillRectangle(black, qrBox.X + S(8) + xx * cell, qrBox.Y + S(8) + yy * cell, cell + 0.5f, cell + 0.5f);
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
 
-        string body = Step == 0
-            ? L.T("Scannez ce code avec l'appareil photo du téléphone, téléchargez l'APK et ouvrez-la (autorisez l'installation si Android le demande). L'appli est déjà installée ? Passez à l'étape 2.",
-                  "Scan this code with the phone's camera, download the APK and open it (allow the install if Android asks). Already installed? Go to step 2.")
-            : L.T("Scannez ce code avec l'appareil photo du téléphone : l'appli s'ouvre et s'associe toute seule. Il contient la clé de chiffrement : ne le montrez à personne d'autre.",
-                  "Scan this code with the phone's camera: the app opens and pairs by itself. It holds the encryption key: don't show it to anyone else.");
-        string note = Step == 0
-            ? L.T("Télécharge BgWatch-Android.apk", "Downloads BgWatch-Android.apk")
-            : L.T("Pas de lecteur de QR code ? Copiez le lien, puis touchez « Coller » dans l'appli.", "No QR reader? Copy the link, then tap \"Paste\" in the app.");
-        int tx = card.Right + S(24), tw = ClientSize.Width - pad - tx;
+        int ty = qrBox.Bottom + S(18), tw = card.Width - S(40), tx = card.X + S(20);
+        string head = L.T("Scanne avec l'appareil photo de ton téléphone", "Scan with your phone's camera");
+        int hh = TextRenderer.MeasureText(g, head, fBold, new Size(tw, int.MaxValue), Wrap).Height;
+        TextRenderer.DrawText(g, head, fBold, new Rectangle(tx, ty, tw, hh), Theme.Text, Wrap);
+        string body = L.T("Si tu as déjà l'application, elle s'ouvre et se jumelle toute seule. Sinon, le même code te mène au téléchargement.",
+                          "If you already have the app, it opens and pairs by itself. Otherwise the same code takes you to the download.");
         int bh = TextRenderer.MeasureText(g, body, fText, new Size(tw, int.MaxValue), Wrap).Height;
-        TextRenderer.DrawText(g, body, fText, new Rectangle(tx, card.Y + S(2), tw, bh), Theme.Text, Wrap);
-        TextRenderer.DrawText(g, note, fSmall, new Rectangle(tx, card.Y + S(2) + bh + S(12), tw, S(60)), Theme.Dim, Wrap);
+        TextRenderer.DrawText(g, body, fText, new Rectangle(tx, ty + hh + S(8), tw, bh), Theme.Sub, Wrap);
 
-        // État, en bas à gauche ; boutons en bas à droite.
-        int by = ClientSize.Height - S(28) - S(36);
+        // État : un point et une phrase.
         string status; Color color;
         if (_error() is string err) { status = err; color = Theme.Err; }
-        else if (phones.Count > 0) { status = "✓ " + L.T("Connecté : ", "Connected: ") + string.Join(", ", phones); color = Theme.Ok; }
-        else { status = Step == 0 ? "" : L.T("En attente du téléphone…", "Waiting for the phone…"); color = Theme.Sub; }
-
-        string next = Step == 0 ? L.T("J'ai l'appli", "I have the app") : L.T("Terminé", "Done");
-        bool primary = Step == 0 || phones.Count > 0;
-        int nw = TextRenderer.MeasureText(g, next, fBold).Width + S(40);
-        _next = new Rectangle(ClientSize.Width - pad - nw, by, nw, S(36));
-        Button(_next, next, primary, _hover == 0);
-        _copy = _skip = _back = Rectangle.Empty;
-        int left = _next.X;
-        if (Step == 1)
-        {
-            string copy = _copied ? L.T("Lien copié ✓", "Link copied ✓") : L.T("Copier le lien", "Copy link");
-            int cw = TextRenderer.MeasureText(g, copy, fBold).Width + S(32);
-            _copy = new Rectangle(_next.X - S(8) - cw, by, cw, S(36));
-            Button(_copy, copy, false, _hover == 4);
-            string back = L.T("Retour", "Back");
-            int bw = TextRenderer.MeasureText(g, back, fBold).Width + S(32);
-            _back = new Rectangle(_copy.X - S(8) - bw, by, bw, S(36));
-            Button(_back, back, false, _hover == 1);
-            left = _back.X;
-        }
-        else
-        {
-            string skip = L.T("Déjà installée, passer à l'étape 2", "Already installed, go to step 2");
-            int sw = TextRenderer.MeasureText(g, skip, fBold).Width + S(32);
-            _skip = new Rectangle(_next.X - S(8) - sw, by, sw, S(36));
-            Button(_skip, skip, false, _hover == 5);
-            left = _skip.X;
-        }
-        TextRenderer.DrawText(g, status, fCtl, new Rectangle(pad, by, left - pad - S(8), S(36)), color,
+        else if (phones.Count > 0) { status = L.T("Connecté : ", "Connected: ") + string.Join(", ", phones); color = Theme.Ok; }
+        else { status = L.T("En attente du téléphone", "Waiting for the phone"); color = Theme.Accent; }
+        int sy = card.Bottom + S(16);
+        using (var b = new SolidBrush(color)) g.FillEllipse(b, pad, sy + S(6), S(8), S(8));
+        TextRenderer.DrawText(g, status, fCtl, new Rectangle(pad + S(18), sy, w - S(18), S(20)), phones.Count > 0 || _error() != null ? color : Theme.Sub,
             TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+
+        // Pied : ce que ça n'utilise pas, sous un trait.
+        int by = ClientSize.Height - pad - S(36);
+        int fy = sy + S(36);
+        using (var pen = new Pen(Theme.Border, 1)) g.DrawLine(pen, pad, fy, pad + w, fy);
+        string foot = L.T("Tout passe par ton Wi-Fi, rien par un serveur. Ce code contient la clé : ne le montre à personne d'autre. Tu peux aussi ouvrir l'application et appuyer sur Jumeler.",
+                          "Everything goes through your Wi-Fi, nothing through a server. This code holds the key: don't show it to anyone else. You can also open the app and tap Pair.");
+        TextRenderer.DrawText(g, foot, fSmall, new Rectangle(pad, fy + S(12), w, by - fy - S(20)), Theme.Sub,
+            TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.Top);
+
+        string done = L.T("Terminé", "Done");
+        int dw = TextRenderer.MeasureText(g, done, fBold).Width + S(40);
+        _done = new Rectangle(ClientSize.Width - pad - dw, by, dw, S(36));
+        Button(_done, done, phones.Count > 0, _hover == 0);
+        string copy = _copied ? L.T("Lien copié ✓", "Link copied ✓") : L.T("Copier le lien", "Copy link");
+        int cw = TextRenderer.MeasureText(g, copy, fBold).Width + S(32);
+        _copy = new Rectangle(_done.X - S(8) - cw, by, cw, S(36));
+        Button(_copy, copy, false, _hover == 1);
 
         void Button(Rectangle r, string text, bool accent, bool hover)
         {
