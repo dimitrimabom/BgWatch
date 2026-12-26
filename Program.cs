@@ -175,7 +175,7 @@ internal static class Program
             Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
             if (args.Contains("--light")) Theme.Apply(ThemeMode.Light);
             Form f = args[rd + 2].StartsWith("pair")
-                ? new PairForm("https://example.org/BgWatch-Android.apk", "bgwatch://pair?x=1234567890abcdef1234567890abcdef", () => args.Contains("--sample-connected") ? ["Pixel 9"] : [], () => null) { Step = args[rd + 2] == "pair1" ? 1 : 0 }
+                ? new PairForm(PhonePairing.Link("a1b2c3", "PC-DEMO", PhoneLink.DefaultPort, ["192.168.1.20"], new byte[32]), () => args.Contains("--sample-connected") ? ["Pixel 9"] : [], () => null)
                 : new UpdateDialog(new Version(9, 9, 9), DateTime.Now, "2.22.1", "· Le téléphone montre ce qui tourne en direct.\r\n· Un nouveau réglage « Montrer ce qui tourne sur le téléphone ».\r\n· Jamais la ligne de commande ni une conversation.", false);
             _ = f.Handle; foreach (Control cc in f.Controls) _ = cc.Handle;
             using var bmp = new Bitmap(f.Width, f.Height);
@@ -296,7 +296,7 @@ internal static class Program
             string pairLink = PhonePairing.Link("e2e0e2e0", Environment.MachineName, PhoneLink.DefaultPort,
                 PhonePairing.LocalAddresses().Select(a => a.Address.ToString()), key);
             File.WriteAllText(args[pt + 1], pairLink);
-            using var f = new PairForm(PhonePairing.ApkUrl, pairLink, () => link.Connected, () => link.Error);
+            using var f = new PairForm(pairLink, () => link.Connected, () => link.Error);
             link.Changed += () => { if (f.IsHandleCreated) f.BeginInvoke(f.Invalidate); };
             int n = 0;
             using var t = new System.Windows.Forms.Timer { Interval = 15000 };
@@ -312,8 +312,7 @@ internal static class Program
         {
             Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
             var link = PhonePairing.Link("a1b2c3", "PC-DEMO", PhoneLink.DefaultPort, ["192.168.1.20"], new byte[32]);
-            using var f = new PairForm(PhonePairing.ApkUrl, link, () => args.Contains("--sample-off") ? [] : ["Pixel 7"], () => null);
-            if (args.Contains("--step2")) f.Step = 1;
+            using var f = new PairForm(link, () => args.Contains("--sample-off") ? [] : ["Pixel 7"], () => null);
             _ = f.Handle; foreach (Control cc in f.Controls) _ = cc.Handle;
             using var bmp = new Bitmap(f.Width, f.Height);
             f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.Size));

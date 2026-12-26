@@ -55,9 +55,15 @@ internal static class PhonePairing
     /// <summary>Adresse stable de la dernière APK (le nom du fichier ne change pas d'une version à l'autre).</summary>
     public static string ApkUrl => $"https://github.com/{AppInfo.Repo}/releases/latest/download/BgWatch-Android.apk";
 
-    /// <summary>« bgwatch://pair?v=1&amp;id=…&amp;n=…&amp;p=…&amp;h=ip1,ip2&amp;k=… » (clé en base64url).</summary>
+    /// <summary>Page de jumelage : elle ouvre l'appli si elle est installée, sinon propose de la télécharger.</summary>
+    public const string WebPair = "https://bgwatch.vercel.app/pair";
+
+    /// <summary>
+    /// « https://bgwatch.vercel.app/pair#v=1&amp;id=…&amp;n=…&amp;p=…&amp;h=ip1,ip2&amp;k=… » (clé en base64url). Les données sont après
+    /// le « # » : le navigateur ne les envoie jamais à un serveur.
+    /// </summary>
     public static string Link(string pcId, string pcName, int port, IEnumerable<string> hosts, byte[] key) =>
-        $"bgwatch://pair?v=1&id={pcId}&n={Uri.EscapeDataString(pcName)}&p={port}&h={string.Join(",", hosts)}&k={Base64Url(key)}";
+        $"{WebPair}#v=1&id={pcId}&n={Uri.EscapeDataString(pcName)}&p={port}&h={string.Join(",", hosts)}&k={Base64Url(key)}";
 
     public static string Base64Url(byte[] b) => Convert.ToBase64String(b).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
