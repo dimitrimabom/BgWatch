@@ -63,7 +63,12 @@ internal sealed partial class JobListControl : Control
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public bool Pinned { get; set; }
     public event Action? PinToggled;
-    Rectangle _pinButton, _gearButton, _updateButton;
+    Rectangle _pinButton, _gearButton, _phoneButton, _themeButton, _updateButton;
+    public event Action? PhoneClicked;
+    public event Action? ThemeClicked;
+    /// <summary>Thème choisi (Comme Windows, Clair, Sombre) : l'icône du thème en haut du panneau le montre.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public ThemeMode ThemeChoice { get; set; } = ThemeMode.Auto;
     Point _mouse = new(-1, -1);
     int _hoverSub;
     public event Action? SettingsClicked;

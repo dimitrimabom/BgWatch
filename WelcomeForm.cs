@@ -2,57 +2,46 @@ using System.Drawing.Drawing2D;
 
 namespace BgWatch;
 
-/// <summary>Écran affiché une seule fois, au premier lancement : où est l'icône, ce que lit BgWatch, deux choix.</summary>
+/// <summary>Écran affiché une seule fois, au premier lancement : une phrase, trois lignes, deux boutons.</summary>
 internal sealed class WelcomeForm : Form
 {
-    public bool TrackClaude { get; private set; } = true;
-    public bool StartWithWindows { get; private set; } = true;
+    /// <summary>Valeurs gardées par défaut : elles se changent ensuite dans les réglages.</summary>
+    public static (bool TrackClaude, bool StartWithWindows) LastChoices { get; } = (true, true);
 
-    /// <summary>Choix au moment de la fermeture (bouton, Entrée ou croix).</summary>
-    public static (bool TrackClaude, bool StartWithWindows) LastChoices { get; private set; } = (true, true);
-
-    protected override void OnFormClosed(FormClosedEventArgs e)
-    {
-        LastChoices = (TrackClaude, StartWithWindows);
-        base.OnFormClosed(e);
-    }
+    /// <summary>« Voir un exemple » : le panneau s'ouvre avec une fausse tâche.</summary>
+    public bool ShowExample { get; private set; }
 
     const TextFormatFlags Wrap = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.Left | TextFormatFlags.TextBoxControl;
     const TextFormatFlags One = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis;
+    const TextFormatFlags Mid = TextFormatFlags.SingleLine | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix;
 
-    readonly Font _fTitle = new("Segoe UI Semibold", 16f);
-    readonly Font _fSection = new("Segoe UI Semibold", 10.5f);
-    readonly Font _fText = new("Segoe UI", 9.75f);
-    readonly Font _fSmall = new("Segoe UI", 8.5f);
-    readonly Font _fButton = new("Segoe UI Semibold", 10f);
+    readonly Font _fTitle = new("Segoe UI Semibold", 11f);
+    readonly Font _fHead = new("Segoe UI Semibold", 19f);
+    readonly Font _fSection = new("Segoe UI Semibold", 11f);
+    readonly Font _fText = new("Segoe UI", 10f);
+    readonly Font _fSmall = new("Segoe UI", 9.5f);
+    readonly Font _fButton = new("Segoe UI Semibold", 11f);
 
     readonly string _title = L.T("Bienvenue dans BgWatch", "Welcome to BgWatch");
-    readonly string _intro = L.T(
-        "BgWatch vous montre ce qui tourne dans vos terminaux et dans Claude : la commande, depuis combien de temps, et l'avancement quand c'est possible.",
-        "BgWatch shows you what is running in your terminals and in Claude: the command, how long it has been running, and its progress when available.");
-    readonly string _whereTitle = L.T("Où le trouver", "Where to find it");
-    readonly string _where = L.T(
-        "BgWatch n'a pas de fenêtre : il vit près de l'horloge. Si vous ne voyez pas son icône, cliquez sur la flèche ^, puis faites-la glisser sur la barre des tâches pour la garder visible.",
-        "BgWatch has no window: it lives next to the clock. If you can't see its icon, click the ^ arrow, then drag the icon onto the taskbar to keep it visible.");
-    readonly string _readsTitle = L.T("Ce que BgWatch lit", "What BgWatch reads");
-    readonly string _reads = L.T(
-        "Pour trouver les pourcentages, BgWatch lit le texte affiché dans vos consoles (PowerShell, cmd, bash) et la sortie des commandes lancées par Claude. Tout reste sur ce PC : rien n'est envoyé sur Internet. La durée et l'historique des commandes restent enregistrés sur ce PC ; les mots de passe et jetons reconnus sont masqués.",
-        "To find progress percentages, BgWatch reads the text shown in your consoles (PowerShell, cmd, bash) and the output of commands run by Claude. Everything stays on this PC: nothing is sent over the internet. Command durations and history are saved on this PC; recognised passwords and tokens are masked.");
-    readonly string _agentsTitle = L.T("Brancher votre agent IA (Claude Code, Codex, Gemini…)", "Connect your AI agent (Claude Code, Codex, Gemini…)");
-    readonly string _agents = L.T(
-        "1. Cliquez sur « Copier le prompt ».\n2. Collez-le dans une nouvelle conversation de votre agent : il installe tout seul le serveur MCP BgWatch et la consigne qui lui dit d'annoncer ses longs travaux.\n3. Quittez puis rouvrez l'agent (ou ouvrez une nouvelle conversation) pour qu'il prenne ça en compte.\nLe prompt est en français parce que Windows est en français. Vous pourrez le recopier plus tard : Réglages → Agents.",
-        "1. Click “Copy the prompt”.\n2. Paste it into a new conversation with your agent: it sets up the BgWatch MCP server and the instruction that tells it to announce its long jobs, all by itself.\n3. Quit and reopen the agent (or start a new conversation) so it takes effect.\nThe prompt is in English because Windows is in English. You can copy it again later: Settings → Agents.");
-    readonly string _copyBtn = L.T("Copier le prompt", "Copy the prompt");
-    readonly string _copiedBtn = L.T("Copié ✓", "Copied ✓");
-    bool _copied;
-    readonly string _choicesTitle = L.T("Vos choix", "Your choices");
-    readonly string _optClaude = L.T("Suivre les commandes lancées par Claude", "Track commands run by Claude");
-    readonly string _optStartup = L.T("Lancer BgWatch au démarrage de Windows", "Start BgWatch with Windows");
-    readonly string _later = L.T("Modifiable à tout moment : clic droit sur l'icône.", "You can change this anytime: right-click the icon.");
-    readonly string _button = L.T("Commencer", "Get started");
+    readonly string _head = L.T("BgWatch te dit ce qui tourne sur ton PC, et te prévient quand c'est fini.",
+        "BgWatch tells you what is running on your PC, and lets you know when it's done.");
+    readonly (string Title, string Text)[] _rows =
+    [
+        (L.T("Il surveille", "It watches"), L.T("Les commandes longues, les installations, les serveurs et le travail de tes agents IA.",
+            "Long commands, installs, servers and the work of your AI agents.")),
+        (L.T("Il te montre", "It shows you"), L.T("Chaque tâche en cours, depuis combien de temps elle tourne, et où elle en est.",
+            "Every running task, how long it has been running, and how far along it is.")),
+        (L.T("Il te prévient", "It tells you"), L.T("Une notification quand une tâche se termine ou échoue. Tu peux fermer le terminal et passer à autre chose.",
+            "A notification when a task finishes or fails. You can close the terminal and move on.")),
+    ];
+    readonly string _note = L.T("Le téléphone, le thème et les réglages sont en haut du panneau.",
+        "The phone, the theme and the settings are at the top of the panel.");
+    readonly string _start = L.T("Commencer", "Get started");
+    readonly string _example = L.T("Voir un exemple", "See an example");
 
-    Rectangle _rTitle, _rIntro, _rWhereTitle, _rIllus, _rWhere, _rReadsTitle, _rReads, _rAgentsTitle, _rAgents, _rCopy, _rChoicesTitle, _rOptClaude, _rOptStartup, _rLater, _rButton;
-    int _hover; // 0 rien, 1 Claude, 2 démarrage, 3 bouton, 4 copier le prompt
+    Rectangle _rLogo, _rTitle, _rHead, _rNote, _rStart, _rExample;
+    readonly Rectangle[] _rIcon = new Rectangle[3], _rRowTitle = new Rectangle[3], _rRowText = new Rectangle[3], _rCard = new Rectangle[3];
+    int _hover; // 0 rien, 1 Commencer, 2 Voir un exemple
 
     public WelcomeForm()
     {
@@ -78,27 +67,28 @@ internal sealed class WelcomeForm : Form
 
     void ComputeLayout()
     {
-        int w = S(540), pad = S(32), cw = w - 2 * pad, y = S(28);
-        _rTitle = new Rectangle(pad + S(44), y, cw - S(44), S(36)); y += S(48);
-        _rIntro = new Rectangle(pad, y, cw, Measure(_intro, _fText, cw)); y = _rIntro.Bottom + S(22);
+        int w = S(520), pad = S(36), cw = w - 2 * pad, y = S(32);
+        _rLogo = new Rectangle(pad, y, S(36), S(36));
+        _rTitle = new Rectangle(pad + S(48), y, cw - S(48), S(36)); y += S(56);
+        _rHead = new Rectangle(pad, y, cw, Measure(_head, _fHead, cw)); y = _rHead.Bottom + S(24);
 
-        _rWhereTitle = new Rectangle(pad, y, cw, S(22)); y += S(28);
-        _rIllus = new Rectangle(pad, y, cw, S(64)); y = _rIllus.Bottom + S(10);
-        _rWhere = new Rectangle(pad, y, cw, Measure(_where, _fText, cw)); y = _rWhere.Bottom + S(20);
+        for (int i = 0; i < 3; i++)
+        {
+            int tx = pad + S(16) + S(40) + S(14), tw = cw - (tx - pad) - S(16);
+            int th = Measure(_rows[i].Text, _fText, tw);
+            int h = Math.Max(S(40), S(24) + th) + S(24);
+            _rCard[i] = new Rectangle(pad, y, cw, h);
+            _rIcon[i] = new Rectangle(pad + S(16), y + S(16), S(40), S(40));
+            _rRowTitle[i] = new Rectangle(tx, y + S(12), tw, S(24));
+            _rRowText[i] = new Rectangle(tx, y + S(38), tw, th);
+            y += h + S(10);
+        }
+        y += S(8);
+        _rNote = new Rectangle(pad, y, cw, Measure(_note, _fSmall, cw)); y = _rNote.Bottom + S(24);
 
-        _rReadsTitle = new Rectangle(pad, y, cw, S(22)); y += S(28);
-        _rReads = new Rectangle(pad, y, cw, Measure(_reads, _fText, cw)); y = _rReads.Bottom + S(20);
-
-        _rAgentsTitle = new Rectangle(pad, y, cw, S(22)); y += S(28);
-        _rAgents = new Rectangle(pad, y, cw, Measure(_agents, _fText, cw)); y = _rAgents.Bottom + S(10);
-        _rCopy = new Rectangle(pad, y, S(190), S(36)); y += S(36) + S(20);
-
-        _rChoicesTitle = new Rectangle(pad, y, cw, S(22)); y += S(28);
-        _rOptClaude = new Rectangle(pad, y, cw, S(40)); y += S(46);
-        _rOptStartup = new Rectangle(pad, y, cw, S(40)); y += S(46);
-        _rLater = new Rectangle(pad, y, cw, S(20)); y += S(34);
-
-        _rButton = new Rectangle(w - pad - S(150), y, S(150), S(38)); y += S(38) + S(26);
+        int bh = S(44), bw = (cw - S(12)) / 2;
+        _rStart = new Rectangle(pad, y, bw, bh);
+        _rExample = new Rectangle(pad + bw + S(12), y, bw, bh); y += bh + S(32);
         ClientSize = new Size(w, y);
     }
 
@@ -122,102 +112,77 @@ internal sealed class WelcomeForm : Form
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.Clear(Theme.Bg);
 
-        // Logo + titre
-        using (var logo = AppIcon.RenderMark(S(32)))
-            g.DrawImage(logo, _rTitle.X - S(44), _rTitle.Y + (_rTitle.Height - S(32)) / 2);
-        TextRenderer.DrawText(g, _title, _fTitle, _rTitle, Theme.Text, One);
-        TextRenderer.DrawText(g, _intro, _fText, _rIntro, Theme.Sub, Wrap);
+        using (var logo = AppIcon.RenderMark(_rLogo.Width)) g.DrawImage(logo, _rLogo);
+        TextRenderer.DrawText(g, _title, _fTitle, _rTitle, Theme.Sub, One);
+        TextRenderer.DrawText(g, _head, _fHead, _rHead, Theme.Text, Wrap);
 
-        TextRenderer.DrawText(g, _whereTitle, _fSection, _rWhereTitle, Theme.Text, One);
-        DrawTrayIllustration(g, _rIllus);
-        TextRenderer.DrawText(g, _where, _fText, _rWhere, Theme.Sub, Wrap);
+        for (int i = 0; i < 3; i++)
+        {
+            using (var p = Theme.RoundRect(_rCard[i], S(12)))
+            {
+                using var b = new SolidBrush(Theme.Card); g.FillPath(b, p);
+                using var pen = new Pen(Theme.Border, 1); g.DrawPath(pen, p);
+            }
+            using (var p = Theme.RoundRect(_rIcon[i], S(10))) using (var b = new SolidBrush(Color.FromArgb(40, Theme.Accent))) g.FillPath(b, p);
+            DrawRowIcon(g, i, _rIcon[i]);
+            TextRenderer.DrawText(g, _rows[i].Title, _fSection, _rRowTitle[i], Theme.Text, One);
+            TextRenderer.DrawText(g, _rows[i].Text, _fText, _rRowText[i], Theme.Sub, Wrap);
+        }
+        TextRenderer.DrawText(g, _note, _fSmall, _rNote, Theme.Dim, Wrap);
 
-        TextRenderer.DrawText(g, _readsTitle, _fSection, _rReadsTitle, Theme.Text, One);
-        TextRenderer.DrawText(g, _reads, _fText, _rReads, Theme.Sub, Wrap);
-
-        TextRenderer.DrawText(g, _agentsTitle, _fSection, _rAgentsTitle, Theme.Text, One);
-        TextRenderer.DrawText(g, _agents, _fText, _rAgents, Theme.Sub, Wrap);
-        using (var cp = Theme.RoundRect(_rCopy, S(6)))
-        using (var cb = new SolidBrush(_hover == 4 ? Theme.CardHover : Theme.Card)) g.FillPath(cb, cp);
-        using (var cp = Theme.RoundRect(_rCopy, S(6)))
-        using (var pen = new Pen(Theme.Accent, S(1))) g.DrawPath(pen, cp);
-        TextRenderer.DrawText(g, _copied ? _copiedBtn : _copyBtn, _fButton, _rCopy, Theme.Text,
-            TextFormatFlags.SingleLine | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
-
-        TextRenderer.DrawText(g, _choicesTitle, _fSection, _rChoicesTitle, Theme.Text, One);
-        DrawOption(g, _rOptClaude, _optClaude, TrackClaude, _hover == 1);
-        DrawOption(g, _rOptStartup, _optStartup, StartWithWindows, _hover == 2);
-        TextRenderer.DrawText(g, _later, _fSmall, _rLater, Theme.Dim, One);
-
-        using (var bp = Theme.RoundRect(_rButton, S(6)))
-        using (var bb = new SolidBrush(_hover == 3 ? ControlPaint.Light(Theme.Accent, 0.25f) : Theme.Accent))
+        using (var bp = Theme.RoundRect(_rStart, S(10)))
+        using (var bb = new SolidBrush(_hover == 1 ? ControlPaint.Light(Theme.Accent, 0.25f) : Theme.Accent))
             g.FillPath(bb, bp);
-        TextRenderer.DrawText(g, _button, _fButton, _rButton, Theme.OnAccent,
-            TextFormatFlags.SingleLine | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+        TextRenderer.DrawText(g, _start, _fButton, _rStart, Theme.OnAccent, Mid);
+
+        using (var ep = Theme.RoundRect(_rExample, S(10)))
+        {
+            if (_hover == 2) { using var eb = new SolidBrush(Theme.CardHover); g.FillPath(eb, ep); }
+            using var pen = new Pen(Theme.Border, S(1)); g.DrawPath(pen, ep);
+        }
+        TextRenderer.DrawText(g, _example, _fButton, _rExample, Theme.Text, Mid);
     }
 
-    /// <summary>Petite barre des tâches dessinée : flèche ^, icône BgWatch entourée, horloge.</summary>
-    void DrawTrayIllustration(Graphics g, Rectangle r)
+    /// <summary>Oeil (surveille), liste (montre), cloche (prévient).</summary>
+    void DrawRowIcon(Graphics g, int i, Rectangle r)
     {
-        using (var p = Theme.RoundRect(r, S(8)))
-        using (var b = new SolidBrush(Theme.Card)) g.FillPath(b, p);
-
-        // Barre des tâches, alignée à droite
-        int barH = S(40);
-        var bar = new Rectangle(r.Right - S(250), r.Y + (r.Height - barH) / 2, S(234), barH);
-        using (var p = Theme.RoundRect(bar, S(6)))
-        using (var b = new SolidBrush(Theme.Row)) g.FillPath(b, p);
-
-        int cy = bar.Y + bar.Height / 2;
-        // Flèche ^
-        using (var pen = new Pen(Theme.Sub, S(2)) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+        float k = DeviceDpi / 96f, cx = r.X + r.Width / 2f, cy = r.Y + r.Height / 2f;
+        using var pen = new Pen(Theme.Accent, 1.8f * k) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+        using var fill = new SolidBrush(Theme.Accent);
+        switch (i)
         {
-            int ax = bar.X + S(22);
-            g.DrawLines(pen, new[] { new Point(ax - S(5), cy + S(3)), new Point(ax, cy - S(3)), new Point(ax + S(5), cy + S(3)) });
+            case 0:
+                {
+                    using var eye = new GraphicsPath();
+                    eye.AddBezier(cx - 10 * k, cy, cx - 5 * k, cy - 8 * k, cx + 5 * k, cy - 8 * k, cx + 10 * k, cy);
+                    eye.AddBezier(cx + 10 * k, cy, cx + 5 * k, cy + 8 * k, cx - 5 * k, cy + 8 * k, cx - 10 * k, cy);
+                    g.DrawPath(pen, eye);
+                    g.FillEllipse(fill, cx - 3 * k, cy - 3 * k, 6 * k, 6 * k);
+                    break;
+                }
+            case 1:
+                for (int n = 0; n < 3; n++)
+                {
+                    float y = cy + (n - 1) * 6.5f * k;
+                    g.FillEllipse(fill, cx - 9 * k, y - 1.6f * k, 3.2f * k, 3.2f * k);
+                    g.DrawLine(pen, cx - 3 * k, y, cx + 9 * k, y);
+                }
+                break;
+            default:
+                {
+                    using var bell = new GraphicsPath();
+                    bell.AddArc(cx - 6.5f * k, cy - 9 * k, 13 * k, 13 * k, 180, 180);
+                    bell.AddLine(cx + 6.5f * k, cy - 2.5f * k, cx + 8.5f * k, cy + 4.5f * k);
+                    bell.AddLine(cx + 8.5f * k, cy + 4.5f * k, cx - 8.5f * k, cy + 4.5f * k);
+                    bell.AddLine(cx - 8.5f * k, cy + 4.5f * k, cx - 6.5f * k, cy - 2.5f * k);
+                    g.DrawPath(pen, bell);
+                    g.DrawArc(pen, cx - 2.5f * k, cy + 4.5f * k, 5 * k, 5 * k, 0, 180);
+                    break;
+                }
         }
-        // Icône BgWatch + cercle de mise en évidence
-        int ix = bar.X + S(58), isz = S(22);
-        using (var ring = new Pen(Theme.Warn, S(2))) g.DrawEllipse(ring, ix - S(7), cy - isz / 2 - S(7), isz + S(14), isz + S(14));
-        using (var bmp = IconRenderer.Render(1, 65, 0, false))
-            g.DrawImage(bmp, new Rectangle(ix, cy - isz / 2, isz, isz));
-        // Autres icônes factices
-        using (var dim = new SolidBrush(Theme.Track))
-        {
-            g.FillEllipse(dim, bar.X + S(100), cy - S(6), S(12), S(12));
-            g.FillRectangle(dim, bar.X + S(124), cy - S(6), S(14), S(12));
-        }
-        // Horloge
-        TextRenderer.DrawText(g, "10:42", _fSmall, new Rectangle(bar.Right - S(70), bar.Y, S(60), bar.Height), Theme.Text,
-            TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Right | TextFormatFlags.NoPrefix);
-
-        // Légende à gauche
-        var cap = new Rectangle(r.X + S(16), r.Y, bar.X - r.X - S(28), r.Height);
-        TextRenderer.DrawText(g, L.T("Votre icône BgWatch →", "Your BgWatch icon →"), _fText, cap, Theme.Warn,
-            TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Right | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
     }
 
-    void DrawOption(Graphics g, Rectangle r, string text, bool on, bool hover)
-    {
-        using (var p = Theme.RoundRect(r, S(8)))
-        using (var b = new SolidBrush(hover ? Theme.CardHover : Theme.Card)) g.FillPath(b, p);
-
-        int tw = S(42), th = S(22);
-        var track = new Rectangle(r.Right - S(14) - tw, r.Y + (r.Height - th) / 2, tw, th);
-        TextRenderer.DrawText(g, text, _fText, new Rectangle(r.X + S(14), r.Y, track.X - r.X - S(24), r.Height), Theme.Text, One);
-
-        using (var tp = Theme.RoundRect(track, th / 2f))
-        {
-            if (on) { using var tb = new SolidBrush(Theme.Accent); g.FillPath(tb, tp); }
-            else { using var pen = new Pen(Theme.Sub, S(1)); g.DrawPath(pen, tp); }
-        }
-        int k = th - S(8);
-        int kx = on ? track.Right - S(4) - k : track.X + S(4);
-        using var kb = new SolidBrush(on ? Theme.OnAccent : Theme.Sub);
-        g.FillEllipse(kb, kx, track.Y + S(4), k, k);
-    }
-
-    int HitTest(Point p) =>
-        _rOptClaude.Contains(p) ? 1 : _rOptStartup.Contains(p) ? 2 : _rButton.Contains(p) ? 3 : _rCopy.Contains(p) ? 4 : 0;
+    int HitTest(Point p) => _rStart.Contains(p) ? 1 : _rExample.Contains(p) ? 2 : 0;
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
@@ -237,16 +202,11 @@ internal sealed class WelcomeForm : Form
     {
         base.OnMouseClick(e);
         if (e.Button != MouseButtons.Left) return;
-        switch (HitTest(e.Location))
-        {
-            case 1: TrackClaude = !TrackClaude; Invalidate(); break;
-            case 2: StartWithWindows = !StartWithWindows; Invalidate(); break;
-            case 3: DialogResult = DialogResult.OK; Close(); break;
-            case 4:
-                try { Clipboard.SetText(TrayApp.InstallPrompt()); _copied = true; } catch (Exception ex) { Log.Error(ex); }
-                Invalidate();
-                break;
-        }
+        int h = HitTest(e.Location);
+        if (h == 0) return;
+        ShowExample = h == 2;
+        DialogResult = DialogResult.OK;
+        Close();
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
@@ -257,7 +217,7 @@ internal sealed class WelcomeForm : Form
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { _fTitle.Dispose(); _fSection.Dispose(); _fText.Dispose(); _fSmall.Dispose(); _fButton.Dispose(); }
+        if (disposing) { _fTitle.Dispose(); _fHead.Dispose(); _fSection.Dispose(); _fText.Dispose(); _fSmall.Dispose(); _fButton.Dispose(); }
         base.Dispose(disposing);
     }
 }

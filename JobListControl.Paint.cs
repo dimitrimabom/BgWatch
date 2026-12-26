@@ -220,12 +220,18 @@ internal sealed partial class JobListControl : Control
             : n == 0 && lastEnd is DateTime le ? L.T("Dernière fin " + AgoText(le), "Last finished " + AgoText(le, true))
             : L.T("En arrière-plan", "In the background");
         int x = r.X + S(82), top = r.Y + S(18);
-        TextRenderer.DrawText(g, title, _fHeader, new Rectangle(x, top, r.Width - S(82) - S(110), S(26)), Theme.Text, OneLine | TextFormatFlags.Left | TextFormatFlags.NoPadding);
-        TextRenderer.DrawText(g, sub, _fText, new Rectangle(x, top + S(26), r.Width - S(82) - S(110), S(18)),
+        TextRenderer.DrawText(g, title, _fHeader, new Rectangle(x, top, r.Width - S(82) - S(172), S(26)), Theme.Text, OneLine | TextFormatFlags.Left | TextFormatFlags.NoPadding);
+        TextRenderer.DrawText(g, sub, _fText, new Rectangle(x, top + S(26), r.Width - S(82) - S(172), S(18)),
             stuck > 0 && Waiting.Count == 0 ? Theme.Warn : Theme.Sub, OneLine | TextFormatFlags.Left | TextFormatFlags.NoPadding);
 
-        _pinButton = new Rectangle(r.Right - S(20) - S(40), r.Y + S(19), S(40), S(40));
-        _gearButton = new Rectangle(_pinButton.X - S(44), _pinButton.Y, S(40), S(40));
+        // Quatre boutons discrets : téléphone, thème, épingle, réglages.
+        int bs = S(36), gap = S(4), by = r.Y + S(21);
+        _gearButton = new Rectangle(r.Right - S(16) - bs, by, bs, bs);
+        _pinButton = new Rectangle(_gearButton.X - gap - bs, by, bs, bs);
+        _themeButton = new Rectangle(_pinButton.X - gap - bs, by, bs, bs);
+        _phoneButton = new Rectangle(_themeButton.X - gap - bs, by, bs, bs);
+        DrawPhoneIcon(g, _phoneButton, _phoneButton.Contains(_mouse));
+        DrawThemeIcon(g, _themeButton, _themeButton.Contains(_mouse));
         DrawPin(g, _pinButton, _pinButton.Contains(_mouse));
         DrawGear(g, _gearButton, _gearButton.Contains(_mouse));
     }
@@ -372,9 +378,77 @@ internal sealed partial class JobListControl : Control
             using var b = new SolidBrush(Theme.CardHover);
             g.FillPath(b, p);
         }
-        using var icons = new Font("Segoe MDL2 Assets", 11.5f);
-        TextRenderer.DrawText(g, "\uE713", icons, r, Theme.Sub,
-            TextFormatFlags.SingleLine | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+        // Trois curseurs (et non une roue dentée, qu'on prenait pour un soleil à côté du thème).
+        var old = g.SmoothingMode;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        float k = DeviceDpi / 96f, cx = r.X + r.Width / 2f, cy = r.Y + r.Height / 2f;
+        using var pen = new Pen(Theme.Sub, 1.6f * k) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        using var fill = new SolidBrush(Theme.Sub);
+        float[] ys = [-5.5f, 0f, 5.5f], xs = [-3f, 3f, -1f];
+        for (int i = 0; i < 3; i++)
+        {
+            float y = cy + ys[i] * k;
+            g.DrawLine(pen, cx - 8 * k, y, cx + 8 * k, y);
+            g.FillEllipse(fill, cx + xs[i] * k - 2.6f * k, y - 2.6f * k, 5.2f * k, 5.2f * k);
+        }
+        g.SmoothingMode = old;
+    }
+
+    void DrawGhost(Graphics g, Rectangle r, bool hover)
+    {
+        if (!hover) return;
+        using var p = Theme.RoundRect(r, S(10));
+        using var b = new SolidBrush(Theme.CardHover);
+        g.FillPath(b, p);
+    }
+
+    /// <summary>Téléphone : petit rectangle debout, haut-parleur et bouton.</summary>
+    void DrawPhoneIcon(Graphics g, Rectangle r, bool hover)
+    {
+        DrawGhost(g, r, hover);
+        var old = g.SmoothingMode;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        float k = DeviceDpi / 96f, cx = r.X + r.Width / 2f, cy = r.Y + r.Height / 2f;
+        using var pen = new Pen(Theme.Sub, 1.6f * k) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        using var body = Theme.RoundRect(Rectangle.Round(new RectangleF(cx - 5 * k, cy - 8 * k, 10 * k, 16 * k)), (int)(2.5f * k));
+        g.DrawPath(pen, body);
+        g.DrawLine(pen, cx - 1.5f * k, cy + 5 * k, cx + 1.5f * k, cy + 5 * k);
+        g.SmoothingMode = old;
+    }
+
+    /// <summary>Thème en trois temps : écran (comme Windows), soleil (clair), lune (sombre).</summary>
+    void DrawThemeIcon(Graphics g, Rectangle r, bool hover)
+    {
+        DrawGhost(g, r, hover);
+        var old = g.SmoothingMode;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        float k = DeviceDpi / 96f, cx = r.X + r.Width / 2f, cy = r.Y + r.Height / 2f;
+        using var pen = new Pen(Theme.Sub, 1.6f * k) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        switch (ThemeChoice)
+        {
+            case ThemeMode.Light:
+                g.DrawEllipse(pen, cx - 3.5f * k, cy - 3.5f * k, 7 * k, 7 * k);
+                for (int i = 0; i < 8; i++)
+                {
+                    double a = i * Math.PI / 4;
+                    g.DrawLine(pen, cx + (float)Math.Cos(a) * 6 * k, cy + (float)Math.Sin(a) * 6 * k, cx + (float)Math.Cos(a) * 8 * k, cy + (float)Math.Sin(a) * 8 * k);
+                }
+                break;
+            case ThemeMode.Dark:
+                {
+                    using var moon = new GraphicsPath();
+                    moon.AddArc(cx - 7 * k, cy - 7 * k, 14 * k, 14 * k, 60, 250);
+                    moon.AddArc(cx - 3 * k, cy - 6 * k, 11 * k, 11 * k, 270, -170);
+                    g.DrawPath(pen, moon);
+                }
+                break;
+            default:
+                g.DrawRectangle(pen, cx - 8 * k, cy - 6 * k, 16 * k, 10.5f * k);
+                g.DrawLine(pen, cx - 3 * k, cy + 8 * k, cx + 3 * k, cy + 8 * k);
+                g.DrawLine(pen, cx, cy + 4.5f * k, cx, cy + 8 * k);
+                break;
+        }
+        g.SmoothingMode = old;
     }
 
     void DrawPin(Graphics g, Rectangle r, bool hover)
