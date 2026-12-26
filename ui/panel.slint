@@ -1,0 +1,102 @@
+import { Pal, Bar, IconButton } from "common.slint";
+import { SettingsWindow, HistoryWindow, ToastWindow, UpdateWindow, PairWindow, AboutWindow } from "windows.slint";
+export { Pal, SettingsWindow, HistoryWindow, ToastWindow, UpdateWindow, PairWindow, AboutWindow }
+
+export struct JobItem { title: string, time: string, detail: string, progress: float }
+export struct QuotaItem { name: string, pct: string, value: float, detail: string }
+export struct DoneItem { title: string, text: string, failed: bool }
+
+export component Panel inherits Window {
+    title: "BgWatch panneau";
+    no-frame: true;
+    always-on-top: true;
+    width: 420px;
+    height: 640px;
+    background: transparent;
+    default-font-family: "Segoe UI";
+    in property <[JobItem]> jobs;
+    in property <[QuotaItem]> quotas;
+    in property <[DoneItem]> done;
+    in property <string> headline: "3 en cours";
+    in property <string> update-note: "";
+    in-out property <bool> pinned: false;
+    callback open-settings();
+    callback open-history();
+    callback toggle-pin();
+    callback open-update();
+
+    Rectangle {
+        background: Pal.bg;
+        border-radius: 14px;
+        border-width: 1px;
+        border-color: Pal.line;
+        clip: true;
+        VerticalLayout {
+            padding: 22px;
+            padding-bottom: 12px;
+            spacing: 14px;
+            alignment: start;
+            HorizontalLayout {
+                spacing: 16px;
+                Rectangle {
+                    width: 52px;
+                    height: 52px;
+                    border-radius: 26px;
+                    border-width: 5px;
+                    border-color: root.jobs.length > 0 ? Pal.accent : Pal.line;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    Text { text: root.headline; font-size: 22px; font-weight: 700; color: Pal.text; }
+                    Text { text: "En arrière-plan"; font-size: 14px; color: Pal.muted; }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    HorizontalLayout {
+                        spacing: 4px;
+                        IconButton { glyph: "\u{E81C}"; clicked => { root.open-history(); } }
+                        IconButton { glyph: "\u{E713}"; clicked => { root.open-settings(); } }
+                        IconButton { glyph: "\u{E718}"; active: root.pinned; clicked => { root.toggle-pin(); } }
+                    }
+                }
+            }
+            if root.update-note != "": Rectangle {
+                height: 38px;
+                border-radius: 9px;
+                background: Pal.card;
+                border-width: 1px;
+                border-color: Pal.accent;
+                Text { text: root.update-note; font-size: 13px; color: Pal.text; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea { clicked => { root.open-update(); } }
+            }
+            if root.jobs.length == 0: Text { text: "Rien ne tourne pour le moment."; font-size: 14px; color: Pal.muted; }
+            for job in root.jobs: VerticalLayout {
+                spacing: 6px;
+                HorizontalLayout {
+                    Text { text: job.title; font-size: 16px; font-weight: 700; color: Pal.text; horizontal-stretch: 1; overflow: elide; }
+                    Text { text: job.time; font-size: 14px; color: Pal.muted; }
+                }
+                Text { text: job.detail; font-size: 13px; color: Pal.muted; overflow: elide; }
+                Bar { value: job.progress; visible: job.progress >= 0; }
+            }
+            if root.done.length > 0: Rectangle { height: 1px; background: Pal.line; }
+            for d in root.done: HorizontalLayout {
+                spacing: 8px;
+                Text { text: d.failed ? "✕" : "✓"; font-size: 14px; color: d.failed ? Pal.bad : Pal.ok; }
+                Text { text: d.title; font-size: 14px; color: Pal.text; horizontal-stretch: 1; overflow: elide; }
+                Text { text: d.text; font-size: 12px; color: Pal.muted; }
+            }
+            Rectangle { height: 1px; background: Pal.line; }
+            for q in root.quotas: VerticalLayout {
+                spacing: 5px;
+                HorizontalLayout {
+                    Text { text: q.name; font-size: 15px; font-weight: 700; color: Pal.text; horizontal-stretch: 1; }
+                    Text { text: q.pct; font-size: 15px; font-weight: 700; color: Pal.text; }
+                }
+                Bar { value: q.value; }
+                Text { text: q.detail; font-size: 12px; color: Pal.muted; overflow: elide; }
+            }
+        }
+    }
+}

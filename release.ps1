@@ -42,18 +42,19 @@ if ($Publish) {
 }
 
 Step "Version $Version"
-$csproj = Join-Path $PSScriptRoot 'BgWatch.csproj'
-$xml = [IO.File]::ReadAllText($csproj)
-$xml = [regex]::Replace($xml, '<Version>[^<]*</Version>', "<Version>$Version</Version>")
-[IO.File]::WriteAllText($csproj, $xml, (New-Object Text.UTF8Encoding $false))
+$cargo = Join-Path $PSScriptRoot 'Cargo.toml'
+$toml = [IO.File]::ReadAllText($cargo)
+# Seule la première ligne « version = » (celle de [package]) change.
+$toml = ([regex]'(?m)^version\s*=\s*"[^"]*"').Replace($toml, "version = `"$Version`"", 1)
+[IO.File]::WriteAllText($cargo, $toml, (New-Object Text.UTF8Encoding $false))
 
 Step "Tests automatiques"
-dotnet test tests\BgWatch.Tests -c Release --nologo -v q
+cargo test --lib --quiet
 if ($LASTEXITCODE -ne 0) { throw "Des tests échouent : rien n'est publié." }
 
 if ($Publish) {
     Step "Commit, étiquette v$Version et envoi (GitHub fait le reste)"
-    git add BgWatch.csproj
+    git add Cargo.toml Cargo.lock
     if (git status --porcelain) { git commit -m "Version $Version" }
     # Notes passées par un fichier : en argument, PowerShell 5.1 les coupe aux guillemets.
     $notesFile = [IO.Path]::GetTempFileName()
@@ -69,13 +70,14 @@ if ($Publish) {
     return
 }
 
-foreach ($arch in @(@{ Rid = 'win-x64'; Dir = 'publish-x64'; Arch = 'x64'; Setup = 'BgWatch-Setup' },
-                     @{ Rid = 'win-x86'; Dir = 'publish-x86'; Arch = 'x86'; Setup = 'BgWatch-x86-Setup' })) {
-    Step "Exe $($arch.Arch) (sans .NET : l'installateur l'ajoute s'il manque)"
-    dotnet publish BgWatch.csproj -c Release -r $arch.Rid --self-contained false -p:PublishSingleFile=true `
-        -p:DebugType=none `
-        -o $arch.Dir -nologo -v q
+foreach ($arch in @(@{ Target = 'x86_64-pc-windows-msvc'; Dir = 'publish-x64'; Arch = 'x64'; Setup = 'BgWatch-Setup' },
+                     @{ Target = 'i686-pc-windows-msvc'; Dir = 'publish-x86'; Arch = 'x86'; Setup = 'BgWatch-x86-Setup' })) {
+    Step "Exe $($arch.Arch) (Rust : un seul fichier, rien d'autre à installer)"
+    rustup target add $arch.Target
+    cargo build --release --target $arch.Target
     if ($LASTEXITCODE -ne 0) { throw "La compilation $($arch.Arch) a échoué." }
+    New-Item -ItemType Directory -Force -Path $arch.Dir | Out-Null
+    Copy-Item "target\$($arch.Target)\release\BgWatch.exe" "$($arch.Dir)\BgWatch.exe" -Force
 
     Step "Installateur $($arch.Arch)"
     & $iscc /Q "/DArch=$($arch.Arch)" installer\BgWatch.iss

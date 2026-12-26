@@ -1,0 +1,273 @@
+import { Pal, Toggle, Pill, Bar } from "common.slint";
+import { ListView, AboutSlint } from "std-widgets.slint";
+
+export struct SettingRow { id: string, title: string, desc: string, on: bool }
+export struct HistoryRow { title: string, text: string, when: string, failed: bool }
+
+component NavItem inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected;
+    callback clicked;
+    height: 40px;
+    border-radius: 9px;
+    background: root.selected ? Pal.card : transparent;
+    HorizontalLayout {
+        padding-left: 14px;
+        alignment: start;
+        Text { text: root.label; font-size: 15px; color: root.selected ? Pal.text : Pal.muted; vertical-alignment: center; }
+    }
+    TouchArea { clicked => { root.clicked(); } }
+}
+
+export component SettingsWindow inherits Window {
+    title: "Réglages BgWatch";
+    width: 860px;
+    height: 600px;
+    background: Pal.bg;
+    default-font-family: "Segoe UI";
+    in property <[string]> pages;
+    in property <[SettingRow]> rows;
+    in property <string> page-title;
+    in property <string> page-help;
+    in property <string> version: "";
+    in property <string> info-line: "";
+    in-out property <int> page: 0;
+    callback page-changed(int);
+    callback toggled(string, bool);
+    callback check-updates();
+    callback pick(string);
+    callback pair();
+    HorizontalLayout {
+        Rectangle {
+            width: 240px;
+            background: Pal.bg;
+            border-width: 1px;
+            border-color: Pal.line;
+            VerticalLayout {
+                padding: 16px;
+                spacing: 4px;
+                alignment: start;
+                Text { text: "BgWatch"; font-size: 20px; font-weight: 700; color: Pal.text; }
+                Rectangle { height: 10px; }
+                for p[i] in root.pages: NavItem {
+                    label: p;
+                    selected: root.page == i;
+                    clicked => { root.page = i; root.page-changed(i); }
+                }
+                Rectangle { vertical-stretch: 1; }
+                Text { text: root.version; font-size: 13px; color: Pal.muted; }
+                Pill { label: "Associer un téléphone"; clicked => { root.pair(); } }
+                Pill { label: "Rechercher"; clicked => { root.check-updates(); } }
+                Text { text: "Développé par altplus"; font-size: 12px; color: Pal.muted; }
+            }
+        }
+        VerticalLayout {
+            padding: 28px;
+            spacing: 14px;
+            alignment: start;
+            Text { text: root.page-title; font-size: 28px; font-weight: 700; color: Pal.text; }
+            Text { text: root.page-help; font-size: 14px; color: Pal.muted; wrap: word-wrap; }
+            Rectangle {
+                border-radius: 12px;
+                background: Pal.card;
+                border-width: 1px;
+                border-color: Pal.line;
+                VerticalLayout {
+                    for r in root.rows: Rectangle {
+                        height: 70px;
+                        HorizontalLayout {
+                            padding-left: 20px;
+                            padding-right: 20px;
+                            spacing: 12px;
+                            VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 1;
+                                Text { text: r.title; font-size: 16px; font-weight: 700; color: Pal.text; }
+                                Text { text: r.desc; font-size: 13px; color: Pal.muted; overflow: elide; }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                Toggle { on: r.on; flipped(v) => { root.toggled(r.id, v); } }
+                            }
+                        }
+                    }
+                }
+            }
+            Text { text: root.info-line; font-size: 13px; color: Pal.muted; wrap: word-wrap; }
+        }
+    }
+}
+
+export component HistoryWindow inherits Window {
+    title: "Historique BgWatch";
+    width: 640px;
+    height: 620px;
+    background: Pal.bg;
+    default-font-family: "Segoe UI";
+    in property <[HistoryRow]> rows;
+    in-out property <string> query;
+    in property <string> summary;
+    callback query-changed(string);
+    callback clear-all();
+    VerticalLayout {
+        padding: 24px;
+        spacing: 12px;
+        HorizontalLayout {
+            Text { text: "Historique"; font-size: 26px; font-weight: 700; color: Pal.text; horizontal-stretch: 1; }
+            Pill { label: "Vider"; clicked => { root.clear-all(); } }
+        }
+        Text { text: root.summary; font-size: 13px; color: Pal.muted; }
+        Rectangle {
+            height: 40px;
+            border-radius: 9px;
+            background: Pal.card;
+            border-width: 1px;
+            border-color: Pal.line;
+            input := TextInput {
+                x: 12px;
+                width: parent.width - 24px;
+                font-size: 15px;
+                color: Pal.text;
+                vertical-alignment: center;
+                text <=> root.query;
+                edited => { root.query-changed(self.text); }
+            }
+            if input.text == "": Text { x: 12px; text: "Rechercher une tâche"; font-size: 15px; color: Pal.muted; vertical-alignment: center; }
+        }
+        ListView {
+            for r in root.rows: Rectangle {
+                height: 58px;
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text { text: r.failed ? "✕" : "✓"; font-size: 15px; color: r.failed ? Pal.bad : Pal.ok; vertical-alignment: center; }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Text { text: r.title; font-size: 15px; font-weight: 700; color: Pal.text; overflow: elide; }
+                        Text { text: r.text; font-size: 12px; color: Pal.muted; overflow: elide; }
+                    }
+                    Text { text: r.when; font-size: 12px; color: Pal.muted; vertical-alignment: center; }
+                }
+            }
+        }
+    }
+}
+
+export component ToastWindow inherits Window {
+    title: "BgWatch alerte";
+    no-frame: true;
+    always-on-top: true;
+    width: 360px;
+    height: 92px;
+    background: transparent;
+    default-font-family: "Segoe UI";
+    in property <string> heading;
+    in property <string> text;
+    in property <bool> failed;
+    callback clicked();
+    Rectangle {
+        border-radius: 12px;
+        background: Pal.card;
+        border-width: 1px;
+        border-color: root.failed ? Pal.bad : Pal.line;
+        HorizontalLayout {
+            padding: 16px;
+            spacing: 12px;
+            Rectangle { width: 6px; border-radius: 3px; background: root.failed ? Pal.bad : Pal.accent; }
+            VerticalLayout {
+                alignment: center;
+                Text { text: root.heading; font-size: 15px; font-weight: 700; color: Pal.text; overflow: elide; }
+                Text { text: root.text; font-size: 13px; color: Pal.muted; overflow: elide; }
+            }
+        }
+        TouchArea { clicked => { root.clicked(); } }
+    }
+}
+
+export component UpdateWindow inherits Window {
+    title: "Mise à jour de BgWatch";
+    width: 460px;
+    height: 300px;
+    background: Pal.bg;
+    default-font-family: "Segoe UI";
+    in property <string> heading;
+    in property <string> notes;
+    in property <string> status;
+    in property <float> progress: -1;
+    in property <bool> can-install: true;
+    callback install();
+    callback later();
+    VerticalLayout {
+        padding: 24px;
+        spacing: 12px;
+        Text { text: root.heading; font-size: 22px; font-weight: 700; color: Pal.text; }
+        Text { text: root.notes; font-size: 14px; color: Pal.muted; wrap: word-wrap; vertical-stretch: 1; overflow: elide; }
+        Text { text: root.status; font-size: 13px; color: Pal.muted; }
+        Bar { value: root.progress; visible: root.progress >= 0; }
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: end;
+            Pill { label: "Plus tard"; clicked => { root.later(); } }
+            Pill { label: "Mettre à jour"; primary: true; opacity: root.can-install ? 1 : 0.4; clicked => { root.install(); } }
+        }
+    }
+}
+
+export component PairWindow inherits Window {
+    title: "Associer un téléphone";
+    width: 460px;
+    height: 640px;
+    background: Pal.bg;
+    default-font-family: "Segoe UI";
+    in property <image> qr;
+    in property <string> status: "";
+    in property <string> hint: "";
+    callback unpair();
+    callback close-window();
+    VerticalLayout {
+        padding: 28px;
+        spacing: 12px;
+        alignment: start;
+        Text { text: "Associer un téléphone"; font-size: 26px; font-weight: 700; color: Pal.text; }
+        Text { text: "1. Installez l'appli BgWatch sur le téléphone.\n2. Sur le même Wi-Fi, scannez ce code avec l'appareil photo ou l'appli."; font-size: 14px; color: Pal.muted; wrap: word-wrap; }
+        Rectangle {
+            height: 320px;
+            background: white;
+            border-radius: 12px;
+            Image { source: root.qr; width: 296px; height: 296px; image-rendering: pixelated; }
+        }
+        Text { text: root.status; font-size: 15px; font-weight: 700; color: Pal.text; wrap: word-wrap; }
+        Text { text: root.hint; font-size: 13px; color: Pal.muted; wrap: word-wrap; }
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: end;
+            Pill { label: "Dissocier tous"; clicked => { root.unpair(); } }
+            Pill { label: "Fermer"; clicked => { root.close-window(); } }
+        }
+    }
+}
+
+export component AboutWindow inherits Window {
+    title: "À propos de BgWatch";
+    width: 460px;
+    height: 520px;
+    background: Pal.bg;
+    default-font-family: "Segoe UI";
+    in property <string> version: "";
+    VerticalLayout {
+        padding: 28px;
+        spacing: 12px;
+        alignment: start;
+        Text { text: "BgWatch"; font-size: 28px; font-weight: 700; color: Pal.text; }
+        Text { text: root.version; font-size: 14px; color: Pal.muted; }
+        Text { text: "Montre ce qui tourne dans vos terminaux, Claude Code et vos agents IA, et suit vos quotas.\nDéveloppé par altplus. Réécrit en Rust."; font-size: 14px; color: Pal.text; wrap: word-wrap; }
+        Rectangle { height: 6px; }
+        Text { text: "Interface construite avec Slint"; font-size: 13px; color: Pal.muted; }
+        Rectangle {
+            height: 260px;
+            background: white;
+            border-radius: 12px;
+            AboutSlint { }
+        }
+    }
+}
