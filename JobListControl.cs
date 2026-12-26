@@ -109,6 +109,10 @@ internal sealed partial class JobListControl : Control
     static readonly Font TipFont = new("Segoe UI", 8.25f);
     int _hover = -1;
     int _scrollY, _contentH;
+    /// <summary>Hauteur de l'en-tête et des onglets, fixes en haut du panneau.</summary>
+    int FixedTop => S(78) + S(44);
+    /// <summary>Rendu de test : défile tout de suite de ce nombre de pixels.</summary>
+    internal void ScrollNow(int y) { _scrollY = Math.Clamp(y, 0, MaxScroll); }
     Font? _fHeader, _fTitle, _fText, _fSmall, _fGroup;
     int _fontDpi;
 
