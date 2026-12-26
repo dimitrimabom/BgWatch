@@ -265,14 +265,13 @@ internal static class Program
                 UpdateAvailable = () => args.Contains("--sample-available") || args.Contains("--sample-update") ? "9.9.9" : null,
                 UpdateClick = () => { },
             };
+            f.Size = new Size((int)Math.Round(420 * f.DeviceDpi / 96.0), (int)Math.Round(640 * f.DeviceDpi / 96.0));   // la taille du panneau à cet écran
             if (args.Contains("--sample-scroll")) f.ScrollNow(2000);
             _ = f.Handle; foreach (Control cc in f.Controls) _ = cc.Handle;
             if (args.Contains("--sample-flash")) f.FlashAll();
-            using var bmp = new Bitmap(f.Width, f.Height); // fenêtre entière, barre de titre comprise
+            using var bmp = new Bitmap(f.Width, f.Height);
             f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.Size));
-            var origin = f.PointToScreen(Point.Empty);
-            using var content = bmp.Clone(new Rectangle(origin.X - f.Left, origin.Y - f.Top, f.ClientSize.Width, f.ClientSize.Height), bmp.PixelFormat);
-            content.Save(args[rs + 1]); // le contenu seul, sans la bordure de fenêtre
+            bmp.Save(args[rs + 1]);
             return;
         }
 

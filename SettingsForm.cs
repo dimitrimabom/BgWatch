@@ -7,7 +7,7 @@ namespace BgWatch;
 /// toutes les options à droite sur une seule page qui défile. La rubrique affichée en haut est mise en avant à
 /// gauche ; un clic sur une rubrique y fait défiler. Chaque changement s'applique et s'enregistre aussitôt.
 /// </summary>
-internal sealed class SettingsForm : Form
+internal sealed class SettingsForm : Control
 {
     public abstract record Row(string Title, string? Desc)
     {
@@ -82,18 +82,9 @@ internal sealed class SettingsForm : Form
     {
         _sections = sections;
         _current = Math.Clamp(startSection, 0, sections.Length - 1);
-        Text = L.T("Réglages de BgWatch", "BgWatch settings");
-        Icon = AppIcon.Get();
-        FormBorderStyle = FormBorderStyle.FixedSingle;
-        MaximizeBox = false;
-        MinimizeBox = true;
-        StartPosition = FormStartPosition.CenterScreen;
-        AutoScaleMode = AutoScaleMode.None;
-        KeyPreview = true;
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
         ApplyTheme();
-        int screenH = Screen.FromPoint(Cursor.Position).WorkingArea.Height;
-        ClientSize = new Size(S(520), Math.Min(S(760), screenH - S(80)));
+        Dock = DockStyle.Fill;
         _glide.Tick += (_, _) =>
         {
             int d = _target - _scroll;
@@ -108,7 +99,14 @@ internal sealed class SettingsForm : Form
 
     // ── Page unique : position de chaque rubrique ──────────────────────────────────────────────────
     /// <summary>Hauteur de la page affichée : tout ce que Place() pose, plus un peu d'air en bas.</summary>
-    int ContentHeight { get { EnsureFonts(); return Place(0, ClientSize.Width - S(80)).Bottom + S(64); } }
+    /// <summary>Marge de chaque côté de la page (même largeur que dans le panneau).</summary>
+    int PadX => S(24);
+
+    /// <summary>Retour au panneau demandé (flèche de la page principale, ou Échap).</summary>
+    public event Action? BackRequested;
+    public void Close() => BackRequested?.Invoke();
+
+    int ContentHeight { get { EnsureFonts(); return Place(0, ClientSize.Width - 2 * PadX).Bottom + S(64); } }
 
     int MaxScroll => Math.Max(0, ContentHeight - ClientSize.Height);
 
@@ -157,8 +155,6 @@ internal sealed class SettingsForm : Form
     public void ShowSection(int section)
     {
         SelectSection(section);
-        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
-        Activate();
     }
 
     /// <summary>Appelé par le minuteur d'animation : fait avancer la barre quand le pourcentage est inconnu.</summary>
@@ -173,26 +169,19 @@ internal sealed class SettingsForm : Form
     public void ApplyTheme()
     {
         BackColor = Theme.Bg;
-        if (IsHandleCreated)
-        {
-            int dark = Theme.IsLight ? 0 : 1;
-            Native.DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
-        }
         Invalidate();
     }
 
-    protected override void OnHandleCreated(EventArgs e)
+    protected override void Dispose(bool disposing)
     {
-        base.OnHandleCreated(e);
-        ApplyTheme();
-    }
-
-    protected override void OnFormClosed(FormClosedEventArgs e)
-    {
-        base.OnFormClosed(e);
-        if (Open == this) Open = null;
-        _glide.Dispose();
-        DisposeFonts();
+        if (disposing)
+        {
+            if (Open == this) Open = null;
+            _glide.Dispose();
+            _flashTimer?.Dispose();
+            DisposeFonts();
+        }
+        base.Dispose(disposing);
     }
 
     void DisposeFonts()
@@ -200,10 +189,10 @@ internal sealed class SettingsForm : Form
         foreach (var f in new[] { _fTitle, _fRow, _fDesc, _fNav, _fNavB, _fIcon, _fGroup, _fHead, _fCtl, _fIntro, _fNote, _fSmall }) f?.Dispose();
     }
 
-    protected override void OnKeyDown(KeyEventArgs e)
+    /// <summary>Touches reçues du panneau (c'est lui qui a le focus).</summary>
+    internal void KeyDownFromHost(KeyEventArgs e)
     {
-        base.OnKeyDown(e);
-        if (e.KeyCode == Keys.Escape) { if (_current != 0) SelectSection(0); else Close(); }
+        if (e.KeyCode == Keys.Escape) { if (_current != 0) SelectSection(0); else Close(); e.Handled = e.SuppressKeyPress = true; }
         int page = ClientSize.Height - S(80);
         if (e.KeyCode == Keys.Down) ScrollTo(_target + S(60));
         if (e.KeyCode == Keys.Up) ScrollTo(_target - S(60));
@@ -218,7 +207,7 @@ internal sealed class SettingsForm : Form
         if (_fontDpi == DeviceDpi && _fTitle != null) return;
         _fontDpi = DeviceDpi;
         DisposeFonts();
-        _fTitle = new Font("Segoe UI Semibold", 20f);
+        _fTitle = new Font("Segoe UI Semibold", 18f);
         _fIntro = new Font("Segoe UI", 10.5f);
         _fRow = new Font("Segoe UI Semibold", 10.75f);
         _fDesc = new Font("Segoe UI", 9.25f);
@@ -248,14 +237,13 @@ internal sealed class SettingsForm : Form
         var pane = new Rectangle(navW, 0, ClientSize.Width - navW, ClientSize.Height);
         _pane = pane;
         g.SetClip(pane);
-        int x = navW + S(40), w = ClientSize.Width - x - S(40), oy = -_scroll;
+        int x = navW + PadX, w = ClientSize.Width - x - PadX, oy = -_scroll;
         var sec = _sections[_current];
         int tx0 = x;
-        if (_current != 0)
         {
-            // Page secondaire : flèche de retour à gauche du titre.
+            // Flèche de retour à gauche du titre : vers le panneau (page principale) ou vers les réglages.
             var back = new Rectangle(x - S(8), S(30) + oy, S(40), S(40));
-            int bh = AddHit(back, () => SelectSection(0));
+            int bh = AddHit(back, () => { if (_current != 0) SelectSection(0); else Close(); });
             if (bh == _hoverHit) { using var bp = Theme.RoundRect(back, S(10)); using var bb = new SolidBrush(Theme.CardHover); g.FillPath(bb, bp); }
             using var ap = new Pen(Theme.Sub, S(2)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
             int ax = back.X + S(22), ay = back.Y + S(20);
@@ -383,7 +371,7 @@ internal sealed class SettingsForm : Form
     }
 
     /// <summary>Choix trop large pour tenir à droite du titre dans la fenêtre étroite : il passe sous le titre.</summary>
-    bool Stacked(Row row) => row is Choice && ControlWidth(row) > (ClientSize.Width - S(80)) * 55 / 100;
+    bool Stacked(Row row) => row is Choice && ControlWidth(row) > (ClientSize.Width - 2 * PadX) * 55 / 100;
 
     int RowH(Row row) => RowH0(row) + (Stacked(row) ? S(48) : 0);
 
@@ -392,7 +380,7 @@ internal sealed class SettingsForm : Form
     /// <summary>Largeur de la zone de texte d'une ligne (carte moins le contrôle à droite).</summary>
     int TextWidth(Row row)
     {
-        int contentW = ClientSize.Width - S(80);
+        int contentW = ClientSize.Width - 2 * PadX;
         return contentW - (Stacked(row) ? 0 : ControlWidth(row)) - S(48) - S(16);
     }
 

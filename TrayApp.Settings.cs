@@ -70,7 +70,8 @@ internal sealed partial class TrayApp
     {
         if (SettingsForm.Open is { } open)
         {
-            if (section is int s) open.ShowSection(s); else open.Activate();
+            if (section is int s) open.ShowSection(s);
+            if (!_popup.Visible) _popup.ShowNearTray();
             return;
         }
         void Save() => _settings.Save();
@@ -176,7 +177,7 @@ internal sealed partial class TrayApp
             UpdateAvailable = () => _popup.List.UpdateAvailable,
             UpdateClick = () => CheckForUpdates(manual: true),
         };
-        f.Show();
-        f.Activate();
+        _popup.ShowSettings(f);
+        if (!_popup.Visible) _popup.ShowNearTray();
     }
 }

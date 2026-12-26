@@ -70,7 +70,7 @@ internal sealed class PopupForm : Form
         List = new JobListControl { Dock = DockStyle.Fill };
         Controls.Add(List);
         ClientSize = new Size(S(420), S(200));
-        List.PageChanged += Relayout;
+        List.PageChanged += () => { if (List.Page != null) CloseSettings(); Relayout(); };
 
         // Une autre appli « toujours au premier plan » peut passer devant : on reprend la première place.
         _onTop.Tick += (_, _) => { if (Visible && Pinned && PinnedOnTop) ApplyZOrder(); };
@@ -118,12 +118,44 @@ internal sealed class PopupForm : Form
     protected override void OnDeactivate(EventArgs e)
     {
         base.OnDeactivate(e);
+        // Une boîte de dialogue ou la fenêtre de mise à jour de BgWatch passe devant : le panneau reste.
+        var fg = Native.GetForegroundWindow();
+        if (fg != IntPtr.Zero && fg != Handle && Native.GetWindowThreadProcessId(fg, out uint pid) != 0 && pid == (uint)Environment.ProcessId) return;
         if (!Pinned) HidePopup();
+    }
+
+    SettingsForm? _settings;
+
+    /// <summary>Les réglages prennent la place de la liste, dans le même panneau.</summary>
+    public void ShowSettings(SettingsForm s)
+    {
+        CloseSettings();
+        List.ShowPage(null);
+        _settings = s;
+        s.BackRequested += CloseSettings;
+        List.Visible = false;
+        Controls.Add(s);
+        s.BringToFront();
+        Relayout();
+        s.Focus();
+    }
+
+    public void CloseSettings()
+    {
+        if (_settings is not { } s) return;
+        _settings = null;
+        Controls.Remove(s);
+        s.Dispose();
+        List.Visible = true;
+        Relayout();
+        List.Focus();
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
+        if (_settings is { } st) { st.KeyDownFromHost(e); if (e.Handled) return; }
+        if (e.KeyCode == Keys.Escape && _settings == null && List.Page != null) { List.ShowPage(null); e.Handled = e.SuppressKeyPress = true; return; }
         if (e.KeyCode == Keys.Escape && List.ConsumeEscape()) { e.Handled = e.SuppressKeyPress = true; return; }
         if (e.KeyCode == Keys.Escape && !Pinned) HidePopup();
     }
@@ -140,13 +172,14 @@ internal sealed class PopupForm : Form
         Hide();
         LastHidden = DateTime.Now;
         List.ShowPage(null); // à la prochaine ouverture : le panneau, pas la page
+        CloseSettings();
     }
 
     public void Relayout()
     {
         int w = S(420);
         int maxH = Math.Min(S(640), (_screen ?? Screen.PrimaryScreen!).WorkingArea.Height - S(40));
-        int h = List.Page != null ? S(640) : List.LayoutItems(w);   // une page a la taille fixe du design : 420 x 640
+        int h = List.Page != null || _settings != null ? S(640) : List.LayoutItems(w);   // une page a la taille fixe du design : 420 x 640
         var size = new Size(w, Math.Min(h, maxH));
         if (ClientSize != size)
         {
