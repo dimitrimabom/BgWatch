@@ -48,34 +48,30 @@ internal sealed partial class TrayApp
         Send nothing over the Internet and do not touch anything else.
         """);
 
-    SettingsForm.Section AgentsSection() => new(L.T("Agents", "Agents"), "\uE99A",
+    SettingsForm.Section AgentsSection() => new(L.T("Agents IA", "AI agents"), "\uE99A",
     [
         new SettingsForm.Heading(L.T("Brancher un agent", "Connect an agent")),
-        new SettingsForm.Button(L.T("Copier le prompt d'installation", "Copy the install prompt"),
-            L.T("Collez-le dans une nouvelle conversation de votre agent (Claude Code, Codex, Gemini…) : il s'installe tout seul", "Paste it into a new conversation with your agent (Claude Code, Codex, Gemini…): it sets itself up"),
+        new SettingsForm.Button(L.T("Copier le prompt", "Copy the prompt"),
+            L.T("Colle-le dans une nouvelle conversation de ton agent : il s'installe tout seul.", "Paste it into a new conversation with your agent: it sets itself up."),
             L.T("Copier", "Copy"), () => Clipboard.SetText(InstallPrompt()), L.T("Copié ✓", "Copied ✓")),
         new SettingsForm.Heading(L.T("Ce qu'ils annoncent", "What they announce")),
-        new SettingsForm.Toggle(L.T("Afficher ce que les agents annoncent", "Show what agents announce"),
-            L.T("Les tâches longues, leur avancement et les attentes de réponse apparaissent dans le panneau", "Long tasks, their progress and waits for your answer show in the panel"),
+        new SettingsForm.Toggle(L.T("Afficher ce qu'ils annoncent", "Show what they announce"), null,
             () => _settings.AgentsEnabled, v => { _settings.AgentsEnabled = v; _settings.Save(); }),
-        new SettingsForm.Info(L.T("Dernier message reçu", "Last message received"), () =>
+        new SettingsForm.Info(L.T("Dernier message", "Last message"), () =>
             _agents.LastMessageUtc is DateTime t ? $"{_agents.LastAgent} · " + JobListControl.WhenText(t.ToLocalTime())
                 : L.T("Aucun pour l'instant", "None yet"), () => null),
-        new SettingsForm.Button(L.T("Essayer avec une fausse tâche", "Try with a fake task"),
-            L.T("Fait apparaître une tâche de démonstration dans le panneau", "Shows a demo task in the panel"),
+        new SettingsForm.Button(L.T("Essayer avec une fausse tâche", "Try with a fake task"), null,
             L.T("Essayer", "Try"), RunAgentDemo, L.T("Lancé ✓", "Started ✓")),
             new SettingsForm.Heading(L.T("Ce qu'ils lancent", "What they run")),
-            new SettingsForm.Toggle(L.T("Suivre les commandes lancées par les agents", "Track commands run by agents"),
-                L.T("Ce que Claude Code et les agents compatibles exécutent en arrière-plan", "What Claude Code and compatible agents run in the background"),
+            new SettingsForm.Toggle(L.T("Suivre les commandes des agents", "Track agent commands"), null,
                 () => _settings.ShowClaude, v => { _settings.ShowClaude = v; _settings.Save(); }),
             new SettingsForm.Toggle(L.T("Titres précis pour Claude Code", "Precise titles for Claude Code"),
-                L.T("Ajoute un petit « hook » : chaque commande garde sa description et son projet", "Adds a small “hook”: each command keeps its description and project"),
+                null,
                 ClaudeHooks.IsInstalled, _ => ToggleClaudeHook()),
             new SettingsForm.Toggle(L.T("Journal des commandes manquées", "Log of missed commands"),
-                L.T("Si une commande d'un agent tourne sans apparaître, BgWatch le note sur ce PC (nom du programme et du projet seulement, jamais la commande). Rien n'est envoyé.",
-                    "If an agent's command runs but doesn't show up, BgWatch notes it on this PC (program and project name only, never the command). Nothing is sent."),
+                null,
                 () => _settings.MissedLog, v => { _settings.MissedLog = v; _settings.Save(); }),
-            new SettingsForm.Button(L.T("Ouvrir le journal", "Open the log"), L.T("Le fichier claude-missed.log, à joindre à un signalement", "The claude-missed.log file, to attach to a report"),
+            new SettingsForm.Button(L.T("Ouvrir le journal", "Open the log"), null,
                 L.T("Ouvrir", "Open"), () =>
                 {
                     try
@@ -87,7 +83,7 @@ internal sealed partial class TrayApp
                 }),
         new SettingsForm.Info(L.T("Confidentialité", "Privacy"), () =>
             L.T("Tout reste sur ce PC : rien n'est envoyé sur Internet.", "Everything stays on this PC: nothing is sent over the Internet."), () => null),
-    ], GroupAgents, L.T("Une seule étape : copiez le prompt et collez-le dans votre agent.", "One step: copy the prompt and paste it into your agent."));
+    ], GroupAgents, L.T("Une étape : copie le prompt, colle-le dans ton agent.", "One step: copy the prompt, paste it into your agent."));
 
     System.Windows.Forms.Timer? _demoTimer;
 

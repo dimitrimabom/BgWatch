@@ -104,10 +104,10 @@ internal sealed partial class TrayApp
     /// <summary>Lignes des règles dans « Notifications » : un intitulé, une aide quand il n'y en a pas, puis une ligne par règle.</summary>
     IEnumerable<SettingsForm.Row> NotifyRuleRows()
     {
-        yield return new SettingsForm.Heading(L.T("Règles par commande ou par projet (passent avant le reste)", "Rules per command or project (override the rest)"));
+        yield return new SettingsForm.Heading(L.T("Règles par commande ou projet", "Rules per command or project"));
         if (_settings.NotifyRules.Count == 0)
             yield return new SettingsForm.Info(L.T("Aucune règle", "No rule"),
-                () => L.T("Clic droit sur une tâche → Notifications", "Right-click a task → Notifications"), () => null);
+                () => L.T("Clic droit sur une tâche, puis Notifications. Une règle passe avant le reste.", "Right-click a task, then Notifications. A rule overrides the rest."), () => null);
         foreach (var r in _settings.NotifyRules)
         {
             var rule = r;
