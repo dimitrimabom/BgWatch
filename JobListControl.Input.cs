@@ -9,6 +9,7 @@ internal sealed partial class JobListControl : Control
     {
         base.OnMouseClick(e);
         if (e.Button != MouseButtons.Left) return;
+        if (PageClick(e.Location)) return;
         if (Warning != null && _reportButton.Contains(e.Location)) { ReportClicked?.Invoke(); return; }
         for (int t = 0; t < 3; t++)
             if (_tabRects[t].Contains(e.Location))
@@ -107,6 +108,7 @@ internal sealed partial class JobListControl : Control
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        if (PageMouseMove(e.Location)) return;
         _mouse = e.Location;
         bool onChip = _chipFailed.Contains(e.Location) || _chipClaude.Contains(e.Location) || _chipTerminal.Contains(e.Location) || _tabRects.Any(tr => tr.Contains(e.Location));
         if (onChip != _overChip) { _overChip = onChip; Cursor = onChip ? Cursors.Hand : Cursors.Default; Invalidate(); }
@@ -150,6 +152,7 @@ internal sealed partial class JobListControl : Control
     protected override void OnMouseWheel(MouseEventArgs e)
     {
         HideTip();
+        if (_page != null) { _page.Wheel(e.Delta); Invalidate(); return; }
         if (MaxScroll > 0)
         {
             _scrollY = Math.Clamp(_scrollY - e.Delta * S(60) / 120, 0, MaxScroll);
@@ -162,7 +165,7 @@ internal sealed partial class JobListControl : Control
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
-        if (e.Button != MouseButtons.Right) return;
+        if (e.Button != MouseButtons.Right || _page != null) return;
         int h = HitTest(e.Location);
         if (h < 0) return;
         var menu = new ContextMenuStrip { Renderer = new DarkMenuRenderer(), ShowImageMargin = false, ShowCheckMargin = true };

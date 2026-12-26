@@ -70,6 +70,7 @@ internal sealed class PopupForm : Form
         List = new JobListControl { Dock = DockStyle.Fill };
         Controls.Add(List);
         ClientSize = new Size(S(420), S(200));
+        List.PageChanged += Relayout;
 
         // Une autre appli « toujours au premier plan » peut passer devant : on reprend la première place.
         _onTop.Tick += (_, _) => { if (Visible && Pinned && PinnedOnTop) ApplyZOrder(); };
@@ -138,13 +139,14 @@ internal sealed class PopupForm : Form
         if (!Visible) return;
         Hide();
         LastHidden = DateTime.Now;
+        List.ShowPage(null); // à la prochaine ouverture : le panneau, pas la page
     }
 
     public void Relayout()
     {
         int w = S(420);
         int maxH = Math.Min(S(640), (_screen ?? Screen.PrimaryScreen!).WorkingArea.Height - S(40));
-        int h = List.LayoutItems(w);
+        int h = List.Page != null ? S(640) : List.LayoutItems(w);   // une page a la taille fixe du design : 420 x 640
         var size = new Size(w, Math.Min(h, maxH));
         if (ClientSize != size)
         {

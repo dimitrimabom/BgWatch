@@ -12,6 +12,7 @@ internal sealed partial class JobListControl : Control
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         g.Clear(Theme.Bg);
+        if (_page is { } page) { PaintPage(g, page); return; }
         const TextFormatFlags One = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
 
         _chipClaude = _chipTerminal = _chipFailed = _searchBox = _updateButton = Rectangle.Empty;
