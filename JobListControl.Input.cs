@@ -17,6 +17,7 @@ internal sealed partial class JobListControl : Control
                 if ((int)_tab != t) { _tab = (PanelTab)t; _scrollY = 0; LayoutChanged?.Invoke(); }
                 return;
             }
+        if (e.Y < FixedTop && HitTest(e.Location) < 0) return;   // sous l'en-tête fixe : la liste a défilé dessous
         if (_todayExpanded && Today.Count > 0)
         {
             HistFilter? next = _chipFailed.Contains(e.Location) ? _filter with { FailedOnly = !_filter.FailedOnly }
@@ -82,11 +83,13 @@ internal sealed partial class JobListControl : Control
 
     int HitTest(Point p)
     {
+        var drawn0 = p;
         p.Offset(0, _scrollY);
         for (int i = 0; i < _items.Count; i++)
-            if ((_items[i].Job != null || _items[i].Kind is Kind.TodayHeader or Kind.Header or Kind.Update or Kind.Quota or Kind.HistProject or Kind.More) && _items[i].Rect.Contains(p))
+            if ((_items[i].Job != null || _items[i].Kind is Kind.TodayHeader or Kind.Header or Kind.Update or Kind.Quota or Kind.HistProject or Kind.More)
+                && (_items[i].Kind == Kind.Header ? _items[i].Rect.Contains(drawn0) : drawn0.Y >= FixedTop && _items[i].Rect.Contains(p)))
             {
-                var drawn = new Point(p.X, p.Y - _scrollY);
+                var drawn = drawn0;
                 if (_items[i].Kind == Kind.Header && !_pinButton.Contains(drawn) && !_gearButton.Contains(drawn) && !_phoneButton.Contains(drawn) && !_themeButton.Contains(drawn)) continue;
                 return i;
             }

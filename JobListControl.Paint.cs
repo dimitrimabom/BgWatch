@@ -23,6 +23,7 @@ internal sealed partial class JobListControl : Control
             var r = it.Rect;
             r.Offset(0, -_scrollY);
             if (r.Bottom < 0 || r.Top > Height) continue;
+            if (it.Kind is Kind.Header or Kind.Tabs) continue;   // fixes : dessinés après, par-dessus la liste
             if (it.Kind == Kind.HistFilter) { searchShown = DrawHistFilter(g, r); continue; }
             bool lastOfRun = i + 1 >= _items.Count || _items[i + 1].Kind != it.Kind;
             switch (it.Kind)
@@ -123,6 +124,17 @@ internal sealed partial class JobListControl : Control
                 case Kind.TodayRow:
                     DrawRow(g, r, it.Job!, i == _hover, withTime: true, child: _hist.Count > it.Index && _hist[it.Index].Child);
                     break;
+            }
+        }
+
+        // En-tête et onglets restent en haut quand la liste défile (la liste passe dessous).
+        {
+            using var bg = new SolidBrush(Theme.Bg);
+            g.FillRectangle(bg, 0, 0, Width, FixedTop);
+            foreach (var fx in _items)
+            {
+                if (fx.Kind == Kind.Header) DrawHeader(g, fx.Rect);
+                else if (fx.Kind == Kind.Tabs) DrawTabs(g, fx.Rect);
             }
         }
 
@@ -686,7 +698,7 @@ internal sealed partial class JobListControl : Control
             g.DrawLine(pen, cx + rad * 0.7f, cy + rad * 0.7f, cx + rad * 1.6f, cy + rad * 1.6f);
         }
 
-        bool visible = r.Top >= 0 && r.Bottom <= Height;
+        bool visible = r.Top >= FixedTop && r.Bottom <= Height;
         if (_search.Font != _fText) _search.Font = _fText;
         if (_search.BackColor != Theme.Card) _search.BackColor = Theme.Card;
         if (_search.ForeColor != Theme.Text) _search.ForeColor = Theme.Text;

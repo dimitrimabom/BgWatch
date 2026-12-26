@@ -436,6 +436,8 @@ internal static class Program
                 f.Controls.Remove(list);
                 return;
             }
+            int sc = Array.IndexOf(args, "--scroll");
+            if (sc >= 0 && sc + 1 < args.Length && int.TryParse(args[sc + 1], out var scy)) list.ScrollNow(scy);
             using var bmp = new Bitmap(420, h);
             list.DrawToBitmap(bmp, new Rectangle(0, 0, 420, h));
             bmp.Save(args[ren + 1]);
