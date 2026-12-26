@@ -21,31 +21,23 @@ internal sealed partial class TrayApp
         bool Notifying() => _settings.Notify;
         string[] secs = [L.T("10 s", "10 s"), L.T("30 s", "30 s"), L.T("1 min", "1 min"), L.T("5 min", "5 min")];
         int[] secVals = [10, 30, 60, 300];
-                return new(L.T("Sur ce PC", "On this PC"), "\uEA8F",
+        return new(L.T("Alertes", "Alerts"), "\uEA8F",
         [
-            new SettingsForm.Info(L.T("En résumé", "In short"),
-                () => L.T("BgWatch ne vous prévient que de trois choses : un échec, un agent qui attend votre réponse, une tâche longue qui se termine. Le reste reste dans le panneau.",
-                    "BgWatch only alerts you about three things: a failure, an agent waiting for your answer, a long task that finished. Everything else stays in the panel."), () => null),
-            new SettingsForm.Heading(L.T("Ce qui vous prévient", "What alerts you")),
-            new SettingsForm.Toggle(L.T("Une tâche longue se termine", "A long task finishes"),
-                L.T("Une notification Windows, au plus une toutes les 30 s (les fins rapprochées sont groupées)", "A Windows notification, at most one every 30 s (close finishes are grouped)"),
+            new SettingsForm.Heading(L.T("Quand une tâche se termine", "When a task finishes")),
+            new SettingsForm.Toggle(L.T("Me prévenir à la fin d'une tâche", "Alert me when a task ends"), null,
                 () => _settings.Notify, v => { _settings.Notify = v; Save(); }),
-            new SettingsForm.Choice(L.T("Longue = plus de", "Long = more than"),
-                L.T("Les tâches plus courtes ne vous dérangent pas", "Shorter tasks do not bother you"), secs,
+            new SettingsForm.Choice(L.T("Ignorer celles de moins de", "Ignore those under"), null, secs,
                 () => Math.Max(0, Array.IndexOf(secVals, _settings.NotifyMinSeconds)),
                 i => { _settings.NotifyMinSeconds = secVals[i]; Save(); }) { Enabled = Notifying },
-            new SettingsForm.Toggle(L.T("Une tâche échoue, même courte", "A task fails, even a short one"),
-                L.T("C'est justement quand ça casse vite qu'on le rate", "Fast failures are the ones you miss"),
+            new SettingsForm.Toggle(L.T("Me prévenir d'un échec, même court", "Alert me on a failure, even a short one"), null,
                 () => _settings.NotifyFailuresAlways, v => { _settings.NotifyFailuresAlways = v; Save(); }) { Enabled = Notifying },
-            new SettingsForm.Toggle(L.T("Un agent attend ma réponse", "An agent is waiting for me"),
-                L.T("Autorisation ou question en attente (nécessite l'intégration de l'agent, voir « Agents »)", "Pending permission or question (needs the agent integration, see “Agents”)"),
+            new SettingsForm.Heading(L.T("Agents IA", "AI agents")),
+            new SettingsForm.Toggle(L.T("Un agent attend ma réponse", "An agent is waiting for me"), null,
                 () => _settings.NotifyClaudeWaiting, v => { _settings.NotifyClaudeWaiting = v; Save(); }),
-            new SettingsForm.Toggle(L.T("Aussi chaque commande lancée par un agent", "Also every command an agent runs"),
-                L.T("Désactivé par défaut : l'agent affiche déjà lui-même le résultat. Ne concerne pas les tâches qu'il annonce à BgWatch.", "Off by default: the agent already shows the result. Does not cover tasks it announces to BgWatch."),
+            new SettingsForm.Toggle(L.T("Chaque commande lancée par un agent", "Every command an agent runs"), null,
                 () => _settings.NotifyClaude, v => { _settings.NotifyClaude = v; Save(); }) { Enabled = Notifying },
-            new SettingsForm.Heading(L.T("Résumé de la journée (sur ce PC seulement)", "Daily summary (on this PC only)")),
-            new SettingsForm.Choice(L.T("Recevoir un résumé chaque jour à", "Get a summary every day at"),
-                L.T("Nombre de tâches, échecs, la plus longue", "Number of tasks, failures, the longest one"),
+            new SettingsForm.Heading(L.T("Résumé du soir", "Evening summary")),
+            new SettingsForm.Choice(L.T("Recevoir un résumé à", "Get a summary at"), null,
                 [L.T("Jamais", "Never"), "17 h", "18 h", "19 h", "20 h"],
                 () => Math.Max(0, Array.IndexOf(DaySummary.Hours, _settings.DailySummaryHour)),
                 i =>
@@ -58,7 +50,7 @@ internal sealed partial class TrayApp
             new SettingsForm.Button(L.T("Voir le résumé d'aujourd'hui", "See today's summary"), null,
                 L.T("Voir", "Show"), () => ShowDaySummary(DateTime.Now, manual: true)),
             .. NotifyRuleRows(),
-        ], GroupAlerts, L.T("Quand et comment BgWatch vous prévient sur ce PC.", "When and how BgWatch alerts you on this PC."));
+        ], GroupAlerts, L.T("Quand BgWatch te prévient sur ce PC.", "When BgWatch alerts you on this PC."));
     }
 
     /// <summary>Page « Téléphone » : l'appli Android, l'association et ce qui lui est envoyé.</summary>
