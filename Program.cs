@@ -174,9 +174,7 @@ internal static class Program
         {
             Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
             if (args.Contains("--light")) Theme.Apply(ThemeMode.Light);
-            Form f = args[rd + 2].StartsWith("pair")
-                ? new PairForm(PhonePairing.Link("a1b2c3", "PC-DEMO", PhoneLink.DefaultPort, ["192.168.1.20"], new byte[32]), () => args.Contains("--sample-connected") ? ["Pixel 9"] : [], () => null)
-                : new UpdateDialog(new Version(9, 9, 9), DateTime.Now, "2.22.1", "· Le téléphone montre ce qui tourne en direct.\r\n· Un nouveau réglage « Montrer ce qui tourne sur le téléphone ».\r\n· Jamais la ligne de commande ni une conversation.", false);
+            Form f = new UpdateDialog(new Version(9, 9, 9), DateTime.Now, "2.22.1", "· Le téléphone montre ce qui tourne en direct.\r\n· Un nouveau réglage « Montrer ce qui tourne sur le téléphone ».\r\n· Jamais la ligne de commande ni une conversation.", false);
             _ = f.Handle; foreach (Control cc in f.Controls) _ = cc.Handle;
             using var bmp = new Bitmap(f.Width, f.Height);
             f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.Size));
@@ -290,8 +288,10 @@ internal static class Program
             string pairLink = PhonePairing.Link("e2e0e2e0", Environment.MachineName, PhoneLink.DefaultPort,
                 PhonePairing.LocalAddresses().Select(a => a.Address.ToString()), key);
             File.WriteAllText(args[pt + 1], pairLink);
-            using var f = new PairForm(pairLink, () => link.Connected, () => link.Error);
-            link.Changed += () => { if (f.IsHandleCreated) f.BeginInvoke(f.Invalidate); };
+            using var f = new PopupForm { TopMost = false, ShowInTaskbar = true };
+            f.List.ShowPage(new PhonePage(pairLink, () => link.Connected, () => link.Error));
+            f.Pinned = true;
+            link.Changed += () => { if (f.IsHandleCreated) f.BeginInvoke(f.List.Invalidate); };
             int n = 0;
             using var t = new System.Windows.Forms.Timer { Interval = 15000 };
             t.Tick += (_, _) => { n++; link.Send(n % 2 == 0 ? "Échec : npm test" : "Terminé : flutter build apk", $"Essai {n} · durée 1 min 0{n % 10} s", n % 2 == 0); };
@@ -306,13 +306,13 @@ internal static class Program
         {
             Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
             var link = PhonePairing.Link("a1b2c3", "PC-DEMO", PhoneLink.DefaultPort, ["192.168.1.20"], new byte[32]);
-            using var f = new PairForm(link, () => args.Contains("--sample-off") ? [] : ["Pixel 7"], () => null);
-            _ = f.Handle; foreach (Control cc in f.Controls) _ = cc.Handle;
-            using var bmp = new Bitmap(f.Width, f.Height);
-            f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.Size));
-            var origin = f.PointToScreen(Point.Empty);
-            using var content = bmp.Clone(new Rectangle(origin.X - f.Left, origin.Y - f.Top, f.ClientSize.Width, f.ClientSize.Height), bmp.PixelFormat);
-            content.Save(args[rp + 1]);
+            using var lst = new JobListControl();
+            int pw = (int)Math.Round(420 * lst.DeviceDpi / 96.0), ph = (int)Math.Round(640 * lst.DeviceDpi / 96.0);   // la taille réelle du panneau à cet écran
+            lst.Size = new Size(pw, ph);
+            lst.ShowPage(new PhonePage(link, () => args.Contains("--sample-off") ? [] : ["Pixel 7"], () => null));
+            using var bmp = new Bitmap(pw, ph);
+            lst.DrawToBitmap(bmp, new Rectangle(0, 0, pw, ph));
+            bmp.Save(args[rp + 1]);
             return;
         }
 
