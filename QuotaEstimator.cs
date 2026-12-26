@@ -141,6 +141,10 @@ internal static class QuotaEstimator
                 LimitAt(pct, start, now, r0));
         }
 
+        // Relevé de l'appli de bureau sans heure de remise à zéro : le chiffre est exact, on l'affiche tel quel (6 h au plus).
+        if (latest is { Source: "desktop" } && reading!.ResetsAt == null && now - latest.TakenAt < TimeSpan.FromHours(6))
+            return new QuotaWindowState(kind, reading.Percent, false, null, latest.TakenAt, CostBetween(entries, now - len, now), null);
+
         // Sinon, la fenêtre en cours est déduite des journaux.
         DateTime? anchor = reading?.ResetsAt;
         DateTime wStart; DateTime? wEnd;
