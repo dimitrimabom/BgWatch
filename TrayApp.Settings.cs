@@ -143,7 +143,7 @@ internal sealed partial class TrayApp
                             "BgWatch", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
                         _scanner.ClearHistory();
                 }, "")),
-            Go(L.T("Quotas", "Quotas"), QuotaSection) with { Visible = () => _advancedOpen && QuotaAgents().Count > 0 },   // la page n'existe que si des quotas sont suivis
+            Go(L.T("Quotas", "Quotas"), QuotaSection) with { Visible = () => _advancedOpen },
             Go(L.T("Alertes en détail", "Alerts in detail"), NotificationsIndex),
             Go(L.T("Téléphone", "Phone"), PhoneIndex),
             Go(L.T("Agents IA", "AI agents"), AgentsIndex),

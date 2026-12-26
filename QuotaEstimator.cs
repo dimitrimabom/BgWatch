@@ -35,9 +35,24 @@ internal sealed record HeavySession(string SessionId, string? Project, long Cont
 /// <summary>Calibrated : faux = conversion % / dollars tirée des valeurs par défaut de l'abonnement, pas encore de relevé réel.</summary>
 /// <summary>Provider : nom du fournisseur affiché sur la carte ; ProviderId : son identifiant (« claude », « antigravity »).</summary>
 /// <summary>Monthly : la seule fenêtre est le mois (Cursor, Copilot) et non la semaine.</summary>
+/// <summary>Unavailable : « planned » (pas encore pris en charge) ou « missing » (pas installé) ; nul = carte normale.</summary>
 /// <summary>HasFiveHour : faux pour un abonnement sans fenêtre de 5 h (Antigravity gratuit ou AI Plus : semaine seulement).</summary>
 internal sealed record QuotaReport(QuotaWindowState FiveHour, QuotaWindowState SevenDay, HeavySession? Heavy, string? Plan, bool HasLogs,
-    bool Calibrated = true, string Provider = "Claude", string ProviderId = "claude", bool HasFiveHour = true, bool Monthly = false);
+    bool Calibrated = true, string Provider = "Claude", string ProviderId = "claude", bool HasFiveHour = true, bool Monthly = false,
+    string? Unavailable = null)
+{
+    /// <summary>Unavailable : BgWatch ne sait pas encore lire le quota de cet agent (prévu dans une prochaine version).</summary>
+    internal const string Planned = "planned";
+    /// <summary>Unavailable : l'agent n'est pas installé sur ce PC.</summary>
+    internal const string Missing = "missing";
+
+    /// <summary>Carte sans chiffre : « Indisponible pour le moment ». Rien n'est estimé ni saisi à la main.</summary>
+    internal static QuotaReport NotAvailable(string name, string id, string why)
+    {
+        var none = new QuotaWindowState(QuotaKind.FiveHour, null, false, null, null, 0, null);
+        return new(none, none with { Kind = QuotaKind.SevenDay }, null, null, false, false, name, id, HasFiveHour: false, Unavailable: why);
+    }
+}
 
 /// <summary>
 /// Estimation du quota Claude sans accès direct au chiffre : la consommation lue dans les journaux est convertie en

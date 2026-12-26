@@ -191,7 +191,7 @@ internal static class Program
             Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
             bool a = true, b = false, off = args.Contains("--sample-off"); int c = 1, t = 0;
             // Aperçu des rubriques avec des valeurs d'exemple (la vraie fenêtre se construit dans TrayApp.Settings.cs).
-            int tab = args.Contains("--tab2") ? 1 : 0; bool adv = args.Contains("--sample-adv");
+            bool adv = args.Contains("--sample-adv");
             string[] plans = ["Free", "Pro", "Max 5x", "Max 20x", "Team", "Enterprise"];
             SettingsForm.Row Agent(string title, string? d, string label) => new SettingsForm.Button(title, d, label, () => { });
             var sections = new SettingsForm.Section[]
@@ -222,16 +222,18 @@ internal static class Program
                 new(L.T("Quotas", "Quotas"), "\uEC4A", [
                     new SettingsForm.Toggle(L.T("Afficher les quotas dans le panneau", "Show quotas in the panel"), L.T("Une ligne par agent, avec les jauges 5 heures et semaine", "One line per agent, with the 5-hour and weekly gauges"), () => !off, v => { }),
                     new SettingsForm.Toggle(L.T("Me prévenir quand une limite approche", "Alert me when a limit is near"), L.T("Avant la remise à zéro, ou quand une conversation devient très lourde", "Before the reset, or when a conversation gets very heavy"), () => a, v => a = v) { Enabled = () => !off },
-                    new SettingsForm.Heading(L.T("Corriger les chiffres d'un agent", "Correct an agent's figures")),
-                    new SettingsForm.Tabs(["Claude", "Antigravity"], () => tab, i => tab = i),
-                    new SettingsForm.Info(L.T("Selon BgWatch", "According to BgWatch"), () => L.T("Estimation à corriger ci-dessous", "Estimate: correct it below"), () => "5 h ≈ 23 %  ·  " + L.T("semaine", "week") + " ≈ 9 %") { Visible = () => tab == 0 },
-                    new SettingsForm.Stepper(L.T("Session (5 h) : % utilisé", "Session (5 h): % used"), L.T("Maj+clic sur − ou + : pas plus grand", "Shift+click on − or +: bigger steps"), () => "23 %", (d, big) => { }) { Visible = () => tab == 0 },
-                    new SettingsForm.Stepper(L.T("Semaine : % utilisé", "Week: % used"), null, () => "9 %", (d, big) => { }) { Visible = () => tab == 0 },
-                    new SettingsForm.Choice(L.T("Abonnement", "Plan"), L.T("Base des estimations", "Basis for estimates"), plans, () => 1, v => { }) { Visible = () => tab == 0 },
-                    new SettingsForm.Info(L.T("Selon BgWatch", "According to BgWatch"), () => L.T("Saisissez un relevé pour avoir un %", "Enter a reading to get a %"), () => L.T("semaine", "week") + " -") { Visible = () => tab == 1 },
-                    new SettingsForm.Stepper(L.T("Semaine : % restant", "Week: % left"), null, () => "80 %", (d, big) => { }) { Visible = () => tab == 1 },
-                    new SettingsForm.Choice(L.T("Abonnement", "Plan"), L.T("AI Pro et AI Ultra : 5 h et semaine ; sinon la semaine", "AI Pro and AI Ultra: 5 h and week; otherwise week only"), AntigravityQuotaProvider.Plans, () => 0, v => { }) { Visible = () => tab == 1 }],
-                    L.T("Surveillance", "Monitoring"), L.T("Ce qu'il reste sur chaque abonnement, à caler sur le vrai chiffre.", "What is left on each plan, to calibrate on the real figure.")),
+                    new SettingsForm.Heading(L.T("Agents suivis", "Tracked agents")),
+                    new SettingsForm.Info("Claude", () => L.T("Chiffre exact", "Exact figure"), () => "5 h 23 %  ·  " + L.T("semaine", "week") + " 9 %"),
+                    new SettingsForm.Info("Antigravity", () => L.T("Chiffre exact", "Exact figure"), () => L.T("semaine", "week") + " 0 %"),
+                    new SettingsForm.Info("Codex", () => L.T("Indisponible pour le moment", "Unavailable for now"), () => L.T("Non installé", "Not installed")),
+                    new SettingsForm.Info("Cursor", () => L.T("Indisponible pour le moment", "Unavailable for now"), () => L.T("Prévu", "Planned")),
+                    new SettingsForm.Info("Copilot", () => L.T("Indisponible pour le moment", "Unavailable for now"), () => L.T("Prévu", "Planned")),
+                    new SettingsForm.Info("Gemini CLI", () => L.T("Indisponible pour le moment", "Unavailable for now"), () => L.T("Prévu", "Planned")),
+                    new SettingsForm.Heading("Claude"),
+                    new SettingsForm.Choice(L.T("Abonnement", "Plan"), L.T("Base des estimations", "Basis for estimates"), plans, () => 1, v => { }),
+                    new SettingsForm.Toggle(L.T("Quota exact en terminal (barre d'état)", "Exact quota in terminal (status line)"), L.T("Claude Code en terminal transmet le vrai % à BgWatch", "Claude Code in a terminal sends the real % to BgWatch"), () => a, v => a = v),
+                    ],
+                    L.T("Surveillance", "Monitoring"), L.T("Ce qu'il reste sur chaque abonnement, tel que l'agent le donne.", "What is left on each plan, as the agent reports it.")),
                 new(L.T("Alertes", "Alerts"), "\uEA8F", [
                     new SettingsForm.Heading(L.T("Quand une tâche se termine", "When a task finishes")),
                     new SettingsForm.Toggle(L.T("Me prévenir à la fin d'une tâche", "Alert me when a task ends"), null, () => !off, v => { }),
@@ -380,9 +382,14 @@ internal static class Program
                         new QuotaWindowState(QuotaKind.SevenDay, 31, true, now.AddDays(3), now.AddDays(-1), 2.2, null), null, "Free", true,
                         Provider: "Antigravity", ProviderId: "antigravity", HasFiveHour: false),
                 ];
-                if (args.Contains("--sample-monthly"))
-                    list.Quotas = list.Quotas.Append(ManualMonthlyQuotaProvider.Build("Cursor", "cursor", new QuotaSnapshot("cursor", now.AddDays(-2), null, "manual",
-                        [new QuotaReading("seven_day", 64, now.AddDays(11))]), now)).ToList();
+                if (args.Contains("--sample-unavailable"))
+                    list.Quotas = list.Quotas.Concat(
+                    [
+                        QuotaReport.NotAvailable("Codex", "codex", QuotaReport.Missing),
+                        QuotaReport.NotAvailable("Cursor", "cursor", QuotaReport.Planned),
+                        QuotaReport.NotAvailable("Copilot", "copilot", QuotaReport.Planned),
+                        QuotaReport.NotAvailable("Gemini CLI", "gemini", QuotaReport.Planned),
+                    ]).ToList();
                 if (args.Contains("--sample-codex"))
                     list.Quotas = list.Quotas.Append(CodexQuotaProvider.Build(new CodexLimits(now.AddMinutes(-3),
                         [new CodexWindow(12, 300, now.AddHours(3)), new CodexWindow(41, 10080, now.AddDays(2))], "Plus"), now)).ToList();
