@@ -91,6 +91,11 @@ internal sealed partial class TrayApp
                     if (_settings.ClaudeDesktopUsage && ClaudeDesktopUsage.Read(snaps, DateTime.UtcNow) is { } ds
                         && !snaps.Any(x => x.Provider == ds.Provider && x.TakenAt == ds.TakenAt))
                     { QuotaSnapshots.Add(snaps, ds); QuotaSnapshots.Save(snaps); }
+                    if (_settings.AntigravityLocalUsage && AntigravityLocalQuota.Read(DateTime.UtcNow) is { } ag)
+                    {
+                        snaps.RemoveAll(x => x.Provider == "antigravity" && x.Source == AntigravityLocalQuota.Source); // un seul relevé local gardé
+                        QuotaSnapshots.Add(snaps, ag); QuotaSnapshots.Save(snaps);
+                    }
                     foreach (var p in QuotaProviders.Where(p => p.IsAvailable))
                     {
                         try { reports.Add(p.Read(snaps, DateTime.UtcNow, _settings.PlanFor(p.Id, DefaultPlan(p.Id)))); }
