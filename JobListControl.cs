@@ -25,14 +25,22 @@ internal sealed partial class JobListControl : Control
     /// <summary>Tâches pour lesquelles l'utilisateur a demandé « préviens-moi quand elle finit ».</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public IReadOnlySet<string> Watched { get; set; } = new HashSet<string>();
-    bool _todayExpanded;
+    /// <summary>Les trois onglets du panneau.</summary>
+    internal enum PanelTab { Tasks, Quotas, History }
+    PanelTab _tab;
+    /// <summary>Onglet affiché (aussi utilisé par le rendu de test).</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal PanelTab Tab { get => _tab; set => _tab = value; }
+    readonly Rectangle[] _tabRects = new Rectangle[3];
+    /// <summary>L'historique du jour est ouvert quand l'onglet Historique est affiché.</summary>
+    bool _todayExpanded => _tab == PanelTab.History;
     /// <summary>Au-delà de ce nombre de tâches (sans regroupement par projet), la liste est coupée : « Voir les N autres ».</summary>
     const int MaxShown = 5;
     bool _showAllRunning;
     int _shown;
     /// <summary>Historique du jour déplié (utilisé aussi par le rendu de test).</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
-    internal bool TodayExpanded { get => _todayExpanded; set => _todayExpanded = value; }
+    internal bool TodayExpanded { get => _todayExpanded; set => _tab = value ? PanelTab.History : PanelTab.Tasks; }
     public event Action<JobSnapshot>? WatchToggled;
     /// <summary>Tâches en cours qui ont une commande enchaînée : clé, texte de la commande (2.19).</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
@@ -93,7 +101,7 @@ internal sealed partial class JobListControl : Control
     /// <summary>Vrai champ de saisie (collage, sélection, IME), posé sur la ligne de filtres dessinée.</summary>
     readonly TextBox _search = new() { BorderStyle = BorderStyle.None, Visible = false, TabStop = false };
 
-    enum Kind { Header, Waiting, Quota, Advice, Update, Warning, Empty, Card, Group, Section, Row, TodayHeader, HistFilter, HistDay, HistProject, HistMerged, HistEmpty, TodayRow, RunHead, More }
+    enum Kind { Header, Tabs, TabEmpty, Waiting, Quota, Advice, Update, Warning, Empty, Card, Group, Section, Row, TodayHeader, HistFilter, HistDay, HistProject, HistMerged, HistEmpty, TodayRow, RunHead, More }
     readonly record struct Item(Kind Kind, Rectangle Rect, JobSnapshot? Job, int Index = 0);
 
     readonly List<Item> _items = new();
@@ -159,13 +167,16 @@ internal sealed partial class JobListControl : Control
         int w = width, y = 0;
         _items.Add(new Item(Kind.Header, new Rectangle(0, 0, w, S(78)), null));
         y += S(78);
-        for (int i = 0; i < Waiting.Count; i++)
+        _items.Add(new Item(Kind.Tabs, new Rectangle(0, y, w, S(44)), null));
+        y += S(44);
+        bool tasks = _tab == PanelTab.Tasks;
+        for (int i = 0; tasks && i < Waiting.Count; i++)
         {
             int wh = WaitingHeight(Waiting[i], w);
             _items.Add(new Item(Kind.Waiting, new Rectangle(0, y, w, wh), null, i));
             y += wh;
         }
-        if (Warning != null)
+        if (tasks && Warning != null)
         {
             int th = TextRenderer.MeasureText(Warning, _fText, new Size(w - S(48), int.MaxValue),
                 TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl).Height;
@@ -173,14 +184,14 @@ internal sealed partial class JobListControl : Control
             _items.Add(new Item(Kind.Warning, new Rectangle(0, y, w, h), null));
             y += h;
         }
-        if (Running.Count == 0)
+        if (tasks && Running.Count == 0)
         {
             _items.Add(new Item(Kind.Empty, new Rectangle(0, y, w, S(132)), null));
             y += S(132);
         }
         _groups = ProjectGroups.Build(Running, Finished, StuckMinutes, DateTime.Now);
         bool grouped = GroupByProject && ProjectGroups.Worthwhile(_groups);
-        bool cut = !grouped && Running.Count > MaxShown;
+        bool cut = tasks && !grouped && Running.Count > MaxShown;
         _shown = Running.Count;
         if (cut)
         {
@@ -197,7 +208,7 @@ internal sealed partial class JobListControl : Control
             _items.Add(new Item(Kind.More, new Rectangle(0, y, w, S(50)), null));
             y += S(50);
         }
-        for (int gi = 0; gi < (cut ? 0 : _groups.Count); gi++)
+        for (int gi = 0; gi < (cut || !tasks ? 0 : _groups.Count); gi++)
         {
             if (grouped)
             {
@@ -211,7 +222,7 @@ internal sealed partial class JobListControl : Control
                 y += ch;
             }
         }
-        if (Finished.Count > 0 && !_todayExpanded)
+        if (tasks && Finished.Count > 0)
         {
             _items.Add(new Item(Kind.Section, new Rectangle(0, y, w, S(38)), null));
             y += S(38);
@@ -221,7 +232,12 @@ internal sealed partial class JobListControl : Control
                 y += S(65);
             }
         }
-        if (Quotas.Count > 0)
+        if (_tab == PanelTab.Quotas && Quotas.Count == 0)
+        {
+            _items.Add(new Item(Kind.TabEmpty, new Rectangle(0, y, w, S(132)), null));
+            y += S(132);
+        }
+        if (_tab == PanelTab.Quotas && Quotas.Count > 0)
         {
             y += S(14);   // filet du bloc au-dessus, puis 14 px avant la première jauge
             for (int qi = 0; qi < Quotas.Count; qi++)
@@ -231,7 +247,7 @@ internal sealed partial class JobListControl : Control
                 y += qh + (qi + 1 < Quotas.Count ? S(14) : S(16));
             }
         }
-        if (ShowAdvice && QuotaAdvice.Compute(Quotas, DateTime.Now) is Advice adv)
+        if (_tab == PanelTab.Quotas && ShowAdvice && QuotaAdvice.Compute(Quotas, DateTime.Now) is Advice adv)
         {
             _advice = adv;
             _items.Add(new Item(Kind.Advice, new Rectangle(0, y, w, S(52)), null));
@@ -279,6 +295,11 @@ internal sealed partial class JobListControl : Control
                     }
                 }
             }
+        }
+        if (_tab == PanelTab.History && Today.Count == 0)
+        {
+            _items.Add(new Item(Kind.TabEmpty, new Rectangle(0, y, w, S(132)), null));
+            y += S(132);
         }
         _contentH = y + S(8);
         ClampScroll();

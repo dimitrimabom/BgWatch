@@ -420,6 +420,9 @@ internal static class Program
             }
             if (args.Contains("--sample-theme-light")) list.ThemeChoice = ThemeMode.Light;
             if (args.Contains("--sample-theme-dark")) list.ThemeChoice = ThemeMode.Dark;
+            if (args.Contains("--tab-quotas")) list.Tab = JobListControl.PanelTab.Quotas;
+            if (args.Contains("--tab-tasks")) list.Tab = JobListControl.PanelTab.Tasks;
+            if (args.Contains("--tab-history")) list.Tab = JobListControl.PanelTab.History;
             int full = list.LayoutItems(420);
             int h = Math.Min(full, sample ? 900 : 460); // même hauteur max que le panneau sur un petit écran
             list.Size = new Size(420, h);

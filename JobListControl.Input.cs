@@ -10,6 +10,12 @@ internal sealed partial class JobListControl : Control
         base.OnMouseClick(e);
         if (e.Button != MouseButtons.Left) return;
         if (Warning != null && _reportButton.Contains(e.Location)) { ReportClicked?.Invoke(); return; }
+        for (int t = 0; t < 3; t++)
+            if (_tabRects[t].Contains(e.Location))
+            {
+                if ((int)_tab != t) { _tab = (PanelTab)t; _scrollY = 0; LayoutChanged?.Invoke(); }
+                return;
+            }
         if (_todayExpanded && Today.Count > 0)
         {
             HistFilter? next = _chipFailed.Contains(e.Location) ? _filter with { FailedOnly = !_filter.FailedOnly }
@@ -52,7 +58,8 @@ internal sealed partial class JobListControl : Control
         }
         if (h >= 0 && _items[h].Kind == Kind.TodayHeader && Today.Count > 0)
         {
-            _todayExpanded = !_todayExpanded;
+            _tab = _tab == PanelTab.History ? PanelTab.Tasks : PanelTab.History;
+            _scrollY = 0;
             LayoutChanged?.Invoke();
         }
     }
@@ -101,7 +108,7 @@ internal sealed partial class JobListControl : Control
     {
         base.OnMouseMove(e);
         _mouse = e.Location;
-        bool onChip = _chipFailed.Contains(e.Location) || _chipClaude.Contains(e.Location) || _chipTerminal.Contains(e.Location);
+        bool onChip = _chipFailed.Contains(e.Location) || _chipClaude.Contains(e.Location) || _chipTerminal.Contains(e.Location) || _tabRects.Any(tr => tr.Contains(e.Location));
         if (onChip != _overChip) { _overChip = onChip; Cursor = onChip ? Cursors.Hand : Cursors.Default; Invalidate(); }
         if (_searchBox.Contains(e.Location)) Cursor = Cursors.IBeam;
         int h = HitTest(e.Location);
