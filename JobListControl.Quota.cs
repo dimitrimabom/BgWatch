@@ -17,16 +17,16 @@ internal sealed partial class JobListControl : Control
     /// <summary>Seule la carte de Claude a le bouton : c'est la seule dont le chiffre exact passe par Claude lui-même.</summary>
     static bool HasRefresh(QuotaReport q) => q.ProviderId == "claude";
 
-    /// <summary>Titre de la jauge du design : « Claude : session de 5 h », « Claude : semaine », « Codex : mois ».</summary>
+    /// <summary>Nom de la fenêtre dans la carte de l'agent : « Session de 5 h », « Semaine », « Mois ».</summary>
     static string GaugeTitle(QuotaReport q, int i) =>
-        q.HasFiveHour ? (i == 0 ? L.T($"{q.Provider} : session de 5 h", $"{q.Provider}: 5-hour session") : L.T($"{q.Provider} : semaine", $"{q.Provider}: week"))
-        : q.Monthly ? L.T($"{q.Provider} : mois", $"{q.Provider}: month") : L.T($"{q.Provider} : semaine", $"{q.Provider}: week");
+        q.HasFiveHour ? (i == 0 ? L.T("Session de 5 h", "5-hour session") : L.T("Semaine", "Week"))
+        : q.Monthly ? L.T("Mois", "Month") : L.T("Semaine", "Week");
 
-    /// <summary>Zone du bouton d'actualisation, juste après le titre de la première jauge de l'agent.</summary>
+    /// <summary>Zone du bouton d'actualisation, juste après le nom de l'agent.</summary>
     Rectangle RefreshRect(Rectangle item, QuotaReport q)
     {
         EnsureFonts();
-        int w = TextRenderer.MeasureText(GaugeTitle(q, 0), _fCard, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
+        int w = TextRenderer.MeasureText(q.Provider, _fCard, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
         return new Rectangle(item.X + S(20) + S(16) + w + S(6), item.Y + S(14), S(22), S(22));
     }
 
@@ -115,13 +115,13 @@ internal sealed partial class JobListControl : Control
         return list;
     }
 
-    /// <summary>Carte de jauge du design : 98 px (titre, barre de 6 px, ligne), 10 px entre deux cartes.</summary>
-    const int GaugeH = 98, GaugeGap = 10;
+    /// <summary>Une seule carte par agent : son nom, puis une section par fenêtre (séparées par un filet).</summary>
+    const int GaugeHead = 48, GaugeSection = 88;
 
     int QuotaHeight(QuotaReport q)
     {
         int n = QuotaGauges(q).Count;
-        int body = n == 0 ? S(54) : n * S(GaugeH) + (n - 1) * S(GaugeGap);
+        int body = n == 0 ? S(54) : S(GaugeHead) + n * S(GaugeSection);
         return body + (q.Heavy != null ? S(22) : 0);
     }
 
@@ -145,11 +145,14 @@ internal sealed partial class JobListControl : Control
                 new Rectangle(x + S(160), r.Y, cw - S(176), empty.Height), Theme.Dim, OneLine | TextFormatFlags.Right | TextFormatFlags.NoPadding);
             return;
         }
-        int y = r.Y;
+        var card = new Rectangle(x, r.Y, cw, S(GaugeHead) + gauges.Count * S(GaugeSection));
+        FillCard(g, card, S(14), hover);
+        TextRenderer.DrawText(g, q.Provider, _fCard, new Rectangle(x + S(16), r.Y + S(16), cw - S(32), S(22)), Theme.Text, OneLine | TextFormatFlags.Left | TextFormatFlags.NoPadding);
+        int y = r.Y + S(GaugeHead);
         for (int i = 0; i < gauges.Count; i++)
         {
-            DrawGauge(g, new Rectangle(x, y, cw, S(GaugeH)), GaugeTitle(q, i), gauges[i].State, GaugeLine(q, gauges[i].State, i == 0), hover);
-            y += S(GaugeH) + S(GaugeGap);
+            DrawGauge(g, new Rectangle(x, y, cw, S(GaugeSection)), GaugeTitle(q, i), gauges[i].State, GaugeLine(q, gauges[i].State, i == 0));
+            y += S(GaugeSection);
         }
         if (HasRefresh(q)) DrawRefresh(g, RefreshRect(r, q), q, hover);
         if (q.Heavy is HeavySession h)
@@ -157,7 +160,7 @@ internal sealed partial class JobListControl : Control
             string proj = h.Project is string p ? Path.GetFileName(p.TrimEnd('\\', '/')) : "";
             string text = L.T($"Conversation lourde{(proj.Length > 0 ? " (" + proj + ")" : "")} : {h.ContextTokens / 1000} k tokens relus à chaque message",
                 $"Heavy conversation{(proj.Length > 0 ? " (" + proj + ")" : "")}: {h.ContextTokens / 1000}k tokens re-read on every message");
-            TextRenderer.DrawText(g, text, _fSmall, new Rectangle(x, y - S(GaugeGap) + S(4), cw, S(18)), Theme.Warn, OneLine | TextFormatFlags.Left | TextFormatFlags.NoPadding);
+            TextRenderer.DrawText(g, text, _fSmall, new Rectangle(x, y + S(4), cw, S(18)), Theme.Warn, OneLine | TextFormatFlags.Left | TextFormatFlags.NoPadding);
         }
     }
 
@@ -188,18 +191,19 @@ internal sealed partial class JobListControl : Control
         : L.T("Actualiser avec le chiffre réel : copie un prompt à coller dans Claude (une toute petite requête), et le demande aussi à Claude au prochain travail qu'il annonce.",
               "Refresh with the real figure: copies a prompt to paste into Claude (one tiny request), and also asks Claude at the next task it announces.");
 
-    void DrawGauge(Graphics g, Rectangle r, string label, QuotaWindowState w, string line, bool hover)
+    /// <summary>Section d'une carte d'agent : filet, nom de la fenêtre et chiffre, barre de 6 px, ligne de remise à zéro.</summary>
+    void DrawGauge(Graphics g, Rectangle r, string label, QuotaWindowState w, string line)
     {
-        FillCard(g, r, S(14), hover);
+        Divider(g, r.Y, r.X, r.Right);
         // Une estimation au-delà de 100 % n'a pas de sens : on affiche « ≥ 100 % » et on invite à saisir le vrai chiffre.
         string value = w.Percent is double p ? (w.Estimated && p >= 100 ? "≥ " + Fmt.Percent(100) : (w.Estimated ? "≈ " : "") + Fmt.Percent(Math.Min(p, 999))) : "-";
         var color = w.Percent is double v ? (v >= 95 ? Theme.Err : v >= 80 ? Theme.Warn : Theme.Accent) : Theme.Dim;
         if (w.Percent is double near && near >= 80 && near < 100) value += L.T("  ·  bientôt atteint", "  ·  nearly reached");
         const TextFormatFlags Pad = TextFormatFlags.NoPadding;
-        int x = r.X + S(16), cw = r.Width - S(32), y = r.Y + S(16);
-        TextRenderer.DrawText(g, label, _fCard, new Rectangle(x, y, cw, S(22)), Theme.Text, OneLine | TextFormatFlags.Left | Pad);
-        TextRenderer.DrawText(g, value, _fPct, new Rectangle(x, y, cw, S(22)), color, OneLine | TextFormatFlags.Right | Pad);
-        y += S(22) + S(10);
+        int x = r.X + S(16), cw = r.Width - S(32), y = r.Y + S(12);
+        TextRenderer.DrawText(g, label, _fSub, new Rectangle(x, y, cw, S(20)), Theme.Sub, OneLine | TextFormatFlags.Left | Pad);
+        TextRenderer.DrawText(g, value, _fPct, new Rectangle(x, y, cw, S(20)), color, OneLine | TextFormatFlags.Right | Pad);
+        y += S(20) + S(10);
         var bar = new Rectangle(x, y, cw, S(6));
         using (var tp = Theme.RoundRect(bar, S(3)))
         using (var tb = new SolidBrush(Theme.Track)) g.FillPath(tb, tp);
@@ -212,7 +216,7 @@ internal sealed partial class JobListControl : Control
             g.FillPath(fb, fp);
         }
         if (line.Length > 0)
-            TextRenderer.DrawText(g, line, _fSub, new Rectangle(x, y + S(6) + S(10), cw, S(18)), Theme.Sub, OneLine | TextFormatFlags.Left | Pad);
+            TextRenderer.DrawText(g, line, _fSub, new Rectangle(x, y + S(6) + S(8), cw, S(18)), Theme.Sub, OneLine | TextFormatFlags.Left | Pad);
     }
 
     /// <summary>Quand les fenêtres se remettent à zéro et d'où vient le chiffre : ce qui encombrait les cartes avant la 2.11.</summary>
