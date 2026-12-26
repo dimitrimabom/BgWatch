@@ -40,6 +40,8 @@ internal sealed class Settings
     public bool ClaudeOAuthUsage { get; set; } = true;
     /// <summary>Lire le quota que l'appli de bureau Claude écrit sur ce PC (voir ClaudeDesktopUsage).</summary>
     public bool ClaudeDesktopUsage { get; set; } = true;
+    /// <summary>Lire le quota auprès du serveur local d'Antigravity, quand il est ouvert (voir AntigravityLocalQuota).</summary>
+    public bool AntigravityLocalUsage { get; set; } = true;
     /// <summary>Alertes : limite atteinte avant la remise à zéro, conversation très lourde.</summary>
     public bool QuotaAlerts { get; set; } = true;
     /// <summary>Conseil « vers qui basculer » sous les quotas du panneau (2.17).</summary>
