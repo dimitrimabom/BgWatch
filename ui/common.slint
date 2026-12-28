@@ -16,24 +16,41 @@ export global Pal {
     out property <color> track: dark ? #2a3442 : #dde3ec;
     out property <color> ok: dark ? #46d39a : #0e7a52;
     out property <color> bad: dark ? #ff7a85 : #c23a47;
+    out property <color> warn: dark ? #f4b740 : #8a5a00;
+    out property <color> on-warn: dark ? #2a1e00 : #ffffff;
+    out property <color> banner: dark ? #192231 : #dce4f4;
 }
 
 export component Bar inherits Rectangle {
     in property <float> value;
-    height: 8px;
-    border-radius: 4px;
+    in property <color> tint: Pal.accent;
+    in property <bool> indet: false;
+    in property <bool> still: false;
+    height: 6px;
+    border-radius: 3px;
     background: Pal.track;
+    clip: true;
     Rectangle {
+        visible: !root.indet;
         x: 0px;
-        width: parent.width * root.value;
+        width: max(6px, parent.width * root.value);
         height: parent.height;
-        border-radius: 4px;
-        background: Pal.accent;
+        border-radius: 3px;
+        background: root.tint;
+    }
+    Rectangle {
+        visible: root.indet;
+        width: parent.width * 0.30;
+        x: root.still ? parent.width * 0.34 : mod(animation-tick() / 1ms * 0.12px, parent.width * 1.30) - parent.width * 0.30;
+        height: parent.height;
+        border-radius: 3px;
+        background: root.tint;
     }
 }
 
 export component Toggle inherits Rectangle {
     in-out property <bool> on;
+    in property <bool> enabled: true;
     callback flipped(bool);
     width: 48px;
     height: 28px;
@@ -50,6 +67,7 @@ export component Toggle inherits Rectangle {
         animate x { duration: 120ms; }
     }
     TouchArea {
+        enabled: root.enabled;
         clicked => { root.on = !root.on; root.flipped(root.on); }
     }
 }
@@ -58,10 +76,10 @@ export component IconButton inherits Rectangle {
     in property <string> glyph;
     in property <bool> active: false;
     callback clicked;
-    width: 36px;
+    width: 34px;
     height: 36px;
     border-radius: 9px;
-    background: ta.has-hover ? Pal.card-hover : transparent;
+    background: root.active ? Pal.accent.with-alpha(0.22) : (ta.has-hover ? Pal.card-hover : transparent);
     Text { text: root.glyph; font-family: "Segoe MDL2 Assets"; font-size: 17px; color: root.active ? Pal.accent : Pal.text; horizontal-alignment: center; vertical-alignment: center; }
     ta := TouchArea { clicked => { root.clicked(); } }
 }
@@ -80,6 +98,34 @@ export component Pill inherits Rectangle {
         padding-left: 18px;
         padding-right: 18px;
         Text { text: root.label; font-size: 15px; font-weight: root.primary ? 700 : 400; color: root.primary ? Pal.on-accent : Pal.text; horizontal-alignment: center; vertical-alignment: center; }
+    }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+/// Icône dessinée de l'en-tête : 0 téléphone, 1 écran (thème auto), 2 soleil (clair), 3 lune (sombre).
+export component DrawnIconButton inherits Rectangle {
+    in property <int> kind;
+    callback clicked;
+    width: 34px;
+    height: 36px;
+    border-radius: 9px;
+    background: ta.has-hover ? Pal.card-hover : transparent;
+    Path {
+        width: 20px;
+        height: 20px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: Pal.text;
+        stroke-width: 1.7px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: transparent;
+        commands: root.kind == 0 ? "M 9.5 3 H 14.5 A 2.5 2.5 0 0 1 17 5.5 V 18.5 A 2.5 2.5 0 0 1 14.5 21 H 9.5 A 2.5 2.5 0 0 1 7 18.5 V 5.5 A 2.5 2.5 0 0 1 9.5 3 Z M 10.5 17.6 H 13.5"
+            : root.kind == 1 ? "M 4.5 4.5 H 19.5 A 1.5 1.5 0 0 1 21 6 V 15 A 1.5 1.5 0 0 1 19.5 16.5 H 4.5 A 1.5 1.5 0 0 1 3 15 V 6 A 1.5 1.5 0 0 1 4.5 4.5 Z M 8.5 20 H 15.5 M 12 16.5 V 20"
+            : root.kind == 2 ? "M 12 8.2 A 3.8 3.8 0 1 1 11.99 8.2 M 18.60 12.00 L 21.00 12.00 M 16.67 16.67 L 18.36 18.36 M 12.00 18.60 L 12.00 21.00 M 7.33 16.67 L 5.64 18.36 M 5.40 12.00 L 3.00 12.00 M 7.33 7.33 L 5.64 5.64 M 12.00 5.40 L 12.00 3.00 M 16.67 7.33 L 18.36 5.64"
+            : "M 19.5 14.2 A 8 8 0 1 1 9.8 4.5 A 6.4 6.4 0 0 0 19.5 14.2 Z";
     }
     ta := TouchArea { clicked => { root.clicked(); } }
 }

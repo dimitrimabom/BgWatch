@@ -46,7 +46,7 @@ pub fn rows(page: usize, s: &Settings) -> Vec<Row> {
             ("show_claude", "Suivre les commandes de Claude Code", "Montre ce que Claude lance dans le terminal", show_claude),
             ("include_non_interactive", "Inclure les commandes non interactives", "Celles lancées par des scripts et des outils", include_non_interactive)),
         3 => rows!(s;
-            ("show_quota", "Afficher les quotas dans le panneau", "Une ligne par agent, avec les jauges 5 heures et semaine", show_quota),
+            ("show_quota", "Surveiller les quotas", "Décoché : plus de lecture ni d'onglet Quotas", show_quota),
             ("quota_alerts", "Me prévenir quand une limite approche", "Avant la remise à zéro", quota_alerts),
             ("quota_advice", "Conseils d'économie", "Une phrase quand une conversation devient très lourde", quota_advice),
             ("claude_o_auth_usage", "Claude : chiffre exact par le compte", "Demande la valeur réelle à Anthropic", claude_o_auth_usage),

@@ -1,13 +1,21 @@
-import { Pal, Bar, IconButton, Toggle, Pill } from "common.slint";
-import { ToastWindow, UpdateWindow, AboutWindow } from "windows.slint";
+import { Pal, Bar, IconButton, Toggle, Pill, DrawnIconButton } from "common.slint";
+import { ToastWindow, UpdateWindow, AboutWindow, ChainWindow, WelcomeWindow, TrayMenuWindow } from "windows.slint";
 import { ScrollView } from "std-widgets.slint";
-export { Pal, ToastWindow, UpdateWindow, AboutWindow }
+export { Pal, ToastWindow, UpdateWindow, AboutWindow, ChainWindow, WelcomeWindow, TrayMenuWindow }
 
-export struct JobItem { title: string, pct: string, sub: string, detail: string, progress: float }
-export struct QuotaItem { name: string, pct: string, value: float, detail: string }
+// kind : 0 intitulé de projet, 1 carte de tâche, 2 « Voir les N autres », 3 « Vient de se terminer », 4 tâche terminée, 5 « En cours, les plus anciennes d'abord »
+export struct Row {
+    kind: int, key: string, title: string, right: string, right-accent: bool, note: string,
+    progress: float, bar: bool, indet: bool, stuck: bool, detail: string, detail-state: int, tech: string, watched: bool, chained: bool,
+    a: string, b: string, c: string, state: int, open: bool,
+}
+export struct WaitItem { title: string, line: string, since: string }
+export struct MenuEntry { id: string, text: string, checked: bool, sep: bool, head: bool }
+// kind : 0 jour, 1 projet, 2 tâche, 3 tâches fusionnées
+export struct HistRow { kind: int, key: string, title: string, sub: string, when: string, state: int, open: bool, child: bool, a: string, b: string }
+export struct QuotaItem { name: string, pct: string, value: float, detail: string, level: int }
 export struct QuotaGroup { name: string, rows: [QuotaItem] }
-export struct HistoryItem { title: string, text: string, when: string, failed: bool }
-export struct SettingRow { id: string, title: string, desc: string, on: bool }
+export struct SettingRow { id: string, title: string, desc: string, on: bool, disabled: bool }
 export struct SettingSection { title: string, advanced: bool, fold: bool, version: bool, rows: [SettingRow] }
 
 component Tab inherits Rectangle {
@@ -26,6 +34,59 @@ component Card inherits Rectangle {
     border-width: 1px;
     border-color: Pal.line;
     VerticalLayout { @children }
+}
+
+component Dot inherits Rectangle {
+    // État d'une tâche terminée : 0 réussi, 1 échec, 2 arrêtée
+    in property <int> state;
+    width: 20px;
+    height: 20px;
+    border-radius: 10px;
+    border-width: 2px;
+    border-color: root.state == 0 ? Pal.ok : root.state == 1 ? Pal.bad : Pal.warn;
+    Text {
+        text: root.state == 0 ? "\u{E73E}" : root.state == 1 ? "\u{E711}" : "\u{E738}";
+        font-family: "Segoe MDL2 Assets";
+        font-size: 9px;
+        color: root.state == 0 ? Pal.ok : root.state == 1 ? Pal.bad : Pal.warn;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component HistBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    callback clicked;
+    height: 30px;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: root.primary ? Pal.accent : Pal.line;
+    background: root.primary ? Pal.accent : (hb.has-hover ? Pal.card-hover : transparent);
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        Text { text: root.label; font-size: 13px; font-weight: root.primary ? 700 : 400; color: root.primary ? Pal.on-accent : Pal.text; vertical-alignment: center; }
+    }
+    hb := TouchArea { clicked => { root.clicked(); } }
+}
+
+component Chip inherits Rectangle {
+    in property <string> label;
+    in property <bool> on;
+    in property <color> tint: Pal.accent;
+    callback clicked;
+    height: 28px;
+    border-radius: 14px;
+    border-width: 1px;
+    border-color: root.on ? root.tint : Pal.line;
+    background: root.on ? root.tint : transparent;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        Text { text: root.label; font-size: 12px; color: root.on ? Pal.on-accent : Pal.muted; vertical-alignment: center; }
+    }
+    TouchArea { clicked => { root.clicked(); } }
 }
 
 component Divider inherits Rectangle {
@@ -62,20 +123,51 @@ export component Panel inherits Window {
     no-frame: true;
     always-on-top: true;
     width: 420px;
-    height: root.screen == 0 ? min(780px, max(262px, 164px + list.preferred-height + 16px)) : 640px;
+    height: root.target-height;
+    out property <length> target-height: 640px;
+    changed target-height => { root.resized(); }
+    callback resized();
     background: transparent;
     default-font-family: "Segoe UI";
 
     // 0 = tâches, quotas, historique ; 1 = réglages ; 2 = téléphone
     in-out property <int> screen: 0;
     in-out property <int> tab: 0;
-    in property <[JobItem]> jobs;
+    in property <[Row]> rows;
+    in property <[WaitItem]> waits;
+    in property <string> claude-warn;
+    in property <string> claude-url;
+    callback open-url(string);
+    in property <float> ring: 0;
+    in property <string> ring-cmd: "";
+    in property <bool> subline-warn: false;
+    in property <string> footer: "";
+    in property <string> pill: "";
+    in property <int> pill-kind: 0;
+    in property <[MenuEntry]> menu;
+    in property <length> menu-h: 100px;
+    in-out property <length> menu-x: 0px;
+    in-out property <length> menu-y: 0px;
+    in property <[HistRow]> hist;
+    in-out property <bool> hist-failed: false;
+    in-out property <int> hist-src: 0;
+    in-out property <string> hist-query: "";
+    in property <string> hist-n: "0";
+    in property <string> hist-fails: "0";
+    in property <string> hist-time: "0 s";
+    in-out property <int> hist-period: 0;
+    callback period-pick(int);
+    callback hist-action(string, string);
+    in property <string> empty-title: "";
+    in property <string> empty-text: "";
+    in property <string> advice: "";
     in property <[QuotaGroup]> quota-groups;
-    in property <[HistoryItem]> history;
     in property <string> headline: "Rien en cours";
     in property <string> subline: "";
-    in property <string> update-note: "";
     in-out property <bool> pinned: false;
+    in-out property <int> theme-choice: 0;
+    in property <string> update-line;
+    in-out property <bool> quotas-on: true;
     in-out property <bool> adv: false;
     in property <[SettingSection]> sections;
     in property <string> version: "";
@@ -86,6 +178,13 @@ export component Panel inherits Window {
     callback toggle-pin();
     callback toggle-theme();
     callback open-update();
+    callback row-menu(string, length, length);
+    callback menu-action(string);
+    callback activate(string);
+    callback hist-filter(int);
+    callback hist-search(string);
+    public function show-menu() { menu-popup.show(); }
+    public function close-menu() { menu-popup.close(); }
     callback back();
     callback tab-changed(int);
     callback toggled(string, bool);
@@ -105,50 +204,70 @@ export component Panel inherits Window {
             visible: root.screen == 0;
           VerticalLayout {
             HorizontalLayout {
-                padding-left: 28px;
+                padding-left: 24px;
                 padding-right: 20px;
-                padding-top: 24px;
+                padding-top: 22px;
                 padding-bottom: 14px;
-                spacing: 16px;
+                spacing: 14px;
                 Rectangle {
-                    width: 52px;
-                    height: 52px;
-                    border-radius: 26px;
-                    border-width: 5px;
-                    border-color: Pal.track;
+                    width: 42px;
+                    height: 42px;
+                    Rectangle { x: 5px; y: 5px; width: 32px; height: 32px; border-radius: 16px; border-width: 5px; border-color: Pal.track; }
+                    Path {
+                        width: 42px;
+                        height: 42px;
+                        viewbox-width: 42;
+                        viewbox-height: 42;
+                        stroke: Pal.accent;
+                        stroke-width: 5px;
+                        stroke-line-cap: round;
+                        fill: transparent;
+                        commands: "M 21 5 A 16 16 0 1 1 5.6 25.4";
+                    }
+                    Rectangle { x: 17.5px; y: 17.5px; width: 7px; height: 7px; border-radius: 3.5px; background: Pal.accent; }
                 }
                 VerticalLayout {
                     alignment: center;
                     horizontal-stretch: 1;
-                    Text { text: root.headline; font-size: 22px; font-weight: 700; color: Pal.text; overflow: elide; }
-                    Text { text: root.subline; font-size: 14px; color: Pal.muted; overflow: elide; }
+                    Text { text: root.headline; font-size: 20px; font-weight: 700; color: Pal.text; overflow: elide; }
+                    Text { text: root.subline; font-size: 14px; color: root.subline-warn ? Pal.warn : Pal.muted; overflow: elide; }
                 }
                 VerticalLayout {
                     alignment: center;
                     HorizontalLayout {
-                        spacing: 2px;
-                        IconButton { glyph: "\u{E717}"; clicked => { root.open-phone(); } }
-                        IconButton { glyph: "\u{E7F4}"; clicked => { root.toggle-theme(); } }
-                        IconButton { glyph: "\u{E718}"; active: root.pinned; clicked => { root.toggle-pin(); } }
+                        spacing: 0px;
+                        DrawnIconButton { kind: 0; clicked => { root.open-phone(); } }
+                        DrawnIconButton { kind: root.theme-choice == 0 ? 1 : (root.theme-choice == 1 ? 3 : 2); clicked => { root.toggle-theme(); } }
+                        IconButton { glyph: root.pinned ? "\u{E840}" : "\u{E718}"; active: root.pinned; clicked => { root.toggle-pin(); } }
                         IconButton { glyph: "\u{E9E9}"; clicked => { root.open-settings(); } }
                     }
                 }
             }
-            if root.update-note != "": HorizontalLayout {
-                padding-left: 24px;
-                padding-right: 24px;
-                padding-bottom: 12px;
-                Card {
-                    height: 40px;
-                    border-color: Pal.accent;
-                    Text { text: root.update-note; font-size: 13px; color: Pal.text; horizontal-alignment: center; vertical-alignment: center; }
-                    TouchArea { clicked => { root.open-update(); } }
+            for w in root.waits: Rectangle {
+                background: Pal.banner;
+                height: 92px;
+                Rectangle { x: 0px; width: 4px; background: Pal.accent; }
+                Text { x: 22px; y: 14px; text: "\u{EA8F}"; font-family: "Segoe MDL2 Assets"; font-size: 16px; color: Pal.accent; }
+                Text { x: 54px; y: 12px; width: parent.width - 54px - 20px - 90px; text: w.title; font-size: 16px; font-weight: 700; color: Pal.text; overflow: elide; }
+                Text { x: parent.width - 20px - 90px; y: 14px; width: 90px; text: w.since; font-size: 13px; color: Pal.muted; horizontal-alignment: right; }
+                Text { x: 54px; y: 38px; width: parent.width - 54px - 20px; height: 40px; text: w.line; font-size: 13px; color: Pal.muted; wrap: word-wrap; overflow: elide; }
+            }
+            if root.claude-warn != "": Rectangle {
+                background: Pal.warn.with-alpha(0.16);
+                height: 86px;
+                Rectangle { x: 0px; width: 4px; background: Pal.warn; }
+                Text { x: 22px; y: 12px; text: "\u{E7BA}"; font-family: "Segoe MDL2 Assets"; font-size: 16px; color: Pal.warn; }
+                Text { x: 54px; y: 10px; width: parent.width - 54px - 20px; height: 40px; text: root.claude-warn; font-size: 13px; color: Pal.text; wrap: word-wrap; overflow: elide; }
+                Rectangle {
+                    x: 54px; y: 52px; width: 150px; height: 26px; border-radius: 13px; border-width: 1px; border-color: Pal.warn;
+                    Text { text: "Signaler le problème"; font-size: 12px; color: Pal.warn; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { clicked => { root.open-url(root.claude-url); } }
                 }
             }
             HorizontalLayout {
                 height: 46px;
                 Tab { label: "Tâches"; selected: root.tab == 0; clicked => { root.tab = 0; root.tab-changed(0); } }
-                Tab { label: "Quotas"; selected: root.tab == 1; clicked => { root.tab = 1; root.tab-changed(1); } }
+                if root.quotas-on: Tab { label: "Quotas"; selected: root.tab == 1; clicked => { root.tab = 1; root.tab-changed(1); } }
                 Tab { label: "Historique"; selected: root.tab == 2; clicked => { root.tab = 2; root.tab-changed(2); } }
             }
             Divider { }
@@ -156,89 +275,283 @@ export component Panel inherits Window {
                 vertical-stretch: 1;
                 content-height: list.preferred-height;
                 list := VerticalLayout {
-                    padding: 24px;
-                    padding-top: 18px;
-                    padding-bottom: 16px;
-                    spacing: 12px;
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    padding-top: 12px;
+                    padding-bottom: 12px;
+                    spacing: 10px;
                     alignment: start;
 
                     // Onglet Tâches
-                    if root.tab == 0 && root.jobs.length == 0: VerticalLayout {
-                        spacing: 4px;
-                        Text { text: "Rien ne tourne pour le moment"; font-size: 17px; font-weight: 700; color: Pal.text; }
-                        Text { text: "Les commandes des terminaux et des agents IA apparaissent ici, avec leur avancement."; font-size: 14px; color: Pal.muted; wrap: word-wrap; }
+                    if root.tab == 0 && root.empty-title != "": VerticalLayout {
+                        padding-top: 14px;
+                        padding-left: 4px;
+                        spacing: 6px;
+                        Text { text: root.empty-title; font-size: 17px; font-weight: 700; color: Pal.text; }
+                        Text { text: root.empty-text; font-size: 14px; color: Pal.muted; wrap: word-wrap; }
                     }
-                    if root.tab == 0: VerticalLayout { spacing: 12px; for job in root.jobs: Card {
-                        VerticalLayout {
-                            padding: 18px;
-                            padding-left: 20px;
-                            padding-right: 20px;
-                            spacing: 8px;
-                            HorizontalLayout {
-                                spacing: 10px;
-                                Text { text: job.title; font-size: 17px; font-weight: 700; color: Pal.text; horizontal-stretch: 1; overflow: elide; }
-                                Text { text: job.pct; font-size: 16px; font-weight: 700; color: job.progress >= 0 ? Pal.accent : Pal.muted; }
+                    if root.tab == 0: VerticalLayout {
+                        spacing: 10px;
+                        for r in root.rows: VerticalLayout {
+                            // 0 intitulé (projet ou « En cours »)
+                            if r.kind == 0: Rectangle {
+                                height: 30px;
+                                Text { x: 4px; text: r.title; font-size: 14px; font-weight: 700; color: Pal.muted; vertical-alignment: center; overflow: elide; width: parent.width - 200px; }
+                                HorizontalLayout {
+                                    alignment: end;
+                                    spacing: 10px;
+                                    padding-right: 4px;
+                                    if r.a != "": Text { text: r.a; font-size: 13px; color: Pal.bad; vertical-alignment: center; }
+                                    if r.b != "": Text { text: r.b; font-size: 13px; color: Pal.warn; vertical-alignment: center; }
+                                    Text { text: r.right; font-size: 13px; color: Pal.dim; vertical-alignment: center; }
+                                }
                             }
-                            if job.sub != "": Text { text: job.sub; font-size: 13px; color: Pal.dim; overflow: elide; }
-                            if job.progress >= 0: Bar { value: job.progress; }
-                            Text { text: job.detail; font-size: 14px; color: Pal.muted; overflow: elide; }
+                            // 1 carte de tâche
+                            if r.kind == 1: Card {
+                                background: ta.has-hover ? Pal.card-hover : Pal.card;
+                                VerticalLayout {
+                                    padding: 16px;
+                                    padding-left: 18px;
+                                    padding-right: 18px;
+                                    spacing: 6px;
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        if r.chained: Text { text: "\u{E71B}"; font-family: "Segoe MDL2 Assets"; font-size: 13px; color: Pal.accent; vertical-alignment: center; }
+                                        if r.watched: Text { text: "\u{EA8F}"; font-family: "Segoe MDL2 Assets"; font-size: 13px; color: Pal.warn; vertical-alignment: center; }
+                                        Text { text: r.title; font-size: 16px; font-weight: 700; color: Pal.text; horizontal-stretch: 1; overflow: elide; vertical-alignment: center; }
+                                        Text { text: r.right; font-size: 15px; font-weight: 700; color: r.stuck ? Pal.warn : r.right-accent ? Pal.accent : Pal.muted; vertical-alignment: center; }
+                                    }
+                                    if r.note != "": Text { text: r.note; font-size: 12px; color: Pal.dim; overflow: elide; }
+                                    if r.bar: Bar { value: r.progress; indet: r.indet; still: r.stuck; tint: r.stuck ? Pal.warn : Pal.accent; }
+                                    Text { text: r.detail; font-size: 13px; color: r.detail-state == 1 ? Pal.warn : Pal.muted; overflow: r.detail-state == 1 ? TextOverflow.clip : TextOverflow.elide; wrap: r.detail-state == 1 ? TextWrap.word-wrap : TextWrap.no-wrap; }
+                                    if r.tech != "": Text { text: r.tech; font-size: 12px; color: Pal.dim; overflow: elide; }
+                                }
+                                ta := TouchArea {
+                                    pointer-event(e) => {
+                                        if e.button == PointerEventButton.right && e.kind == PointerEventKind.up {
+                                            root.menu-x = self.absolute-position.x + self.mouse-x;
+                                            root.menu-y = self.absolute-position.y + self.mouse-y;
+                                            root.row-menu(r.key, root.menu-x, root.menu-y);
+                                        }
+                                    }
+                                }
+                            }
+                            // 2 « Voir les N autres »
+                            if r.kind == 2: Rectangle {
+                                height: 38px;
+                                background: ma.has-hover ? Pal.card-hover : transparent;
+                                border-radius: 8px;
+                                Text { x: 8px; text: r.title; font-size: 15px; font-weight: 700; color: Pal.accent; vertical-alignment: center; }
+                                Text { x: parent.width - 32px; width: 24px; text: r.open ? "\u{E70E}" : "\u{E70D}"; font-family: "Segoe MDL2 Assets"; font-size: 12px; color: Pal.accent; vertical-alignment: center; horizontal-alignment: center; }
+                                ma := TouchArea { clicked => { root.activate(r.key); } }
+                            }
+                            // 3 « Vient de se terminer »
+                            if r.kind == 3: Rectangle {
+                                height: 34px;
+                                Text { x: 4px; text: r.title; font-size: 14px; font-weight: 700; color: Pal.muted; vertical-alignment: center; }
+                            }
+                            // 4 tâche terminée
+                            if r.kind == 4: Rectangle {
+                                height: 56px;
+                                background: ta4.has-hover ? Pal.card-hover : transparent;
+                                border-radius: 10px;
+                                Dot { x: 8px; y: 6px; state: r.state; }
+                                Text { x: 40px; y: 2px; width: parent.width - 40px - 90px; text: r.title; font-size: 15px; font-weight: 700; color: Pal.text; overflow: elide; }
+                                Text { x: parent.width - 86px; y: 2px; width: 80px; text: r.right; font-size: 13px; color: Pal.muted; horizontal-alignment: right; }
+                                Text { x: 40px; y: 26px; width: parent.width - 48px; text: r.detail; font-size: 13px; color: r.state == 1 ? Pal.bad : r.state == 2 ? Pal.warn : Pal.muted; overflow: elide; }
+                                ta4 := TouchArea {
+                                    pointer-event(e) => {
+                                        if e.button == PointerEventButton.right && e.kind == PointerEventKind.up {
+                                            root.menu-x = self.absolute-position.x + self.mouse-x;
+                                            root.menu-y = self.absolute-position.y + self.mouse-y;
+                                            root.row-menu(r.key, root.menu-x, root.menu-y);
+                                        }
+                                    }
+                                }
+                            }
                         }
-                    } }
-                    if root.tab == 0 && root.jobs.length > 0: VerticalLayout {
-                        spacing: 12px;
-                        Divider { }
-                        Text { text: "Rien d'autre ne tourne."; font-size: 14px; color: Pal.muted; }
                     }
 
                     // Onglet Quotas
                     if root.tab == 1 && root.quota-groups.length == 0: VerticalLayout {
-                        spacing: 4px;
-                        Text { text: "Pas encore de quota"; font-size: 17px; font-weight: 700; color: Pal.text; }
-                        Text { text: "Dès que Claude Code ou un autre agent est utilisé, ce qu'il reste apparaît ici."; font-size: 14px; color: Pal.muted; wrap: word-wrap; }
+                        padding-top: 14px;
+                        padding-left: 4px;
+                        spacing: 6px;
+                        Text { text: "Aucun quota suivi"; font-size: 17px; font-weight: 700; color: Pal.text; }
+                        Text { text: "Pas de compte à lier : BgWatch lit ce que tes outils affichent déjà."; font-size: 14px; color: Pal.muted; wrap: word-wrap; }
                     }
-                    if root.tab == 1: VerticalLayout { spacing: 12px; for g in root.quota-groups: Card {
+                    if root.tab == 1: VerticalLayout { spacing: 10px; for g in root.quota-groups: Card {
                         VerticalLayout {
-                            HorizontalLayout { padding: 16px; padding-left: 20px; Text { text: g.name; font-size: 17px; font-weight: 700; color: Pal.text; } }
+                            HorizontalLayout { padding: 16px; padding-left: 18px; Text { text: g.name; font-size: 16px; font-weight: 700; color: Pal.text; } }
                             for q[i] in g.rows: VerticalLayout {
                                 spacing: 8px;
                                 Divider { }
                                 HorizontalLayout {
-                                    padding-left: 20px;
-                                    padding-right: 20px;
-                                    Text { text: q.name; font-size: 15px; color: Pal.muted; horizontal-stretch: 1; }
-                                    Text { text: q.pct; font-size: 16px; font-weight: 700; color: Pal.accent; }
+                                    padding-left: 18px;
+                                    padding-right: 18px;
+                                    Text { text: q.name; font-size: 14px; color: Pal.muted; horizontal-stretch: 1; overflow: elide; }
+                                    Text { text: q.pct; font-size: 15px; font-weight: 700; color: q.level == 2 ? Pal.bad : q.level == 1 ? Pal.warn : Pal.accent; }
                                 }
-                                HorizontalLayout { padding-left: 20px; padding-right: 20px; Bar { value: q.value; } }
-                                HorizontalLayout { padding-left: 20px; padding-right: 20px; padding-bottom: 12px; Text { text: q.detail; font-size: 14px; color: Pal.muted; overflow: elide; } }
+                                HorizontalLayout { padding-left: 18px; padding-right: 18px; Bar { value: q.value; tint: q.level == 2 ? Pal.bad : q.level == 1 ? Pal.warn : Pal.accent; } }
+                                HorizontalLayout { padding-left: 18px; padding-right: 18px; padding-bottom: 12px; Text { text: q.detail; font-size: 13px; color: Pal.muted; overflow: elide; } }
                             }
                         }
                     } }
+                    if root.tab == 1 && root.advice != "": Card {
+                        border-color: Pal.accent;
+                        HorizontalLayout { padding: 14px; padding-left: 18px; padding-right: 18px; Text { text: root.advice; font-size: 13px; color: Pal.text; wrap: word-wrap; } }
+                    }
 
                     // Onglet Historique
-                    if root.tab == 2 && root.history.length == 0: VerticalLayout {
-                        spacing: 4px;
-                        Text { text: "Rien de terminé aujourd'hui"; font-size: 17px; font-weight: 700; color: Pal.text; }
-                        Text { text: "Les tâches terminées apparaissent ici, avec leur durée."; font-size: 14px; color: Pal.muted; wrap: word-wrap; }
-                    }
-                    if root.tab == 2: VerticalLayout { spacing: 12px; for h in root.history: Card {
+                    if root.tab == 2: VerticalLayout {
+                        spacing: 8px;
                         HorizontalLayout {
-                            padding: 16px;
-                            padding-left: 20px;
-                            padding-right: 20px;
-                            spacing: 12px;
-                            Text { text: h.failed ? "✕" : "✓"; font-size: 16px; font-weight: 700; color: h.failed ? Pal.bad : Pal.ok; vertical-alignment: center; }
-                            VerticalLayout {
-                                alignment: center;
-                                horizontal-stretch: 1;
-                                Text { text: h.title; font-size: 16px; font-weight: 700; color: Pal.text; overflow: elide; }
-                                Text { text: h.text; font-size: 13px; color: Pal.muted; overflow: elide; }
-                            }
-                            Text { text: h.when; font-size: 13px; color: Pal.dim; vertical-alignment: center; }
+                            spacing: 8px;
+                            Chip { label: "Aujourd'hui"; on: root.hist-period == 0; clicked => { root.period-pick(0); } }
+                            Chip { label: "7 jours"; on: root.hist-period == 1; clicked => { root.period-pick(1); } }
+                            Chip { label: "30 jours"; on: root.hist-period == 2; clicked => { root.period-pick(2); } }
                         }
-                    } }
-                    if root.tab == 2 && root.history.length > 0: HorizontalLayout {
-                        alignment: end;
-                        Pill { label: "Vider l'historique"; clicked => { root.clear-history(); } }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            for st[i] in [{ n: root.hist-n, l: "tâches" }, { n: root.hist-fails, l: "échecs" }, { n: root.hist-time, l: "de travail" }]: Rectangle {
+                                horizontal-stretch: 1;
+                                height: 56px;
+                                border-radius: 10px;
+                                background: Pal.card;
+                                border-width: 1px;
+                                border-color: Pal.line;
+                                VerticalLayout {
+                                    alignment: center;
+                                    padding-left: 12px;
+                                    Text { text: st.n; font-size: 18px; font-weight: 700; color: (i == 1 && root.hist-fails != "0") ? Pal.bad : Pal.text; }
+                                    Text { text: st.l; font-size: 12px; color: Pal.muted; }
+                                }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                height: 32px;
+                                border-radius: 16px;
+                                background: Pal.card;
+                                border-width: 1px;
+                                border-color: search.has-focus ? Pal.accent : Pal.line;
+                                search := TextInput {
+                                    x: 14px;
+                                    width: parent.width - 28px;
+                                    font-size: 13px;
+                                    color: Pal.text;
+                                    vertical-alignment: center;
+                                    single-line: true;
+                                    text <=> root.hist-query;
+                                    edited => { root.hist-search(self.text); }
+                                }
+                                if root.hist-query == "": Text { x: 14px; text: "Rechercher"; font-size: 13px; color: Pal.dim; vertical-alignment: center; }
+                            }
+                            Chip { label: "Échecs"; on: root.hist-failed; tint: Pal.bad; clicked => { root.hist-filter(0); } }
+                            Chip { label: "Terminal"; on: root.hist-src == 2; clicked => { root.hist-filter(2); } }
+                            Chip { label: "Agents"; on: root.hist-src == 1; clicked => { root.hist-filter(1); } }
+                        }
+                        if root.hist.length == 0: Text { text: root.empty-title; font-size: 14px; color: Pal.dim; horizontal-alignment: center; wrap: word-wrap; }
+                        for h in root.hist: VerticalLayout {
+                            if h.kind == 0: Rectangle {
+                                height: 30px;
+                                Text { x: 4px; text: h.title; font-size: 14px; font-weight: 700; color: Pal.muted; vertical-alignment: center; }
+                                Text { x: parent.width - 124px; width: 120px; text: h.sub; font-size: 12px; color: Pal.dim; horizontal-alignment: right; vertical-alignment: center; }
+                            }
+                            if h.kind == 1: Rectangle {
+                                height: 28px;
+                                background: hp.has-hover ? Pal.card-hover : transparent;
+                                border-radius: 8px;
+                                Text { x: 8px; width: 20px; text: h.open ? "\u{E70D}" : "\u{E76C}"; font-family: "Segoe MDL2 Assets"; font-size: 10px; color: Pal.muted; vertical-alignment: center; }
+                                Text { x: 30px; width: parent.width - 150px; text: h.title; font-size: 13px; font-weight: 700; color: Pal.muted; vertical-alignment: center; overflow: elide; }
+                                Text { x: parent.width - 124px; width: 116px; text: h.sub; font-size: 12px; color: h.a == "1" ? Pal.bad : Pal.dim; horizontal-alignment: right; vertical-alignment: center; }
+                                hp := TouchArea { clicked => { root.activate(h.key); } }
+                            }
+                            if h.kind == 4: HorizontalLayout {
+                                padding-left: 16px;
+                                Rectangle {
+                                    background: Pal.card;
+                                    border-radius: 12px;
+                                    border-width: 1px;
+                                    border-color: Pal.line;
+                                    VerticalLayout {
+                                        padding: 14px;
+                                        spacing: 10px;
+                                        Text { text: h.sub; font-size: 12px; color: Pal.muted; wrap: word-wrap; }
+                                        Rectangle {
+                                            background: Pal.bg;
+                                            border-radius: 8px;
+                                            border-width: 1px;
+                                            border-color: Pal.line;
+                                            VerticalLayout {
+                                                padding: 8px;
+                                                Text { text: h.title; font-size: 12px; font-family: "Consolas"; color: Pal.text; wrap: word-wrap; }
+                                            }
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            alignment: start;
+                                            if h.a == "1": HistBtn { label: "Relancer"; primary: true; clicked => { root.hist-action(h.key, "rerun"); } }
+                                            HistBtn { label: "Copier"; clicked => { root.hist-action(h.key, "copycmd"); } }
+                                            if h.b == "1": HistBtn { label: "Dossier"; clicked => { root.hist-action(h.key, "folder"); } }
+                                            if h.when == "1": HistBtn { label: "Rapport"; clicked => { root.hist-action(h.key, "report"); } }
+                                        }
+                                    }
+                                }
+                            }
+                            if h.kind == 2 || h.kind == 3: HorizontalLayout {
+                                padding-left: h.child ? 16px : 0px;
+                                Rectangle {
+                                    height: 58px;
+                                    border-radius: 12px;
+                                    background: hr.has-hover ? Pal.card-hover : Pal.card;
+                                    border-width: 1px;
+                                    border-color: Pal.line;
+                                    Dot { x: 14px; state: h.state; }
+                                    Text { x: 46px; y: 9px; width: parent.width - 46px - 86px; text: h.title; font-size: 15px; font-weight: 700; color: Pal.text; overflow: elide; }
+                                    Text { x: parent.width - 94px; y: 0px; width: 80px; height: parent.height; text: h.when; font-size: 13px; color: Pal.muted; horizontal-alignment: right; vertical-alignment: center; }
+                                    Text { x: 46px; y: 31px; width: parent.width - 46px - 86px; text: h.sub; font-size: 12px; color: h.state == 1 ? Pal.bad : h.state == 2 ? Pal.warn : Pal.muted; overflow: elide; }
+                                    hr := TouchArea {
+                                        clicked => { root.activate(h.key); }
+                                        pointer-event(e) => {
+                                            if e.button == PointerEventButton.right && e.kind == PointerEventKind.up {
+                                                root.menu-x = self.absolute-position.x + self.mouse-x;
+                                                root.menu-y = self.absolute-position.y + self.mouse-y;
+                                                root.row-menu(h.key, root.menu-x, root.menu-y);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if root.footer != "" || root.pill != "": Rectangle {
+                height: 54px;
+                Divider { y: 0px; }
+                Text { x: 20px; y: 0px; width: parent.width - 40px - (root.pill != "" ? pill-box.width + 8px : 0px); height: parent.height; text: root.footer; font-size: 13px; color: Pal.muted; vertical-alignment: center; overflow: elide; }
+                pill-box := Rectangle {
+                    visible: root.pill != "";
+                    height: 32px;
+                    width: pill-text.preferred-width + 28px;
+                    x: parent.width - self.width - 20px;
+                    y: 11px;
+                    border-radius: 16px;
+                    background: root.pill-kind == 1 ? Pal.track : root.pill-kind == 2 ? Pal.bad : Pal.accent;
+                    pill-text := Text { text: root.pill; font-size: 13px; font-weight: 700; color: root.pill-kind == 1 ? Pal.text : root.pill-kind == 2 ? Pal.on-warn : Pal.on-accent; horizontal-alignment: center; vertical-alignment: center; }
+                    TouchArea { clicked => { if root.pill-kind == 0 { root.open-update(); } } }
+                }
+                TouchArea {
+                    width: parent.width - pill-box.width - 28px;
+                    pointer-event(e) => {
+                        if e.button == PointerEventButton.right && e.kind == PointerEventKind.up {
+                            root.menu-x = self.absolute-position.x + self.mouse-x;
+                            root.menu-y = self.absolute-position.y + self.mouse-y;
+                            root.row-menu("footer", root.menu-x, root.menu-y);
+                        }
                     }
                 }
             }
@@ -264,10 +577,14 @@ export component Panel inherits Window {
                         if sec.fold: Rectangle {
                             height: 60px;
                             Card {
-                                Text { x: 20px; text: "Avancé"; font-size: 16px; font-weight: 700; color: Pal.text; vertical-alignment: center; }
-                                Text { x: parent.width - 44px; width: 24px; text: root.adv ? "\u{E70E}" : "\u{E70D}"; font-family: "Segoe MDL2 Assets"; font-size: 14px; color: Pal.muted; vertical-alignment: center; horizontal-alignment: center; }
-                                TouchArea { clicked => { root.adv = !root.adv; } }
+                                HorizontalLayout {
+                                    padding-left: 20px;
+                                    padding-right: 20px;
+                                    Text { text: "Avancé"; font-size: 16px; font-weight: 700; color: Pal.text; vertical-alignment: center; horizontal-stretch: 1; }
+                                    Text { width: 24px; text: root.adv ? "\u{E70E}" : "\u{E70D}"; font-family: "Segoe MDL2 Assets"; font-size: 14px; color: Pal.muted; vertical-alignment: center; horizontal-alignment: center; }
+                                }
                             }
+                            TouchArea { clicked => { root.adv = !root.adv; } }
                         }
                         if !sec.fold && (!sec.advanced || root.adv): VerticalLayout {
                             spacing: 8px;
@@ -281,7 +598,12 @@ export component Panel inherits Window {
                                             padding-left: 20px;
                                             padding-right: 16px;
                                             spacing: 12px;
-                                            Text { text: root.version; font-size: 16px; font-weight: 700; color: Pal.text; vertical-alignment: center; horizontal-stretch: 1; }
+                                            VerticalLayout {
+                                                alignment: center;
+                                                horizontal-stretch: 1;
+                                                Text { text: root.version; font-size: 16px; font-weight: 700; color: Pal.text; overflow: elide; }
+                                                if root.update-line != "": Text { text: root.update-line; font-size: 13px; color: Pal.muted; overflow: elide; }
+                                            }
                                             VerticalLayout { alignment: center; Pill { label: "Chercher"; min-width: 96px; height: 36px; clicked => { root.check-updates(); } } }
                                         }
                                     }
@@ -289,6 +611,7 @@ export component Panel inherits Window {
                                         if i > 0 || sec.version: Divider { }
                                         Rectangle {
                                             height: 64px;
+                                            opacity: r.disabled ? 0.4 : 1.0;
                                             HorizontalLayout {
                                                 padding-left: 20px;
                                                 padding-right: 20px;
@@ -299,7 +622,7 @@ export component Panel inherits Window {
                                                     Text { text: r.title; font-size: 16px; font-weight: 700; color: Pal.text; overflow: elide; }
                                                     if r.desc != "": Text { text: r.desc; font-size: 12px; color: Pal.muted; overflow: elide; }
                                                 }
-                                                VerticalLayout { alignment: center; Toggle { on: r.on; flipped(v) => { root.toggled(r.id, v); } } }
+                                                VerticalLayout { alignment: center; Toggle { on: r.on; enabled: !r.disabled; flipped(v) => { root.toggled(r.id, v); } } }
                                             }
                                         }
                                     }
@@ -356,6 +679,40 @@ export component Panel inherits Window {
                 Text { text: "Tout passe par ton Wi-Fi, rien par un serveur. Tu peux aussi ouvrir l'application et appuyer sur Jumeler."; font-size: 14px; color: Pal.muted; wrap: word-wrap; }
             }
           }
+        }
+    }
+
+    menu-popup := PopupWindow {
+        x: min(root.menu-x, root.width - 300px - 8px);
+        y: max(8px, min(root.menu-y, root.height - self.height - 8px));
+        width: 300px;
+        height: min(root.menu-h, root.height - 16px);
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Pal.card;
+            border-radius: 10px;
+            border-width: 1px;
+            border-color: Pal.line;
+            clip: true;
+            ScrollView {
+                content-height: items.preferred-height;
+                items := VerticalLayout {
+                    padding: 6px;
+                    alignment: start;
+                    for m in root.menu: VerticalLayout {
+                        if m.sep: Rectangle { height: 9px; Rectangle { y: 4px; height: 1px; background: Pal.line; } }
+                        if !m.sep && m.head: Text { height: 26px; text: m.text; font-size: 12px; color: Pal.dim; vertical-alignment: center; x: 10px; }
+                        if !m.sep && !m.head: Rectangle {
+                            height: 32px;
+                            border-radius: 7px;
+                            background: mt.has-hover ? Pal.card-hover : transparent;
+                            Text { x: 10px; width: parent.width - 36px; text: m.text; font-size: 13px; color: Pal.text; vertical-alignment: center; overflow: elide; }
+                            if m.checked: Text { x: parent.width - 26px; width: 20px; text: "\u{E73E}"; font-family: "Segoe MDL2 Assets"; font-size: 12px; color: Pal.accent; vertical-alignment: center; }
+                            mt := TouchArea { clicked => { root.menu-action(m.id); } }
+                        }
+                    }
+                }
+            }
         }
     }
 }
