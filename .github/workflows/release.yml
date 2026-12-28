@@ -73,8 +73,12 @@ jobs:
         shell: pwsh
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y }
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y } else { choco upgrade innosetup --no-progress -y }
           if (-not (Test-Path $iscc)) { throw "Inno Setup 6 introuvable après installation." }
+          # Le mode sombre de l'installateur demande Inno Setup 6.6 ou plus.
+          $ver = [version](Get-Item $iscc).VersionInfo.ProductVersion.Split('-')[0]
+          "Inno Setup $ver"
+          if ($ver -lt [version]'6.6.0') { throw "Inno Setup $ver est trop ancien : 6.6 ou plus requis." }
 
       - name: Version de l'étiquette
         id: v
