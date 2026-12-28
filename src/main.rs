@@ -40,6 +40,8 @@ struct Ui {
     hist: Vec<HJob>,
     hist_at: i64,
     hist_len: usize,
+    hist_open: HashSet<String>,
+    period: i32,
 }
 
 thread_local! {
@@ -262,10 +264,61 @@ fn cap(s: &str) -> String {
     c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
 }
 
+/// Les tâches de la période choisie : aujourd'hui, 7 jours ou 30 jours.
+fn period_jobs(ui: &Ui, today: chrono::NaiveDate) -> Vec<HJob> {
+    use chrono::TimeZone;
+    let back = match ui.period {
+        1 => 6,
+        2 => 29,
+        _ => 0,
+    };
+    let from = today - chrono::Duration::days(back);
+    let start = chrono::Local.from_local_datetime(&from.and_hms_opt(0, 0, 0).unwrap_or_default()).earliest().map(|d| d.timestamp()).unwrap_or(0);
+    ui.hist.iter().filter(|j| j.ended >= start).cloned().collect()
+}
+
+/// Résumé de la période : nombre de tâches, échecs, temps de travail.
+fn hist_stats(ui: &Ui) -> (String, String, String) {
+    let jobs = period_jobs(ui, chrono::Local::now().date_naive());
+    let fails = jobs.iter().filter(|j| j.failed).count();
+    let secs: i64 = jobs.iter().map(|j| j.secs()).sum();
+    (jobs.len().to_string(), fails.to_string(), if secs < 60 { format!("{secs} s") } else { histview::duration(secs / 60 * 60).replace(" 00 s", "") })
+}
+
+/// La carte qui s'ouvre sous une ligne : dossier, heures, source, commande et boutons possibles.
+fn detail_row(j: &HJob) -> HistRow {
+    use chrono::TimeZone;
+    let hm = |t: i64| chrono::Local.timestamp_opt(t, 0).single().map(|d| d.format("%H:%M").to_string()).unwrap_or_default();
+    let home = std::env::var("USERPROFILE").unwrap_or_default();
+    let hide = |t: &str| {
+        let r = bgwatch_rs::brain::secrets::redact(t);
+        if home.is_empty() { r } else { r.replace(&home, "~") }
+    };
+    let mut info = String::new();
+    if let Some(c) = &j.cwd {
+        info.push_str(&format!("Dossier : {}\n", hide(c)));
+    }
+    info.push_str(&format!("Lancé à {}, fini à {}\n", hm(j.started), hm(j.ended)));
+    let who = if j.from_claude { "lancé par Claude" } else { "lancé dans le terminal" };
+    info.push_str(&format!("Shell : {}, {}", if j.shell.is_empty() { "inconnu" } else { j.shell.as_str() }, who));
+    HistRow {
+        kind: 4,
+        key: format!("h:{}", j.key).into(),
+        title: hide(&j.command).into(),
+        sub: info.into(),
+        state: hist_state(j),
+        a: if rerun_plan(j).is_some() { "1" } else { "" }.into(),
+        b: if j.cwd.as_deref().is_some_and(|d| std::path::Path::new(d).is_dir()) { "1" } else { "" }.into(),
+        when: if j.failed { "1" } else { "" }.into(),
+        ..Default::default()
+    }
+}
+
 fn hist_rows(ui: &Ui) -> (Vec<HistRow>, String) {
     use chrono::TimeZone;
     let today = chrono::Local::now().date_naive();
-    let list = histview::build(&ui.hist, &ui.filter, &ui.flipped, today);
+    let in_period = period_jobs(ui, today);
+    let list = histview::build(&in_period, &ui.filter, &ui.flipped, today);
     let mut out = Vec::new();
     for e in &list {
         out.push(match e.kind {
@@ -290,17 +343,23 @@ fn hist_rows(ui: &Ui) -> (Vec<HistRow>, String) {
                     one
                 };
                 let _ = chrono::Local.timestamp_opt(j.ended, 0);
-                HistRow {
+                let opened = !merged && ui.hist_open.contains(&format!("h:{}", j.key));
+                let row = HistRow {
                     kind: if merged { 3 } else { 2 },
                     key: if merged { e.key.as_str().into() } else { format!("h:{}", j.key).into() },
                     title: e.label.as_str().into(),
                     sub: sub.into(),
                     when: histview::when_text(j.ended, today).into(),
                     state: hist_state(j),
-                    open: e.open,
+                    open: opened,
                     child: e.child,
                     ..Default::default()
+                };
+                out.push(row);
+                if opened {
+                    out.push(detail_row(j));
                 }
+                continue;
             }
         });
     }
@@ -311,7 +370,12 @@ fn hist_rows(ui: &Ui) -> (Vec<HistRow>, String) {
     } else if ui.filter.failed_only {
         "Aucun échec dans l'historique".to_string()
     } else {
-        "Rien de terminé aujourd'hui. Les tâches terminées apparaissent ici, avec leur durée.".to_string()
+        match ui.period {
+            0 => "Rien de terminé aujourd'hui. Les tâches terminées apparaissent ici, avec leur durée.",
+            1 => "Rien de terminé ces 7 derniers jours.",
+            _ => "Rien de terminé ces 30 derniers jours.",
+        }
+        .to_string()
     };
     (out, empty)
 }
@@ -391,6 +455,11 @@ fn render(panel: &Panel, live: &Live) {
         }
         let text = if tab == 0 && n == 0 { "Une commande longue lancée dans un terminal, ou un travail d'un agent IA, apparaît ici dès qu'elle démarre." } else { "" };
         set_if(panel.get_empty_text().to_string(), text.to_string(), |v| panel.set_empty_text(v.into()));
+        let (n_all, n_fail, n_time) = hist_stats(&ui);
+        set_if(panel.get_hist_n().to_string(), n_all, |v| panel.set_hist_n(v.into()));
+        set_if(panel.get_hist_fails().to_string(), n_fail, |v| panel.set_hist_fails(v.into()));
+        set_if(panel.get_hist_time().to_string(), n_time, |v| panel.set_hist_time(v.into()));
+        panel.set_hist_period(ui.period);
         panel.set_hist_failed(ui.filter.failed_only);
         panel.set_hist_src(match ui.filter.source { Source::All => 0, Source::Claude => 1, Source::Terminal => 2 });
     });
@@ -632,7 +701,10 @@ fn do_menu_action(panel: &Panel, live: &Rc<RefCell<Live>>, id: &str) {
             }
         }
         "folder" | "term" => {
-            let cwd = UI.with(|u| u.borrow().view.jobs.iter().find(|j| j.key == key).and_then(|j| j.cwd.clone()));
+            let cwd = UI.with(|u| {
+                let ui = u.borrow();
+                ui.view.jobs.iter().find(|j| j.key == key).and_then(|j| j.cwd.clone()).or_else(|| ui.hist.iter().find(|h| key == format!("h:{}", h.key)).and_then(|h| h.cwd.clone()))
+            });
             if let Some(c) = cwd {
                 if id == "folder" { bgwatch_rs::winui::open_folder(&c) } else { bgwatch_rs::winui::open_terminal(&c) }
             }
@@ -726,8 +798,8 @@ fn fill_sample(panel: &Panel, live: &Live) {
         command: t.into(),
         project: Some(proj.into()),
         shell: "PowerShell".into(),
-        cwd: None,
-        from_claude: false,
+        cwd: Some(format!("C:\\Dev\\{proj}")),
+        from_claude: key == "a",
         code: Some(code),
         failed: code != 0,
         started: now - ago - secs,
@@ -744,6 +816,10 @@ fn fill_sample(panel: &Panel, live: &Live) {
         let mut ui = u.borrow_mut();
         ui.view = view;
         ui.hist = hist;
+        if std::env::args().any(|a| a == "--open") {
+            ui.hist_open.insert("h:a".into());
+            ui.hist_open.insert("h:b".into());
+        }
     });
     render(panel, live);
     panel.set_pill("3.0.3 disponible".into());
@@ -1056,12 +1132,30 @@ fn main() {
                 let mut ui = u.borrow_mut();
                 if key == "more" {
                     ui.expanded = !ui.expanded;
+                } else if key.starts_with("h:") {
+                    if !ui.hist_open.remove(key.as_str()) {
+                        ui.hist_open.insert(key.to_string());
+                    }
                 } else if !ui.flipped.remove(key.as_str()) {
                     ui.flipped.insert(key.to_string());
                 }
             });
             if let Some(p) = weak.upgrade() {
                 render(&p, &live2.borrow());
+            }
+        });
+        let (live2, weak) = (live.clone(), panel.as_weak());
+        panel.on_period_pick(move |i| {
+            UI.with(|u| u.borrow_mut().period = i);
+            if let Some(p) = weak.upgrade() {
+                render(&p, &live2.borrow());
+            }
+        });
+        let (live2, weak) = (live.clone(), panel.as_weak());
+        panel.on_hist_action(move |key, id| {
+            if let Some(p) = weak.upgrade() {
+                UI.with(|u| u.borrow_mut().menu_key = key.to_string());
+                do_menu_action(&p, &live2, id.as_str());
             }
         });
         let (live2, weak) = (live.clone(), panel.as_weak());
