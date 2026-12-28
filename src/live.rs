@@ -250,6 +250,8 @@ pub struct Live {
     agents: AgentInbox,
     agents_dir: Option<PathBuf>,
     out_files: Vec<(PathBuf, f64)>,
+    out_files_shared: Arc<Mutex<Vec<(PathBuf, f64)>>>,
+    out_files_busy: Arc<AtomicBool>,
     out_files_at: f64,
     history: DurationHistory,
     settings: Settings,
@@ -298,6 +300,8 @@ impl Live {
             agents: AgentInbox::new(),
             agents_dir: dir.as_ref().map(|d| d.join("agents")),
             out_files: Vec::new(),
+            out_files_shared: Arc::new(Mutex::new(Vec::new())),
+            out_files_busy: Arc::new(AtomicBool::new(false)),
             out_files_at: 0.0,
             history: dir.as_deref().map(DurationHistory::load).unwrap_or_else(|| DurationHistory::load(std::path::Path::new("."))),
             settings,
@@ -365,9 +369,22 @@ impl Live {
         }
         self.alone = alone;
         let agent_state = self.agents_dir.clone().map(|d| self.agents.poll(&d, now, alone)).unwrap_or_default();
-        if now_f - self.out_files_at >= 2.0 {
+        // Le parcours des dossiers de Claude peut durer plus d'une seconde : en arrière-plan, jamais dans l'interface.
+        if let Ok(f) = self.out_files_shared.lock() {
+            if !f.is_empty() || self.out_files.is_empty() {
+                self.out_files = f.clone();
+            }
+        }
+        if now_f - self.out_files_at >= 2.0 && !self.out_files_busy.swap(true, Ordering::AcqRel) {
             self.out_files_at = now_f;
-            self.out_files = claude_tasks::recent_files(now_f);
+            let (out, busy) = (self.out_files_shared.clone(), self.out_files_busy.clone());
+            std::thread::spawn(move || {
+                let files = claude_tasks::recent_files(now_f);
+                if let Ok(mut o) = out.lock() {
+                    *o = files;
+                }
+                busy.store(false, Ordering::Release);
+            });
         }
         let tree = Tree::new(entries.clone());
         let hosts = scan::find_hosts(&tree, &mut self.lookup, self.self_pid, self.settings.include_non_interactive, self.settings.show_claude);

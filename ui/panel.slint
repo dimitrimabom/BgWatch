@@ -62,7 +62,10 @@ export component Panel inherits Window {
     no-frame: true;
     always-on-top: true;
     width: 420px;
-    height: root.screen == 0 ? min(780px, max(262px, 164px + list.preferred-height + 16px)) : 640px;
+    height: root.target-height;
+    out property <length> target-height: root.screen == 0 ? min(780px, max(262px, 164px + list.preferred-height + 16px)) : 640px;
+    changed target-height => { root.resized(); }
+    callback resized();
     background: transparent;
     default-font-family: "Segoe UI";
 

@@ -5,6 +5,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use slint::winit_030::{winit, EventResult, WinitWindowAccessor};
+use slint::Model;
 use slint::{ComponentHandle, ModelRc, PhysicalPosition, VecModel};
 use bgwatch_rs::live::Live;
 use std::cell::RefCell;
@@ -86,19 +87,80 @@ fn title_for(tab: i32, headline: &str) -> String {
     }
 }
 
-/// Un passage du cerveau : tâches et quotas réels du PC, affichés dans le panneau et l'infobulle.
-fn refresh(panel: &Panel, live: &mut Live, start: &Instant) -> (String, Vec<bgwatch_rs::live::Notice>) {
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
-    let view = live.tick(now, start.elapsed().as_secs_f64());
-    panel.set_jobs(ModelRc::new(VecModel::from(job_items(&view.jobs, now))));
-    panel.set_quota_groups(ModelRc::new(VecModel::from(quota_groups(&view.quotas))));
-    let failed = view.finished.iter().take(3).any(|d| d.failed);
-    panel.set_headline(title_for(panel.get_tab(), &view.headline).into());
+thread_local! {
+    static JOBS: Rc<VecModel<JobItem>> = Rc::new(VecModel::default());
+    /// Dernier titre de l'onglet « Tâches », la dernière série de quotas et le dernier nombre de tâches terminées.
+    static LAST: RefCell<(String, bool, String, usize)> = RefCell::new((String::from("Rien en cours"), false, String::new(), usize::MAX));
+}
+
+/// Met à jour une liste ligne par ligne : seules les lignes qui ont changé sont redessinées.
+fn sync<T: Clone + PartialEq + 'static>(m: &VecModel<T>, new: Vec<T>) {
+    if m.row_count() != new.len() {
+        m.set_vec(new);
+        return;
+    }
+    for (i, x) in new.into_iter().enumerate() {
+        if m.row_data(i).as_ref() != Some(&x) {
+            m.set_row_data(i, x);
+        }
+    }
+}
+
+/// Titre et sous-titre selon l'onglet, sans rien relire sur le PC.
+fn show_tab(panel: &Panel, live: &Live) {
+    let (headline, failed) = LAST.with(|l| {
+        let l = l.borrow();
+        (l.0.clone(), l.1)
+    });
+    panel.set_headline(title_for(panel.get_tab(), &headline).into());
     panel.set_subline(subline(panel.get_tab(), failed).into());
     if panel.get_tab() == 2 {
         panel.set_history(ModelRc::new(VecModel::from(history_rows(live, &live.finished_snapshot()))));
     }
+}
+
+/// Un passage du cerveau : tâches et quotas réels du PC, affichés dans le panneau et l'infobulle.
+fn refresh(panel: &Panel, live: &mut Live, start: &Instant) -> (String, Vec<bgwatch_rs::live::Notice>) {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    let t0 = Instant::now();
+    let view = live.tick(now, start.elapsed().as_secs_f64());
+    if std::env::var_os("BGW_TIMING").is_some() {
+        eprintln!("tick {} ms", t0.elapsed().as_millis());
+    }
+    JOBS.with(|m| {
+        if panel.get_jobs().row_count() == 0 && m.row_count() == 0 {
+            panel.set_jobs(ModelRc::from(m.clone()));
+        }
+        sync(m, job_items(&view.jobs, now));
+    });
+    let qkey: String = view.quotas.iter().map(|q| format!("{}|{}|{}|{};", q.name, q.pct, q.value, q.detail)).collect();
+    let failed = view.finished.iter().take(3).any(|d| d.failed);
+    let n_finished = view.finished.len();
+    let (quotas_changed, finished_changed) = LAST.with(|l| {
+        let mut l = l.borrow_mut();
+        let r = (l.2 != qkey, l.3 != n_finished);
+        *l = (view.headline.clone(), failed, qkey, n_finished);
+        r
+    });
+    if quotas_changed {
+        panel.set_quota_groups(ModelRc::new(VecModel::from(quota_groups(&view.quotas))));
+    }
+    show_tab_light(panel, &view.headline, failed);
+    if panel.get_tab() == 2 && finished_changed {
+        panel.set_history(ModelRc::new(VecModel::from(history_rows(live, &live.finished_snapshot()))));
+    }
     (view.headline, view.notices)
+}
+
+fn show_tab_light(panel: &Panel, headline: &str, failed: bool) {
+    let h = title_for(panel.get_tab(), headline);
+    if panel.get_headline() != h.as_str() {
+        panel.set_headline(h.into());
+    }
+    let sub = subline(panel.get_tab(), failed);
+    if panel.get_subline() != sub {
+        panel.set_subline(sub.into());
+    }
 }
 
 fn setting_rows(live: &Live, page: usize) -> Vec<SettingRow> {
@@ -203,8 +265,7 @@ fn fill_sample(panel: &Panel) {
 /// Place le panneau au-dessus de l'icône (barre des tâches en bas), collé au bord droit de l'écran.
 fn place(panel: &Panel, icon: Option<Rect>) {
     let scale = panel.window().scale_factor() as f64;
-    let size = panel.window().size();
-    let (pw, ph) = (size.width as f64, size.height as f64);
+    let (pw, ph) = (420.0 * scale, panel.get_target_height() as f64 * scale);
     let (cx, cy) = match icon {
         Some(r) => (r.position.x + r.size.width as f64 / 2.0, r.position.y + r.size.height as f64 / 2.0),
         None => (f64::MAX, f64::MAX),
@@ -410,10 +471,10 @@ fn main() {
                 p.set_history(ModelRc::new(VecModel::from(Vec::<HistoryItem>::new())));
             }
         });
-        let (live2, weak, start2) = (live.clone(), panel.as_weak(), start);
+        let (live2, weak) = (live.clone(), panel.as_weak());
         panel.on_tab_changed(move |_| {
             if let Some(p) = weak.upgrade() {
-                refresh(&p, &mut live2.borrow_mut(), &start2);
+                show_tab(&p, &live2.borrow());
             }
         });
         let (live2, weak, tw, uw, aw) = (live.clone(), panel.as_weak(), toast.as_weak(), update_win.as_weak(), about_win.as_weak());
@@ -585,6 +646,18 @@ fn main() {
         }
     };
 
+    // La hauteur suit le contenu : le panneau se recolle au bord tout de suite, sans attendre.
+    {
+        let (weak, last_icon) = (panel.as_weak(), last_icon.clone());
+        panel.on_resized(move || {
+            if let Some(p) = weak.upgrade() {
+                if p.window().is_visible() {
+                    place(&p, last_icon.get());
+                }
+            }
+        });
+    }
+
     // Une fois par seconde : le cerveau regarde ce qui tourne, met le panneau et l'infobulle à jour, montre les alertes.
     let brain_timer = slint::Timer::default();
     let toast_hide = Rc::new(slint::Timer::default());
@@ -594,23 +667,13 @@ fn main() {
         let live = live.clone();
         let tray = tray.clone();
         let toast_hide = toast_hide.clone();
-        let last_icon = last_icon.clone();
         let (upd, uwin) = (upd.clone(), update_win.as_weak());
         let mut ticks = 0u64;
         let mut auto_started = false;
-        let mut last_h = 0u32;
         brain_timer.start(slint::TimerMode::Repeated, Duration::from_secs(1), move || {
             if let Some(p) = weak.upgrade() {
                 let (headline, notices) = refresh(&p, &mut live.borrow_mut(), &start);
                 let _ = tray.set_tooltip(Some(format!("BgWatch : {headline}")));
-                // La hauteur suit le contenu : on recolle le panneau au bord.
-                let h = p.window().size().height;
-                if h != last_h {
-                    last_h = h;
-                    if p.window().is_visible() {
-                        place(&p, last_icon.get());
-                    }
-                }
                 ticks += 1;
                 // Recherche au démarrage puis toutes les 6 heures.
                 if ticks == 5 || ticks % 21_600 == 0 {
@@ -678,7 +741,7 @@ fn main() {
             } else if ev.id == id_hist {
                 p.set_screen(0);
                 p.set_tab(2);
-                refresh(&p, &mut live2.borrow_mut(), &start);
+                show_tab(&p, &live2.borrow());
                 open2(None);
             } else if ev.id == id_set {
                 fill_settings(&p, &live2.borrow());
