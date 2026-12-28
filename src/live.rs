@@ -84,6 +84,12 @@ pub struct Notice {
     pub force: bool,
 }
 
+/// « Quand cette tâche finit, lance ça » : en mémoire seulement, comme dans la 2.29.
+struct Chain {
+    always: bool,
+    plan: crate::brain::rerun::Plan,
+}
+
 struct RunMeta {
     title: String,
     history_key: Option<String>,
@@ -302,6 +308,7 @@ pub struct Live {
     cpus: usize,
     self_pid: u32,
     watched: HashSet<String>,
+    chains: HashMap<String, Chain>,
     pending: Vec<Notice>,
     last_notify: Ts,
 }
@@ -355,6 +362,7 @@ impl Live {
             cpus: std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1),
             self_pid: std::process::id(),
             watched: HashSet::new(),
+            chains: HashMap::new(),
             pending: Vec::new(),
             last_notify: 0,
         }
@@ -367,6 +375,29 @@ impl Live {
             return true;
         }
         false
+    }
+
+    /// La commande enchaînée à une tâche en cours, s'il y en a une.
+    pub fn chained(&self, key: &str) -> Option<String> {
+        self.chains.get(key).map(|c| c.plan.command.clone())
+    }
+
+    pub fn chain_cancel(&mut self, key: &str) {
+        self.chains.remove(key);
+    }
+
+    /// Enchaîne `command` à la tâche `key` : même dossier, même shell. Erreur lisible si on ne sait pas.
+    pub fn chain_set(&mut self, key: &str, command: &str, always: bool) -> Result<(), &'static str> {
+        let Some(m) = self.meta.get(key) else { return Err("Cette tâche est déjà terminée : rien n'a été enchaîné.") };
+        let bash = crate::brain::rerun::find_git_bash();
+        let plan = crate::brain::rerun::plan(command, &m.shell, m.cwd.as_deref(), false, bash.as_deref(), |d| std::path::Path::new(d).is_dir());
+        match plan {
+            Some(plan) => {
+                self.chains.insert(key.to_string(), Chain { always, plan });
+                Ok(())
+            }
+            None => Err("Impossible d'enchaîner ici : le dossier ou le shell de cette tâche n'est pas géré."),
+        }
     }
 
     pub fn is_watched(&self, key: &str) -> bool {
@@ -459,7 +490,7 @@ impl Live {
         let mut out: Vec<HJob> = Vec::new();
         for f in &self.finished {
             seen.insert(format!("{}|{}", f.title, f.ended_at));
-            out.push(HJob { key: format!("s{}{}", f.title, f.ended_at), title: f.title.clone(), command: f.title.clone(), project: f.project.clone(), shell: String::new(), from_claude: false, code: f.code, failed: f.failed, started: f.ended_at - f.secs, ended: f.ended_at });
+            out.push(HJob { key: format!("s{}{}", f.title, f.ended_at), title: f.title.clone(), command: f.title.clone(), project: f.project.clone(), shell: String::new(), cwd: None, from_claude: false, code: f.code, failed: f.failed, started: f.ended_at - f.secs, ended: f.ended_at });
         }
         for j in self.history_entries() {
             let title = j["Title"].as_str().unwrap_or("").to_string();
@@ -473,6 +504,7 @@ impl Live {
                 key: j["Key"].as_str().unwrap_or("").to_string() + &ended.to_string(),
                 command: j["CommandLine"].as_str().unwrap_or("").lines().next().unwrap_or("").trim().to_string(),
                 project: j["Cwd"].as_str().and_then(project),
+                cwd: j["Cwd"].as_str().map(String::from),
                 from_claude: j["FromClaude"].as_bool().unwrap_or(false) || j["FromAgent"].as_bool().unwrap_or(false),
                 failed: j["State"].as_i64() == Some(2) && !is_interrupted(code),
                 started: j["StartedAt"].as_str().and_then(snapshots::parse_ts).unwrap_or(ended),
@@ -594,6 +626,16 @@ impl Live {
         for k in gone {
             if let Some(m) = self.meta.remove(&k) {
                 let code = self.lookup.handle(m.pid).and_then(|h| h.exit_code());
+                if let Some(c) = self.chains.remove(&k) {
+                    let (stopped, ok) = (crate::brain::histview::is_interrupted(code), code == Some(0));
+                    notices.push(if !stopped && (c.always || ok) {
+                        crate::winui::start_plan(&c.plan);
+                        Notice { title: "Commande enchaînée lancée".into(), text: c.plan.command.clone(), failed: false, force: true }
+                    } else {
+                        let why = if stopped { "La tâche a été interrompue : " } else { "La tâche a échoué : " };
+                        Notice { title: "Enchaînement annulé".into(), text: format!("{why}{} n'a pas été lancée", c.plan.command), failed: true, force: true }
+                    });
+                }
                 if let Some(n) = self.finish(&k, m, code, now, alone) {
                     if n.force {
                         notices.push(n);

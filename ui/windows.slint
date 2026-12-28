@@ -110,3 +110,46 @@ export component AboutWindow inherits Window {
         }
     }
 }
+
+export component ChainWindow inherits Window {
+    title: "Enchaîner une commande";
+    width: 520px;
+    height: 270px;
+    background: Pal.bg;
+    always-on-top: true;
+    default-font-family: "Segoe UI";
+    in property <string> intro: "";
+    in-out property <string> command: "";
+    in-out property <bool> always: false;
+    callback accepted();
+    callback cancelled();
+    VerticalLayout {
+        padding: 24px;
+        spacing: 14px;
+        Text { text: root.intro; font-size: 14px; color: Pal.text; wrap: word-wrap; }
+        Rectangle {
+            height: 38px;
+            border-radius: 9px;
+            background: Pal.card;
+            border-width: 1px;
+            border-color: cmd.has-focus ? Pal.accent : Pal.line;
+            cmd := TextInput { x: 12px; width: parent.width - 24px; font-size: 14px; color: Pal.text; vertical-alignment: center; single-line: true; text <=> root.command; accepted => { root.accepted(); } }
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            Rectangle { height: 30px; width: 190px; border-radius: 15px; border-width: 1px; border-color: !root.always ? Pal.accent : Pal.line; background: !root.always ? Pal.accent : transparent;
+                Text { text: "Seulement si ça réussit"; font-size: 13px; color: !root.always ? Pal.on-accent : Pal.muted; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea { clicked => { root.always = false; } } }
+            Rectangle { height: 30px; width: 130px; border-radius: 15px; border-width: 1px; border-color: root.always ? Pal.accent : Pal.line; background: root.always ? Pal.accent : transparent;
+                Text { text: "Dans tous les cas"; font-size: 13px; color: root.always ? Pal.on-accent : Pal.muted; horizontal-alignment: center; vertical-alignment: center; }
+                TouchArea { clicked => { root.always = true; } } }
+        }
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 10px;
+            Pill { label: "Annuler"; clicked => { root.cancelled(); } }
+            Pill { label: "Enchaîner"; primary: true; clicked => { root.accepted(); } }
+        }
+    }
+}

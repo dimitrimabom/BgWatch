@@ -46,6 +46,8 @@ thread_local! {
     static ROWS: Rc<VecModel<Row>> = Rc::new(VecModel::default());
     static HROWS: Rc<VecModel<HistRow>> = Rc::new(VecModel::default());
     static UI: RefCell<Ui> = RefCell::new(Ui::default());
+    static CHAIN: RefCell<Option<ChainWindow>> = const { RefCell::new(None) };
+    static CHAIN_KEY: RefCell<String> = const { RefCell::new(String::new()) };
     static QKEY: RefCell<String> = RefCell::new(String::new());
 }
 
@@ -73,7 +75,7 @@ fn plural(n: usize, one: &str, many: &str) -> String {
 }
 
 /// Carte d'une tâche en cours, comme dans BgWatch 2.29.
-fn card(j: &JobRow, now: i64, watched: bool, details: bool) -> Row {
+fn card(j: &JobRow, now: i64, watched: bool, chained: bool, details: bool) -> Row {
     let dur = since(now - j.started);
     let right = if j.progress >= 0.0 { format!("{}{:.0} %", if j.estimated { "≈ " } else { "" }, j.progress * 100.0) } else { j.time.clone() };
     let (detail, state) = if j.stuck {
@@ -121,6 +123,7 @@ fn card(j: &JobRow, now: i64, watched: bool, details: bool) -> Row {
         detail_state: state,
         tech: tech.into(),
         watched,
+        chained,
         ..Default::default()
     }
 }
@@ -143,7 +146,7 @@ fn task_rows(live: &Live, ui: &Ui, now: i64) -> (Vec<Row>, usize) {
     let n = jobs.len();
     let mut rows: Vec<Row> = Vec::new();
     let mut shown = n;
-    let mk = |j: &JobRow| card(j, now, live.is_watched(&j.key), s.card_details);
+    let mk = |j: &JobRow| card(j, now, live.is_watched(&j.key), live.chained(&j.key).is_some(), s.card_details);
     if n > 0 {
         let mut groups: Vec<(String, Vec<&JobRow>)> = Vec::new();
         for j in jobs {
@@ -470,6 +473,15 @@ fn build_menu(live: &Live, ui: &Ui, key: &str) -> Vec<MenuEntry> {
     let mut m: Vec<MenuEntry> = Vec::new();
     if let Some(j) = ui.view.jobs.iter().find(|j| j.key == key) {
         m.push(entry("watch", "Me prévenir quand elle se termine", live.is_watched(key)));
+        if !j.builtin && !j.agent && j.cwd.is_some() {
+            m.push(match live.chained(key) {
+                Some(c) => {
+                    let shown = if c.chars().count() > 40 { format!("{}…", c.chars().take(40).collect::<String>()) } else { c };
+                    entry("chain", &format!("Annuler l'enchaînement (« {shown} »)"), false)
+                }
+                None => entry("chain", "Enchaîner une commande à la fin…", false),
+            });
+        }
         m.push(entry("notif", if ui.notif_open { "Notifications  ▾" } else { "Notifications  ▸" }, false));
         if ui.notif_open {
             let (cmd, proj) = live.rule_keys(key);
@@ -497,6 +509,11 @@ fn build_menu(live: &Live, ui: &Ui, key: &str) -> Vec<MenuEntry> {
             m.push(entry("kill", "Arrêter le processus…", false));
         }
     } else {
+        if let Some(h) = ui.hist.iter().find(|h| key == format!("h:{}", h.key)) {
+            if rerun_plan(h).is_some() {
+                m.push(entry("rerun", "Relancer…", false));
+            }
+        }
         m.push(entry("copycmd", "Copier la ligne de commande", false));
         if ui.hist.iter().any(|h| key == format!("h:{}", h.key) && h.failed) {
             m.push(entry("report", "Copier le rapport d'échec (pour Claude)", false));
@@ -513,6 +530,10 @@ fn show_menu(panel: &Panel, live: &Live) {
         panel.set_menu_h(h);
         panel.set_menu(ModelRc::new(VecModel::from(items)));
     });
+}
+
+fn rerun_plan(h: &HJob) -> Option<bgwatch_rs::brain::rerun::Plan> {
+    bgwatch_rs::brain::rerun::plan(&h.command, &h.shell, h.cwd.as_deref(), h.from_claude, bgwatch_rs::brain::rerun::find_git_bash().as_deref(), |d| std::path::Path::new(d).is_dir())
 }
 
 fn failure_report(j: &HJob) -> String {
@@ -562,6 +583,38 @@ fn do_menu_action(panel: &Panel, live: &Rc<RefCell<Live>>, id: &str) {
             if let Some(t) = live.borrow().tail_of(&key) {
                 bgwatch_rs::winui::copy(&t);
             }
+        }
+        "chain" => {
+            panel.invoke_close_menu();
+            if live.borrow().chained(&key).is_some() {
+                live.borrow_mut().chain_cancel(&key);
+            } else {
+                let title = UI.with(|u| u.borrow().view.jobs.iter().find(|j| j.key == key).map(|j| (j.title.clone(), j.cwd.clone().unwrap_or_default())));
+                if let Some((t, f)) = title {
+                    CHAIN.with(|c| {
+                        if let Some(w) = c.borrow().as_ref() {
+                            w.set_intro(format!("Quand « {t} » se termine, lancer cette commande dans le même dossier ({f}), avec le même shell :").into());
+                            w.set_command("".into());
+                            w.set_always(false);
+                            w.global::<Pal>().set_mode(Pal::get(panel).get_mode());
+                            CHAIN_KEY.with(|k| *k.borrow_mut() = key.clone());
+                            let _ = w.show();
+                        }
+                    });
+                }
+            }
+            close = false;
+        }
+        "rerun" => {
+            panel.invoke_close_menu();
+            let plan = UI.with(|u| u.borrow().hist.iter().find(|h| key == format!("h:{}", h.key)).and_then(rerun_plan));
+            if let Some(pl) = plan {
+                let ask = format!("Relancer cette commande ?\n\n{}\n\nDossier : {}", pl.command, pl.folder);
+                if bgwatch_rs::winui::confirm("Relancer la commande", &ask) {
+                    bgwatch_rs::winui::start_plan(&pl);
+                }
+            }
+            close = false;
         }
         "report" => {
             let rep = UI.with(|u| u.borrow().hist.iter().find(|h| key == format!("h:{}", h.key)).map(failure_report));
@@ -663,6 +716,7 @@ fn fill_sample(panel: &Panel, live: &Live) {
         command: t.into(),
         project: Some(proj.into()),
         shell: "PowerShell".into(),
+        cwd: None,
         from_claude: false,
         code: Some(code),
         failed: code != 0,
@@ -816,6 +870,29 @@ fn main() {
     let toast = ToastWindow::new().unwrap();
     let update_win = UpdateWindow::new().unwrap();
     let about_win = AboutWindow::new().unwrap();
+    {
+        let chain = ChainWindow::new().unwrap();
+        let (live2, weak) = (live.clone(), chain.as_weak());
+        chain.on_accepted(move || {
+            let Some(w) = weak.upgrade() else { return };
+            let key = CHAIN_KEY.with(|k| k.borrow().clone());
+            let cmd = w.get_command().to_string();
+            if cmd.trim().is_empty() {
+                return;
+            }
+            let _ = w.hide();
+            if let Err(e) = live2.borrow_mut().chain_set(&key, &cmd, w.get_always()) {
+                bgwatch_rs::winui::info("BgWatch", e);
+            }
+        });
+        let weak = chain.as_weak();
+        chain.on_cancelled(move || {
+            if let Some(w) = weak.upgrade() {
+                let _ = w.hide();
+            }
+        });
+        CHAIN.with(|c| *c.borrow_mut() = Some(chain));
+    }
     let mode = if args.iter().any(|a| a == "--light") {
         2
     } else if args.iter().any(|a| a == "--dark") {
@@ -1212,7 +1289,23 @@ fn main() {
     let aw = about_win.as_weak();
     let uw = update_win.as_weak();
     let upd2 = upd.clone();
+    let mut key_was_down = false;
+    let open3 = open2.clone();
+    let live3 = live2.clone();
     timer.start(slint::TimerMode::Repeated, Duration::from_millis(60), move || {
+        // Ctrl+Alt+B ouvre ou ferme le panneau depuis n'importe où.
+        let down = bgwatch_rs::winui::hotkey_down();
+        if down && !key_was_down && live3.borrow().settings().hotkey {
+            if let Some(p) = weak.upgrade() {
+                if p.window().is_visible() {
+                    let _ = p.hide();
+                } else {
+                    p.set_screen(0);
+                    open3(None);
+                }
+            }
+        }
+        key_was_down = down;
         while let Ok(ev) = TrayIconEvent::receiver().try_recv() {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, rect, .. } = ev {
                 let visible = weak.upgrade().map(|p| p.window().is_visible()).unwrap_or(false);

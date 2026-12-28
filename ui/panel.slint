@@ -1,12 +1,12 @@
 import { Pal, Bar, IconButton, Toggle, Pill } from "common.slint";
-import { ToastWindow, UpdateWindow, AboutWindow } from "windows.slint";
+import { ToastWindow, UpdateWindow, AboutWindow, ChainWindow } from "windows.slint";
 import { ScrollView } from "std-widgets.slint";
-export { Pal, ToastWindow, UpdateWindow, AboutWindow }
+export { Pal, ToastWindow, UpdateWindow, AboutWindow, ChainWindow }
 
 // kind : 0 intitulé de projet, 1 carte de tâche, 2 « Voir les N autres », 3 « Vient de se terminer », 4 tâche terminée, 5 « En cours, les plus anciennes d'abord »
 export struct Row {
     kind: int, key: string, title: string, right: string, right-accent: bool, note: string,
-    progress: float, bar: bool, indet: bool, stuck: bool, detail: string, detail-state: int, tech: string, watched: bool,
+    progress: float, bar: bool, indet: bool, stuck: bool, detail: string, detail-state: int, tech: string, watched: bool, chained: bool,
     a: string, b: string, c: string, state: int, open: bool,
 }
 export struct WaitItem { title: string, line: string, since: string }
@@ -278,6 +278,7 @@ export component Panel inherits Window {
                                     spacing: 6px;
                                     HorizontalLayout {
                                         spacing: 8px;
+                                        if r.chained: Text { text: "\u{E71B}"; font-family: "Segoe MDL2 Assets"; font-size: 13px; color: Pal.accent; vertical-alignment: center; }
                                         if r.watched: Text { text: "\u{EA8F}"; font-family: "Segoe MDL2 Assets"; font-size: 13px; color: Pal.warn; vertical-alignment: center; }
                                         Text { text: r.title; font-size: 16px; font-weight: 700; color: Pal.text; horizontal-stretch: 1; overflow: elide; vertical-alignment: center; }
                                         Text { text: r.right; font-size: 15px; font-weight: 700; color: r.stuck ? Pal.warn : r.right-accent ? Pal.accent : Pal.muted; vertical-alignment: center; }

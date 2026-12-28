@@ -66,6 +66,7 @@ pub struct HJob {
     pub command: String,
     pub project: Option<String>,
     pub shell: String,
+    pub cwd: Option<String>,
     pub from_claude: bool,
     pub code: Option<u32>,
     pub failed: bool,
@@ -247,7 +248,7 @@ mod tests {
     }
 
     fn job(key: &str, title: &str, project: Option<&str>, ended: i64, failed: bool) -> HJob {
-        HJob { key: key.into(), title: title.into(), command: title.into(), project: project.map(String::from), shell: "PowerShell".into(), from_claude: false, code: Some(u32::from(failed)), failed, started: ended - 60, ended }
+        HJob { key: key.into(), title: title.into(), command: title.into(), project: project.map(String::from), shell: "PowerShell".into(), cwd: None, from_claude: false, code: Some(u32::from(failed)), failed, started: ended - 60, ended }
     }
 
     #[test]

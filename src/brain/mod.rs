@@ -1,3 +1,4 @@
+pub mod rerun;
 pub mod histview;
 pub mod advice;
 pub mod agent_inbox;
