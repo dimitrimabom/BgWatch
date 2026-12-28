@@ -311,6 +311,10 @@ pub struct Live {
     self_pid: u32,
     watched: HashSet<String>,
     chains: HashMap<String, Chain>,
+    /// L'historique lu une fois et rafraîchi en arrière-plan : changer d'onglet ne relit plus le fichier.
+    hist_cache: Arc<Mutex<Option<Vec<serde_json::Value>>>>,
+    hist_busy: Arc<AtomicBool>,
+    hist_at: f64,
     compat: crate::brain::compat::Compat,
     pending: Vec<Notice>,
     last_notify: Ts,
@@ -366,6 +370,9 @@ impl Live {
             self_pid: std::process::id(),
             watched: HashSet::new(),
             chains: HashMap::new(),
+            hist_cache: Arc::new(Mutex::new(None)),
+            hist_busy: Arc::new(AtomicBool::new(false)),
+            hist_at: 0.0,
             compat: crate::brain::compat::Compat::new(now_unix_f()),
             pending: Vec::new(),
             last_notify: 0,
@@ -497,10 +504,39 @@ impl Live {
     }
 
     pub fn history_entries(&self) -> Vec<serde_json::Value> {
-        match self.settings_dir.as_deref() {
+        if let Ok(c) = self.hist_cache.lock() {
+            if let Some(v) = c.as_ref() {
+                return v.clone();
+            }
+        }
+        let v = match self.settings_dir.as_deref() {
             Some(d) => crate::brain::history::load(d, self.settings.history_days.max(1), chrono::Local::now()),
             None => Vec::new(),
+        };
+        if let Ok(mut c) = self.hist_cache.lock() {
+            *c = Some(v.clone());
         }
+        v
+    }
+
+    /// Relit le fichier d'historique dans un autre fil, au plus toutes les 10 secondes.
+    fn refresh_history(&mut self, now_f: f64) {
+        if now_f - self.hist_at < 10.0 || self.hist_busy.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        self.hist_at = now_f;
+        let Some(dir) = self.settings_dir.clone() else {
+            self.hist_busy.store(false, Ordering::Release);
+            return;
+        };
+        let (cache, busy, days) = (self.hist_cache.clone(), self.hist_busy.clone(), self.settings.history_days.max(1));
+        std::thread::spawn(move || {
+            let v = crate::brain::history::load(&dir, days, chrono::Local::now());
+            if let Ok(mut c) = cache.lock() {
+                *c = Some(v);
+            }
+            busy.store(false, Ordering::Release);
+        });
     }
 
     /// Toutes les tâches terminées connues (fichier d'historique, puis celles de cette session), pour l'onglet Historique.
@@ -584,6 +620,7 @@ impl Live {
 
         let mut jobs: Vec<(Ts, JobRow)> = Vec::new();
         let mut live_keys: HashSet<String> = HashSet::new();
+        self.refresh_history(now as f64);
         if self.settings.show_claude {
             for h in hosts.iter().filter(|h| h.kind == HostKind::Claude) {
                 let id = h.info.creation;

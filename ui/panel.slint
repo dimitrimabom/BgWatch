@@ -107,7 +107,7 @@ export component Panel inherits Window {
     always-on-top: true;
     width: 420px;
     height: root.target-height;
-    out property <length> target-height: root.screen == 0 ? min(780px, max(300px, 164px + list.preferred-height + 8px + ((root.footer != "" || root.pill != "") ? 54px : 0px))) : 640px;
+    out property <length> target-height: 640px;
     changed target-height => { root.resized(); }
     callback resized();
     background: transparent;
