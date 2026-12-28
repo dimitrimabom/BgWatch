@@ -716,7 +716,15 @@ impl Live {
         self.cwd.retain(|k, _| live_keys.contains(k));
         self.tracks.retain(|k, _| live_keys.contains(k));
 
-        if self.quota_at.is_none_or(|at| now - at >= 30) && !self.quota_busy.swap(true, Ordering::AcqRel) {
+        if !self.settings.show_quota {
+            // Quotas non surveillés : aucune lecture, rien à montrer.
+            if let Ok(mut o) = self.quotas.lock() {
+                o.clear();
+            }
+            if let Ok(mut o) = self.phone_quotas.lock() {
+                o.clear();
+            }
+        } else if self.quota_at.is_none_or(|at| now - at >= 30) && !self.quota_busy.swap(true, Ordering::AcqRel) {
             self.quota_at = Some(now);
             let (worker, out, busy, pq) = (self.quota.clone(), self.quotas.clone(), self.quota_busy.clone(), self.phone_quotas.clone());
             std::thread::spawn(move || {

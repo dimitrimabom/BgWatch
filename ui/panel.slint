@@ -144,6 +144,7 @@ export component Panel inherits Window {
     in-out property <bool> pinned: false;
     in-out property <int> theme-choice: 0;
     in property <string> update-line;
+    in-out property <bool> quotas-on: true;
     in-out property <bool> adv: false;
     in property <[SettingSection]> sections;
     in property <string> version: "";
@@ -243,7 +244,7 @@ export component Panel inherits Window {
             HorizontalLayout {
                 height: 46px;
                 Tab { label: "Tâches"; selected: root.tab == 0; clicked => { root.tab = 0; root.tab-changed(0); } }
-                Tab { label: "Quotas"; selected: root.tab == 1; clicked => { root.tab = 1; root.tab-changed(1); } }
+                if root.quotas-on: Tab { label: "Quotas"; selected: root.tab == 1; clicked => { root.tab = 1; root.tab-changed(1); } }
                 Tab { label: "Historique"; selected: root.tab == 2; clicked => { root.tab = 2; root.tab-changed(2); } }
             }
             Divider { }
@@ -498,10 +499,14 @@ export component Panel inherits Window {
                         if sec.fold: Rectangle {
                             height: 60px;
                             Card {
-                                Text { x: 20px; text: "Avancé"; font-size: 16px; font-weight: 700; color: Pal.text; vertical-alignment: center; }
-                                Text { x: parent.width - 44px; width: 24px; text: root.adv ? "\u{E70E}" : "\u{E70D}"; font-family: "Segoe MDL2 Assets"; font-size: 14px; color: Pal.muted; vertical-alignment: center; horizontal-alignment: center; }
-                                TouchArea { clicked => { root.adv = !root.adv; } }
+                                HorizontalLayout {
+                                    padding-left: 20px;
+                                    padding-right: 20px;
+                                    Text { text: "Avancé"; font-size: 16px; font-weight: 700; color: Pal.text; vertical-alignment: center; horizontal-stretch: 1; }
+                                    Text { width: 24px; text: root.adv ? "\u{E70E}" : "\u{E70D}"; font-family: "Segoe MDL2 Assets"; font-size: 14px; color: Pal.muted; vertical-alignment: center; horizontal-alignment: center; }
+                                }
                             }
+                            TouchArea { clicked => { root.adv = !root.adv; } }
                         }
                         if !sec.fold && (!sec.advanced || root.adv): VerticalLayout {
                             spacing: 8px;

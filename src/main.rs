@@ -321,6 +321,11 @@ fn render(panel: &Panel, live: &Live) {
     let now = now_ts();
     UI.with(|u| {
         let ui = u.borrow();
+        let quotas_on = live.settings().show_quota;
+        set_if(panel.get_quotas_on(), quotas_on, |v| panel.set_quotas_on(v));
+        if !quotas_on && panel.get_tab() == 1 {
+            panel.set_tab(0);
+        }
         let tab = panel.get_tab();
         let n = ui.view.jobs.len();
         let (rows, shown) = task_rows(live, &ui, now);
