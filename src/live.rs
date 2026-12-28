@@ -123,20 +123,14 @@ fn percent_text(p: f64, estimated: bool) -> String {
 }
 
 /// Fenêtre de quota → ligne du panneau ; None si la fenêtre n'a aucun chiffre.
-pub fn quota_row(name: &str, report: &QuotaReport, w: &QuotaWindow, now: Ts) -> Option<QuotaRow> {
+pub fn quota_row(name: &str, _report: &QuotaReport, w: &QuotaWindow, now: Ts) -> Option<QuotaRow> {
     let p = w.percent?;
-    let mut parts: Vec<String> = Vec::new();
-    if let Some(plan) = &report.plan {
-        parts.push(plan.clone());
-    }
-    parts.push(if w.estimated { "estimation".into() } else { "relevé réel".into() });
-    if let Some(at) = w.measured_at.filter(|_| !w.estimated) {
-        parts.push(format!("il y a {}", remaining(now - at)));
-    }
-    if let Some(r) = w.resets_at.filter(|&r| r > now) {
-        parts.push(format!("remise à zéro dans {}", remaining(r - now)));
-    }
-    Some(QuotaRow { name: name.into(), pct: percent_text(p, w.estimated), value: (p / 100.0).clamp(0.0, 1.0) as f32, detail: parts.join(", ") })
+    let detail = match w.resets_at.filter(|&r| r > now) {
+        Some(r) => format!("Se renouvelle dans {}", remaining(r - now)),
+        None if w.estimated => "Estimation".to_string(),
+        None => "Relevé réel".to_string(),
+    };
+    Some(QuotaRow { name: name.into(), pct: percent_text(p, w.estimated), value: (p / 100.0).clamp(0.0, 1.0) as f32, detail })
 }
 
 /// Les lignes d'un fournisseur : 5 heures (si elle existe) puis semaine ou mois.
@@ -328,6 +322,17 @@ impl Live {
                 self.settings.save(d);
             }
         }
+    }
+
+    /// Automatique, sombre, clair : le bouton du panneau passe au suivant et le retient.
+    pub fn cycle_theme(&mut self) -> i32 {
+        self.settings.theme = (self.settings.theme + 1) % 3;
+        if self.alone {
+            if let Some(d) = self.settings_dir.as_deref() {
+                self.settings.save(d);
+            }
+        }
+        self.settings.theme
     }
 
     pub fn finished_snapshot(&self) -> Vec<FinishedRow> {
@@ -866,7 +871,7 @@ mod tests {
         let row = quota_row("Claude, 5 heures", &report, &w, 1000).unwrap();
         assert_eq!(row.pct, "≈ 23 %");
         assert!((row.value - 0.234).abs() < 1e-6);
-        assert_eq!(row.detail, "Pro, estimation, remise à zéro dans 1 h 59");
+        assert_eq!(row.detail, "Se renouvelle dans 1 h 59");
         assert!(quota_row("x", &report, &QuotaWindow::new(QuotaKind::SevenDay, None, None), 1000).is_none());
     }
 }
