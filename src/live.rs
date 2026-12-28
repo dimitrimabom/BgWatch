@@ -22,16 +22,43 @@ use crate::brain::usage_log::ClaudeUsageLog;
 use crate::brain::{codex, shells, snapshots};
 use crate::winproc::{self, WinLookup};
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct JobRow {
+    pub key: String,
+    pub pid: u32,
     pub title: String,
     pub time: String,
-    pub detail: String,
     /// 0 à 1, ou -1 quand on ne sait pas.
     pub progress: f32,
+    pub estimated: bool,
+    pub speed: Option<String>,
+    pub eta: Option<String>,
+    pub server_url: Option<String>,
+    /// Première ligne de la commande.
+    pub command: String,
+    pub builtin: bool,
     pub project: Option<String>,
+    pub cwd: Option<String>,
+    pub shell: String,
     pub started: Ts,
+    pub idle_since: Option<Ts>,
+    pub stuck: bool,
+    pub cpu: f64,
+    pub mem: u64,
+    pub io: f64,
+    /// Annoncée par un agent (serveur MCP).
     pub agent: bool,
+    /// Commande lancée par Claude Code.
+    pub from_claude: bool,
+}
+
+/// Une réponse que Claude ou un agent attend.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WaitRow {
+    pub agent: String,
+    pub project: Option<String>,
+    pub text: String,
+    pub since: Ts,
 }
 
 /// Une tâche terminée, pour la rubrique « Terminées » et l'historique.
@@ -41,6 +68,10 @@ pub struct FinishedRow {
     pub text: String,
     pub failed: bool,
     pub ended_at: Ts,
+    pub project: Option<String>,
+    pub secs: i64,
+    pub code: Option<u32>,
+    pub interrupted: bool,
 }
 
 /// Une alerte à montrer (fenêtre de notification, téléphone).
@@ -49,6 +80,8 @@ pub struct Notice {
     pub title: String,
     pub text: String,
     pub failed: bool,
+    /// Demandée explicitement (« me prévenir ») : sans attente de 30 s, même si l'on est au PC.
+    pub force: bool,
 }
 
 struct RunMeta {
@@ -74,6 +107,10 @@ pub struct QuotaRow {
 #[derive(Debug, Clone, Default)]
 pub struct View {
     pub finished: Vec<FinishedRow>,
+    /// Terminées depuis peu (selon le réglage), 5 au plus : la rubrique « Vient de se terminer ».
+    pub recent: Vec<FinishedRow>,
+    pub waits: Vec<WaitRow>,
+    pub last_end: Option<Ts>,
     pub notices: Vec<Notice>,
     pub update_note: Option<String>,
     pub jobs: Vec<JobRow>,
@@ -113,7 +150,7 @@ pub fn headline(n: usize) -> String {
     }
 }
 
-fn megabytes(b: u64) -> String {
+pub fn megabytes(b: u64) -> String {
     let mo = b as f64 / 1_048_576.0;
     if mo >= 1024.0 { format!("{:.1} Go", mo / 1024.0).replace('.', ",") } else { format!("{mo:.0} Mo") }
 }
@@ -227,6 +264,9 @@ struct Track {
     label: Option<String>,
     weak_seen: Option<f64>,
     weak_confirmed: bool,
+    idle_since: Option<Ts>,
+    last_tick: Option<Ts>,
+    last_tail: Option<String>,
 }
 
 pub struct Live {
@@ -261,6 +301,9 @@ pub struct Live {
     quota_at: Option<Ts>,
     cpus: usize,
     self_pid: u32,
+    watched: HashSet<String>,
+    pending: Vec<Notice>,
+    last_notify: Ts,
 }
 
 /// FILETIME (100 ns depuis 1601) → secondes Unix.
@@ -311,7 +354,65 @@ impl Live {
             quota_at: None,
             cpus: std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1),
             self_pid: std::process::id(),
+            watched: HashSet::new(),
+            pending: Vec::new(),
+            last_notify: 0,
         }
+    }
+
+    /// Coche ou décoche « me prévenir quand elle se termine » ; vrai si elle est maintenant suivie.
+    pub fn toggle_watch(&mut self, key: &str) -> bool {
+        if !self.watched.remove(key) {
+            self.watched.insert(key.to_string());
+            return true;
+        }
+        false
+    }
+
+    pub fn is_watched(&self, key: &str) -> bool {
+        self.watched.contains(key)
+    }
+
+    /// Règle de notification (type « command » ou « project ») : `mode` 1 toujours, 2 jamais, 3 au-delà de 5 min, None la retire.
+    pub fn set_notify_rule(&mut self, kind: &str, key: &str, mode: Option<i32>) {
+        let mut rules = self.settings.notify_rules.clone();
+        rules.retain(|r| !(r.kind == kind && r.matching.eq_ignore_ascii_case(key)));
+        if let Some(m) = mode {
+            rules.push(crate::brain::settings::RuleDto { kind: kind.into(), matching: key.into(), mode: m - 1, minutes: 5 });
+        }
+        self.settings.notify_rules = rules;
+        if let (true, Some(d)) = (self.alone, self.settings_dir.as_deref()) {
+            self.settings.save(d);
+        }
+    }
+
+    /// Règle en vigueur : 0 réglage général, 1 toujours, 2 jamais, 3 au-delà de 5 min.
+    pub fn notify_rule(&self, kind: &str, key: &str) -> i32 {
+        self.settings.notify_rules.iter().find(|r| r.kind == kind && r.matching.eq_ignore_ascii_case(key)).map_or(0, |r| r.mode + 1)
+    }
+
+    /// Les deux clés de règle d'une tâche : sa commande et son projet.
+    pub fn rule_keys(&self, key: &str) -> (Option<String>, Option<String>) {
+        match self.meta.get(key) {
+            Some(m) => {
+                let cmd = m.history_key.as_deref().map(|k| k.trim().to_lowercase()).filter(|k| !k.is_empty());
+                let proj = m.cwd.as_deref().map(|c| c.trim_end_matches(['\\', '/'])).and_then(|c| c.rsplit(['\\', '/']).next()).filter(|x| !x.is_empty()).map(String::from);
+                (cmd, proj)
+            }
+            None => (None, None),
+        }
+    }
+
+    /// Arrête la tâche et tous ses sous-processus, si c'est toujours le même processus (même heure de départ).
+    pub fn kill(&mut self, key: &str) -> bool {
+        let Some((pid, creation)) = key.split_once(':').and_then(|(p, c)| Some((p.parse::<u32>().ok()?, c.parse::<i64>().ok()?))) else { return false };
+        let entries = winproc::snapshot();
+        let Some(e) = entries.iter().find(|e| e.pid == pid) else { return false };
+        if self.lookup.info(e).is_none_or(|i| i.creation != creation) {
+            return false;
+        }
+        use std::os::windows::process::CommandExt;
+        std::process::Command::new("taskkill").args(["/PID", &pid.to_string(), "/T", "/F"]).creation_flags(0x0800_0000).status().is_ok_and(|s| s.success())
     }
 
     /// `now` : secondes Unix ; `t` : horloge continue en secondes (pour les débits).
@@ -348,6 +449,45 @@ impl Live {
             Some(d) => crate::brain::history::load(d, self.settings.history_days.max(1), chrono::Local::now()),
             None => Vec::new(),
         }
+    }
+
+    /// Toutes les tâches terminées connues (fichier d'historique, puis celles de cette session), pour l'onglet Historique.
+    pub fn history_jobs(&self) -> Vec<crate::brain::histview::HJob> {
+        use crate::brain::histview::{is_interrupted, HJob};
+        let project = |cwd: &str| cwd.trim_end_matches(['\\', '/']).rsplit(['\\', '/']).next().filter(|x| !x.is_empty()).map(String::from);
+        let mut seen: HashSet<String> = HashSet::new();
+        let mut out: Vec<HJob> = Vec::new();
+        for f in &self.finished {
+            seen.insert(format!("{}|{}", f.title, f.ended_at));
+            out.push(HJob { key: format!("s{}{}", f.title, f.ended_at), title: f.title.clone(), command: f.title.clone(), project: f.project.clone(), shell: String::new(), from_claude: false, code: f.code, failed: f.failed, started: f.ended_at - f.secs, ended: f.ended_at });
+        }
+        for j in self.history_entries() {
+            let title = j["Title"].as_str().unwrap_or("").to_string();
+            let ended = j["EndedAt"].as_str().and_then(snapshots::parse_ts).unwrap_or(0);
+            if !seen.insert(format!("{title}|{ended}")) {
+                continue;
+            }
+            let code = j["ExitCode"].as_u64().map(|c| c as u32);
+            let shell = j["ShellName"].as_str().unwrap_or("").to_string();
+            out.push(HJob {
+                key: j["Key"].as_str().unwrap_or("").to_string() + &ended.to_string(),
+                command: j["CommandLine"].as_str().unwrap_or("").lines().next().unwrap_or("").trim().to_string(),
+                project: j["Cwd"].as_str().and_then(project),
+                from_claude: j["FromClaude"].as_bool().unwrap_or(false) || j["FromAgent"].as_bool().unwrap_or(false),
+                failed: j["State"].as_i64() == Some(2) && !is_interrupted(code),
+                started: j["StartedAt"].as_str().and_then(snapshots::parse_ts).unwrap_or(ended),
+                title,
+                shell,
+                code,
+                ended,
+            });
+        }
+        out
+    }
+
+    /// Les dernières lignes affichées par une tâche en cours, secrets masqués.
+    pub fn tail_of(&self, key: &str) -> Option<String> {
+        self.tracks.get(key).and_then(|t| t.last_tail.clone()).map(|t| crate::brain::secrets::redact(&t))
     }
 
     pub fn clear_history(&mut self) {
@@ -421,7 +561,30 @@ impl Live {
                 detail = if detail.is_empty() { p.clone() } else { format!("{p} · {detail}") };
             }
             let title = format!("{} · {}", a.agent, a.title);
-            jobs.push((a.started_at, JobRow { title, time: clock(now - a.started_at), detail, progress: a.percent.map(|p| (p / 100.0) as f32).unwrap_or(-1.0), project: a.project.clone(), started: a.started_at, agent: true }));
+            jobs.push((a.started_at, JobRow {
+                key: format!("agent:{}", a.id),
+                pid: 0,
+                title,
+                time: clock(now - a.started_at),
+                progress: a.percent.map(|p| (p / 100.0) as f32).unwrap_or(-1.0),
+                estimated: false,
+                speed: None,
+                eta: None,
+                server_url: None,
+                command: detail,
+                builtin: false,
+                project: a.project.clone(),
+                cwd: None,
+                shell: a.agent.clone(),
+                started: a.started_at,
+                idle_since: None,
+                stuck: false,
+                cpu: 0.0,
+                mem: 0,
+                io: 0.0,
+                agent: true,
+                from_claude: false,
+            }));
         }
         jobs.sort_by_key(|(started, _)| *started);
 
@@ -432,7 +595,11 @@ impl Live {
             if let Some(m) = self.meta.remove(&k) {
                 let code = self.lookup.handle(m.pid).and_then(|h| h.exit_code());
                 if let Some(n) = self.finish(&k, m, code, now, alone) {
-                    notices.push(n);
+                    if n.force {
+                        notices.push(n);
+                    } else {
+                        self.pending.push(n);
+                    }
                 }
             }
         }
@@ -460,17 +627,33 @@ impl Live {
         for a in &agent_state.finished {
             let failed = a.status == EndStatus::Failure;
             let title = format!("{} {}", if failed { "Échec :" } else { "Terminé :" }, a.task.title);
-            self.finished.insert(0, FinishedRow { title: a.task.title.clone(), text: a.summary.clone().unwrap_or_default(), failed, ended_at: a.ended_at });
+            self.finished.insert(0, FinishedRow { title: a.task.title.clone(), text: a.summary.clone().unwrap_or_default(), failed, ended_at: a.ended_at, project: a.task.project.clone(), secs: a.ended_at - a.task.started_at, code: None, interrupted: a.status == EndStatus::Cancelled });
             if self.settings.notify && a.status != EndStatus::Cancelled {
-                notices.push(Notice { title, text: a.summary.clone().unwrap_or_else(|| format!("durée {}", clock(a.ended_at - a.task.started_at))), failed });
+                notices.push(Notice { title, text: a.summary.clone().unwrap_or_else(|| format!("durée {}", clock(a.ended_at - a.task.started_at))), failed, force: false });
             }
         }
         for w in &agent_state.attention {
             if self.settings.notify_claude_waiting {
-                notices.push(Notice { title: format!("{} attend votre réponse", w.agent), text: w.message.clone(), failed: false });
+                notices.push(Notice { title: format!("{} attend votre réponse", w.agent), text: w.message.clone(), failed: false, force: false });
             }
         }
         self.finished.truncate(30);
+        // Au plus une alerte de fin toutes les 30 s : plusieurs fins rapprochées sont résumées en une seule.
+        if !self.pending.is_empty() && now - self.last_notify >= 30 {
+            self.last_notify = now;
+            let list = std::mem::take(&mut self.pending);
+            if list.len() == 1 {
+                notices.extend(list);
+            } else {
+                let failed = list.iter().filter(|n| n.failed).count();
+                let title = format!("{} tâches terminées{}", list.len(), if failed > 0 { format!(", dont {failed} en échec") } else { String::new() });
+                let names: Vec<String> = list.iter().take(3).map(|n| {
+                    let t = n.title.split_once(" : ").map(|x| x.1).unwrap_or(&n.title);
+                    if t.chars().count() > 30 { format!("{}…", t.chars().take(29).collect::<String>()) } else { t.to_string() }
+                }).collect();
+                notices.push(Notice { title, text: names.join(", ") + if list.len() > 3 { "…" } else { "" }, failed: failed > 0, force: false });
+            }
+        }
         // Réponses attendues : agents (MCP) et sessions de Claude (hook).
         for w in &agent_state.attention {
             self.waiting.insert(w.key.clone(), PhoneWait { agent: w.agent.clone(), project: w.project.clone(), text: w.message.clone(), since_ms: w.time * 1000 });
@@ -481,7 +664,7 @@ impl Live {
         for a in self.hooks.take_attention() {
             let text = waiting_text(&a.kind, &a.message);
             if self.settings.notify_claude_waiting {
-                notices.push(Notice { title: "Claude attend votre réponse".into(), text: text.clone(), failed: false });
+                notices.push(Notice { title: "Claude attend votre réponse".into(), text: text.clone(), failed: false, force: false });
             }
             let project = a.cwd.as_deref().and_then(|c| c.trim_end_matches(['\\', '/']).rsplit(['\\', '/']).next()).map(String::from);
             self.waiting.insert(format!("claude:{}", a.session_id), PhoneWait { agent: "Claude".into(), project, text, since_ms: (a.time * 1000.0) as i64 });
@@ -491,7 +674,12 @@ impl Live {
         }
         self.waiting.retain(|_, w| now * 1000 - w.since_ms < 20 * 60 * 1000);
         self.drive_phone(&rows, &notices, now);
-        View { finished: self.finished.clone(), notices, update_note: None, headline: headline(rows.len()), jobs: rows, quotas: self.quotas.lock().map(|q| q.clone()).unwrap_or_default() }
+        let linger = self.settings.finished_linger_seconds as i64;
+        let recent: Vec<FinishedRow> = self.finished.iter().filter(|f| now - f.ended_at <= linger).take(5).cloned().collect();
+        let mut waits: Vec<WaitRow> = self.waiting.values().map(|w| WaitRow { agent: w.agent.clone(), project: w.project.clone(), text: w.text.clone(), since: w.since_ms / 1000 }).collect();
+        waits.sort_by_key(|w| w.since);
+        let last_end = self.finished.first().map(|f| f.ended_at);
+        View { finished: self.finished.clone(), recent, waits, last_end, notices, update_note: None, headline: headline(rows.len()), jobs: rows, quotas: self.quotas.lock().map(|q| q.clone()).unwrap_or_default() }
     }
 
     /// Démarre, arrête ou alimente le lien avec l'appli Android selon les réglages (clé et identifiant créés au besoin).
@@ -521,8 +709,8 @@ impl Live {
         let Some(link) = &self.phone else { return };
         // Notifications : seulement si l'utilisateur est ailleurs quand le réglage « absent seulement » est actif.
         let away = !self.settings.phone_only_away || crate::winproc::idle_seconds() >= 120;
-        if away {
-            for n in notices {
+        for n in notices {
+            if away || n.force {
                 link.send(&n.title, &n.text, n.failed);
             }
         }
@@ -540,7 +728,7 @@ impl Live {
         self.phone_at = now_f;
         let tasks: Vec<PhoneTask> = rows
             .iter()
-            .map(|r| PhoneTask { title: r.title.clone(), project: r.project.clone(), start_ms: r.started * 1000, pct: (r.progress >= 0.0).then(|| r.progress as f64 * 100.0), stuck: false, agent: r.agent })
+            .map(|r| PhoneTask { title: r.title.clone(), project: r.project.clone(), start_ms: r.started * 1000, pct: (r.progress >= 0.0).then(|| r.progress as f64 * 100.0), stuck: r.stuck, agent: r.agent || r.from_claude })
             .collect();
         let waiting: Vec<PhoneWait> = self.waiting.values().cloned().collect();
         let quotas = if self.settings.show_quota { self.phone_quotas.lock().map(|q| q.clone()).unwrap_or_default() } else { Vec::new() };
@@ -677,12 +865,17 @@ impl Live {
             None => format!("durée {}", clock(secs)),
         };
         let failed = job.is_real_failure();
-        self.finished.insert(0, FinishedRow { title: m.title.clone(), text: text.clone(), failed, ended_at: now });
+        let project = job.project_name();
+        self.finished.insert(0, FinishedRow { title: m.title.clone(), text: text.clone(), failed, ended_at: now, project, secs, code, interrupted: job.is_interrupted() });
         if alone {
             if let (Some(k), JobState::Succeeded, false) = (&m.history_key, job.state, m.server) {
                 self.history.record(k, secs as f64);
             }
             self.save_history(&job, &m, secs);
+        }
+        if self.watched.remove(key) {
+            let head = if job.is_interrupted() { "Interrompu :" } else if failed { "Échec :" } else { "Terminé :" };
+            return Some(Notice { title: format!("{head} {}", m.title), text, failed, force: true });
         }
         let s = &self.settings;
         let rules = s.rules();
@@ -691,7 +884,7 @@ impl Live {
             && job.state != JobState::Unknown
             && !job.is_interrupted()
             && notify::decide(&rules, &job, s.notify_failures_always).unwrap_or(long || (s.notify_failures_always && failed));
-        wanted.then(|| Notice { title: format!("{} {}", if failed { "Échec :" } else { "Terminé :" }, m.title), text, failed })
+        wanted.then(|| Notice { title: format!("{} {}", if failed { "Échec :" } else { "Terminé :" }, m.title), text, failed, force: false })
     }
 
     fn save_history(&self, job: &crate::brain::model::Job, m: &RunMeta, secs: i64) {
@@ -746,6 +939,8 @@ impl Live {
         let elapsed = (now - started).max(0);
         let key = scan::job_key(e.pid, info.creation);
         let meta_key = key.clone();
+        let meta_key2 = key.clone();
+        let mut described_cmd = String::new();
 
         // Ce que la commande affiche : l'écran de sa console, ou pour Claude le fichier de sortie de sa tâche.
         let tail = if host.kind == HostKind::Claude {
@@ -762,6 +957,7 @@ impl Live {
                 described = ev.description.is_some();
                 title = clip(ev.description.as_deref().unwrap_or_else(|| ev.command.lines().next().unwrap_or("").trim()));
                 label_command = ev.command.clone();
+                described_cmd = ev.command.lines().next().unwrap_or("").trim().to_string();
                 if ev.cwd.is_some() {
                     cwd = ev.cwd.clone();
                 }
@@ -775,7 +971,17 @@ impl Live {
         };
         let lines: Vec<&str> = tail.as_ref().map(|t| t.lines.iter().map(|l| l.as_str()).collect()).unwrap_or_default();
         let lab = labeler::label(Some(&label_command), cwd.as_deref(), tail.as_ref().map(|_| lines.as_slice()));
+        let io: f64 = members.iter().map(|m| self.rates.get(&m.pid).map(|r| r.io_per_sec).unwrap_or(0.0)).sum();
         let track = self.tracks.entry(key).or_default();
+        {
+            let tail_text = tail.as_ref().map(|t| t.lines.join("\n"));
+            let changed = tail_text.is_some() && track.last_tail != tail_text;
+            if tail_text.is_some() {
+                track.last_tail = tail_text;
+            }
+            track.idle_since = crate::brain::stuck::track(track.idle_since, crate::brain::stuck::is_quiet(cpu, io), changed, now, track.last_tick);
+            track.last_tick = Some(now);
+        }
         if track.server_url.is_none() {
             track.server_url = lab.server_url.clone(); // l'adresse n'est affichée qu'au démarrage : on la garde
         }
@@ -816,27 +1022,45 @@ impl Live {
         }
 
         let shell = shell_name.clone();
-        let mut detail: Vec<String> = Vec::new();
-        if let Some(url) = &track.server_url {
-            detail.push(format!("En écoute sur {url}"));
-        } else {
-            if let Some(v) = percent {
-                detail.push(format!("{}{}", if estimated { "≈ " } else { "" }, progress::format_percent(v.clamp(0.0, 100.0))));
-            }
-            detail.extend(speed);
-            if let Some(e) = eta {
-                detail.push(if e.starts_with('≈') || e.starts_with("plus") { e } else { format!("reste {e}") });
-            }
-        }
-        detail.push(format!("{shell_name}, {:.0} % CPU, {}", cpu, megabytes(mem)));
         let progress = percent.map(|v| (v / 100.0).clamp(0.0, 1.0) as f32).unwrap_or(-1.0);
         let server = track.server_url.is_some();
+        let server_url = track.server_url.clone();
+        let idle_since = track.idle_since;
+        let minutes = self.settings.stuck_minutes as i64;
+        let stuck = minutes > 0 && !server && idle_since.is_some_and(|t| now - t >= minutes * 60);
         self.meta.insert(
             meta_key,
             RunMeta { title: shown.clone(), history_key: duration::key_for(Some(&title)), cwd: cwd.clone(), started, pid: e.pid, exe: e.name.clone(), cmdline: cmdline.clone(), shell, server },
         );
         let project = cwd.as_deref().map(|c| c.trim_end_matches(['\\', '/'])).and_then(|c| c.rsplit(['\\', '/']).next()).filter(|x| !x.is_empty()).map(String::from);
-        (started, JobRow { title: shown, time: clock(elapsed), detail: detail.join(", "), progress, project, started, agent: host.kind == HostKind::Claude })
+        let command = cmdline.lines().next().unwrap_or("").trim().to_string();
+        (
+            started,
+            JobRow {
+                key: meta_key2,
+                pid: e.pid,
+                title: shown,
+                time: clock(elapsed),
+                progress,
+                estimated,
+                speed,
+                eta,
+                server_url,
+                command: if described_cmd.is_empty() { command } else { described_cmd },
+                builtin,
+                project,
+                cwd,
+                shell: shell_name,
+                started,
+                idle_since,
+                stuck,
+                cpu,
+                mem,
+                io,
+                agent: false,
+                from_claude: host.kind == HostKind::Claude,
+            },
+        )
     }
 }
 

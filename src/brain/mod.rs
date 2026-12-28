@@ -1,3 +1,4 @@
+pub mod histview;
 pub mod advice;
 pub mod agent_inbox;
 pub mod claude_sources;

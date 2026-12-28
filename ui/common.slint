@@ -16,19 +16,35 @@ export global Pal {
     out property <color> track: dark ? #2a3442 : #dde3ec;
     out property <color> ok: dark ? #46d39a : #0e7a52;
     out property <color> bad: dark ? #ff7a85 : #c23a47;
+    out property <color> warn: dark ? #f4b740 : #8a5a00;
+    out property <color> on-warn: dark ? #2a1e00 : #ffffff;
+    out property <color> banner: dark ? #192231 : #dce4f4;
 }
 
 export component Bar inherits Rectangle {
     in property <float> value;
-    height: 8px;
-    border-radius: 4px;
+    in property <color> tint: Pal.accent;
+    in property <bool> indet: false;
+    in property <bool> still: false;
+    height: 6px;
+    border-radius: 3px;
     background: Pal.track;
+    clip: true;
     Rectangle {
+        visible: !root.indet;
         x: 0px;
-        width: parent.width * root.value;
+        width: max(6px, parent.width * root.value);
         height: parent.height;
-        border-radius: 4px;
-        background: Pal.accent;
+        border-radius: 3px;
+        background: root.tint;
+    }
+    Rectangle {
+        visible: root.indet;
+        width: parent.width * 0.30;
+        x: root.still ? parent.width * 0.34 : mod(animation-tick() / 1ms * 0.12px, parent.width * 1.30) - parent.width * 0.30;
+        height: parent.height;
+        border-radius: 3px;
+        background: root.tint;
     }
 }
 
@@ -58,7 +74,7 @@ export component IconButton inherits Rectangle {
     in property <string> glyph;
     in property <bool> active: false;
     callback clicked;
-    width: 36px;
+    width: 34px;
     height: 36px;
     border-radius: 9px;
     background: ta.has-hover ? Pal.card-hover : transparent;

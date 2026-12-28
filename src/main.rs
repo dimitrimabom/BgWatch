@@ -7,7 +7,9 @@ use std::time::{Duration, Instant};
 use slint::winit_030::{winit, EventResult, WinitWindowAccessor};
 use slint::Model;
 use slint::{ComponentHandle, ModelRc, PhysicalPosition, VecModel};
-use bgwatch_rs::live::Live;
+use std::collections::HashSet;
+use bgwatch_rs::brain::histview::{self, Filter, HJob, Kind as HKind, Source};
+use bgwatch_rs::live::{JobRow, Live, View};
 use std::cell::RefCell;
 use bgwatch_rs::brain::settings_ui;
 use bgwatch_rs::updater;
@@ -19,78 +21,32 @@ slint::include_modules!();
 
 /// « 1 min 34 s », « 41 s », « 2 h 05 min » : depuis quand une tâche tourne.
 fn since(secs: i64) -> String {
-    let s = secs.max(0);
-    if s >= 3600 {
-        format!("{} h {:02} min", s / 3600, s % 3600 / 60)
-    } else if s >= 60 {
-        format!("{} min {:02} s", s / 60, s % 60)
-    } else {
-        format!("{s} s")
-    }
+    histview::duration(secs)
 }
 
-fn job_items(jobs: &[bgwatch_rs::live::JobRow], now: i64) -> Vec<JobItem> {
-    jobs.iter()
-        .map(|j| {
-            let pct = if j.progress >= 0.0 { format!("{:.0} %", j.progress * 100.0) } else { j.time.clone() };
-            let mut sub: Vec<String> = Vec::new();
-            if j.agent {
-                sub.push("Lancé par un agent".into());
-            }
-            if let Some(p) = &j.project {
-                sub.push(p.clone());
-            }
-            let mut detail = format!("Depuis {}", since(now - j.started));
-            if !j.detail.is_empty() {
-                detail.push_str(" · ");
-                detail.push_str(&j.detail.replace(", ", " · "));
-            }
-            JobItem { title: j.title.as_str().into(), pct: pct.into(), sub: sub.join(" · ").into(), detail: detail.into(), progress: j.progress }
-        })
-        .collect()
+fn now_ts() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
-/// « Claude, 5 heures » → carte « Claude », ligne « Session de 5 h ».
-fn quota_groups(rows: &[bgwatch_rs::live::QuotaRow]) -> Vec<QuotaGroup> {
-    let mut groups: Vec<(String, Vec<QuotaItem>)> = Vec::new();
-    for q in rows {
-        let (who, window) = q.name.split_once(", ").unwrap_or((q.name.as_str(), ""));
-        let label = match window {
-            "5 heures" => "Session de 5 h",
-            "semaine" => "Semaine",
-            "mois" => "Mois",
-            other => other,
-        };
-        let item = QuotaItem { name: label.into(), pct: q.pct.as_str().into(), value: q.value, detail: q.detail.as_str().into() };
-        match groups.last_mut() {
-            Some((g, v)) if g == who => v.push(item),
-            _ => groups.push((who.to_string(), vec![item])),
-        }
-    }
-    groups.into_iter().map(|(name, rows)| QuotaGroup { name: name.into(), rows: ModelRc::new(VecModel::from(rows)) }).collect()
-}
-
-fn subline(tab: i32, failed_recently: bool) -> &'static str {
-    match tab {
-        1 => "Ce qu'il te reste",
-        2 => "Ce qui a tourné",
-        _ if failed_recently => "Une tâche a échoué",
-        _ => "Tout se passe bien",
-    }
-}
-
-fn title_for(tab: i32, headline: &str) -> String {
-    match tab {
-        1 => "Quotas".into(),
-        2 => "Historique".into(),
-        _ => headline.to_string(),
-    }
+/// L'état du panneau qui ne se lit pas sur le PC : ce qui est déplié, filtré, le menu ouvert, la dernière vue.
+#[derive(Default)]
+struct Ui {
+    expanded: bool,
+    flipped: HashSet<String>,
+    filter: Filter,
+    notif_open: bool,
+    menu_key: String,
+    view: View,
+    hist: Vec<HJob>,
+    hist_at: i64,
+    hist_len: usize,
 }
 
 thread_local! {
-    static JOBS: Rc<VecModel<JobItem>> = Rc::new(VecModel::default());
-    /// Dernier titre de l'onglet « Tâches », la dernière série de quotas et le dernier nombre de tâches terminées.
-    static LAST: RefCell<(String, bool, String, usize)> = RefCell::new((String::from("Rien en cours"), false, String::new(), usize::MAX));
+    static ROWS: Rc<VecModel<Row>> = Rc::new(VecModel::default());
+    static HROWS: Rc<VecModel<HistRow>> = Rc::new(VecModel::default());
+    static UI: RefCell<Ui> = RefCell::new(Ui::default());
+    static QKEY: RefCell<String> = RefCell::new(String::new());
 }
 
 /// Met à jour une liste ligne par ligne : seules les lignes qui ont changé sont redessinées.
@@ -106,61 +62,349 @@ fn sync<T: Clone + PartialEq + 'static>(m: &VecModel<T>, new: Vec<T>) {
     }
 }
 
-/// Titre et sous-titre selon l'onglet, sans rien relire sur le PC.
-fn show_tab(panel: &Panel, live: &Live) {
-    let (headline, failed) = LAST.with(|l| {
-        let l = l.borrow();
-        (l.0.clone(), l.1)
-    });
-    panel.set_headline(title_for(panel.get_tab(), &headline).into());
-    panel.set_subline(subline(panel.get_tab(), failed).into());
-    if panel.get_tab() == 2 {
-        panel.set_history(ModelRc::new(VecModel::from(history_rows(live, &live.finished_snapshot()))));
+fn set_if<T: PartialEq>(cur: T, new: T, set: impl FnOnce(T)) {
+    if cur != new {
+        set(new);
     }
+}
+
+fn plural(n: usize, one: &str, many: &str) -> String {
+    if n == 1 { format!("1 {one}") } else { format!("{n} {many}") }
+}
+
+/// Carte d'une tâche en cours, comme dans BgWatch 2.29.
+fn card(j: &JobRow, now: i64, watched: bool, details: bool) -> Row {
+    let dur = since(now - j.started);
+    let right = if j.progress >= 0.0 { format!("{}{:.0} %", if j.estimated { "≈ " } else { "" }, j.progress * 100.0) } else { j.time.clone() };
+    let (detail, state) = if j.stuck {
+        let quiet = j.idle_since.map_or(0, |t| now - t);
+        (format!("Depuis {dur} · aucune activité depuis {} : peut-être bloquée", since(quiet)), 1)
+    } else {
+        let tail = if let Some(u) = &j.server_url {
+            format!("actif sur {u}")
+        } else if let Some(sp) = &j.speed {
+            match &j.eta {
+                Some(e) if e.starts_with("plus") => format!("{sp} · {e}"),
+                Some(e) => format!("{sp} · reste {e}"),
+                None => sp.clone(),
+            }
+        } else if let Some(e) = &j.eta {
+            if e.starts_with("plus") { e.clone() } else { format!("reste {e}") }
+        } else if j.builtin {
+            "commande interne du shell".to_string()
+        } else {
+            j.command.lines().next().unwrap_or("").trim().to_string()
+        };
+        (if tail.is_empty() { format!("Depuis {dur}") } else { format!("Depuis {dur} · {tail}") }, 0)
+    };
+    let tech = if details {
+        let mut p = vec![format!("CPU {:.0} %", j.cpu), format!("RAM {}", bgwatch_rs::live::megabytes(j.mem)), format!("E/S {}/s", bgwatch_rs::live::megabytes(j.io.max(0.0) as u64))];
+        if !j.shell.is_empty() {
+            p.push(j.shell.clone());
+        }
+        p.join(" · ")
+    } else {
+        String::new()
+    };
+    Row {
+        kind: 1,
+        key: j.key.as_str().into(),
+        title: j.title.as_str().into(),
+        right: right.into(),
+        right_accent: j.progress >= 0.0,
+        note: if j.from_claude && !j.agent { "Lancé par Claude" } else { "" }.into(),
+        progress: j.progress.max(0.0),
+        bar: j.server_url.is_none() || j.progress >= 0.0,
+        indet: j.progress < 0.0,
+        stuck: j.stuck,
+        detail: detail.into(),
+        detail_state: state,
+        tech: tech.into(),
+        watched,
+        ..Default::default()
+    }
+}
+
+fn header(title: &str, right: String, fails: usize, stuck: usize) -> Row {
+    Row {
+        kind: 0,
+        title: title.into(),
+        right: right.into(),
+        a: if fails > 0 { plural(fails, "échec", "échecs") } else { String::new() }.into(),
+        b: if stuck > 0 { plural(stuck, "bloquée ?", "bloquées ?") } else { String::new() }.into(),
+        ..Default::default()
+    }
+}
+
+/// Les lignes de l'onglet Tâches : groupes par projet ou liste, puis « Vient de se terminer ».
+fn task_rows(live: &Live, ui: &Ui, now: i64) -> (Vec<Row>, usize) {
+    let s = live.settings();
+    let jobs = &ui.view.jobs;
+    let n = jobs.len();
+    let mut rows: Vec<Row> = Vec::new();
+    let mut shown = n;
+    let mk = |j: &JobRow| card(j, now, live.is_watched(&j.key), s.card_details);
+    if n > 0 {
+        let mut groups: Vec<(String, Vec<&JobRow>)> = Vec::new();
+        for j in jobs {
+            let name = j.project.clone().unwrap_or_default();
+            match groups.iter_mut().find(|(k, _)| k.eq_ignore_ascii_case(&name)) {
+                Some((_, v)) => v.push(j),
+                None => groups.push((name, vec![j])),
+            }
+        }
+        groups.sort_by_key(|(k, _)| k.is_empty());
+        let worthwhile = groups.iter().any(|(k, _)| !k.is_empty()) || groups.len() >= 2;
+        if s.group_by_project && worthwhile {
+            for (name, js) in &groups {
+                let fails = ui.view.recent.iter().filter(|f| f.failed && !f.interrupted && f.project.as_deref().is_some_and(|p| p.eq_ignore_ascii_case(name)) && !name.is_empty()).count();
+                let stuck = js.iter().filter(|j| j.stuck).count();
+                rows.push(header(if name.is_empty() { "Sans projet" } else { name }, js.len().to_string(), fails, stuck));
+                rows.extend(js.iter().map(|j| mk(j)));
+            }
+        } else {
+            let mut sorted: Vec<&JobRow> = jobs.iter().collect();
+            sorted.sort_by_key(|j| j.started);
+            let limit = if ui.expanded { n } else { 5 };
+            rows.push(header("En cours, les plus anciennes d'abord", n.to_string(), 0, 0));
+            rows.extend(sorted.iter().take(limit).map(|j| mk(j)));
+            shown = n.min(limit);
+            if n > 5 {
+                let title = if ui.expanded { "Réduire la liste".to_string() } else if n - 5 == 1 { "Voir la 1 autre".to_string() } else { format!("Voir les {} autres", n - 5) };
+                rows.push(Row { kind: 2, key: "more".into(), title: title.into(), open: ui.expanded, ..Default::default() });
+            }
+        }
+    }
+    if !ui.view.recent.is_empty() {
+        rows.push(Row { kind: 3, title: "Vient de se terminer".into(), ..Default::default() });
+        for f in &ui.view.recent {
+            let real = f.failed && !f.interrupted;
+            rows.push(Row {
+                kind: 4,
+                key: format!("done:{}:{}", f.title, f.ended_at).into(),
+                title: f.title.as_str().into(),
+                right: bgwatch_rs::live::clock(f.secs).into(),
+                detail: format!("{}, {}", histview::exit_text(f.code), histview::ago(now - f.ended_at)).into(),
+                state: if f.code == Some(0) { 0 } else if real { 1 } else { 2 },
+                ..Default::default()
+            });
+        }
+    }
+    (rows, shown)
+}
+
+/// « Claude, 5 heures » → carte « Claude », ligne « Session de 5 h ».
+fn quota_groups(rows: &[bgwatch_rs::live::QuotaRow]) -> Vec<QuotaGroup> {
+    let mut groups: Vec<(String, Vec<QuotaItem>)> = Vec::new();
+    for q in rows {
+        let (who, window) = q.name.split_once(", ").unwrap_or((q.name.as_str(), ""));
+        let label = match window {
+            "5 heures" => "Session de 5 h",
+            "semaine" => "Semaine",
+            "mois" => "Mois",
+            other => other,
+        };
+        let level = if q.value >= 0.95 { 2 } else if q.value >= 0.8 { 1 } else { 0 };
+        let item = QuotaItem { name: label.into(), pct: q.pct.as_str().into(), value: q.value, detail: q.detail.as_str().into(), level };
+        match groups.last_mut() {
+            Some((g, v)) if g == who => v.push(item),
+            _ => groups.push((who.to_string(), vec![item])),
+        }
+    }
+    groups.into_iter().map(|(name, rows)| QuotaGroup { name: name.into(), rows: ModelRc::new(VecModel::from(rows)) }).collect()
+}
+
+/// Titre et sous-titre : mêmes règles que l'en-tête de BgWatch 2.29.
+fn head_texts(tab: i32, ui: &Ui, shown: usize, now: i64) -> (String, String, bool) {
+    let n = ui.view.jobs.len();
+    let title = match tab {
+        1 => "Quotas IA".to_string(),
+        2 => "Historique".to_string(),
+        _ => match n {
+            0 => "Rien ne tourne".into(),
+            1 => "1 tâche en cours".into(),
+            n => format!("{n} tâches en cours"),
+        },
+    };
+    let stuck = ui.view.jobs.iter().filter(|j| j.stuck).count();
+    let near = ui.view.quotas.iter().filter(|q| q.value >= 0.8).count();
+    let waits = ui.view.waits.len();
+    let (sub, warn) = if tab == 1 {
+        ("Ce qu'il te reste".to_string(), false)
+    } else if tab == 2 {
+        ("Ce qui a tourné".to_string(), false)
+    } else if waits > 0 {
+        (if waits == 1 { "1 réponse attendue".to_string() } else { format!("{waits} réponses attendues") }, false)
+    } else if stuck > 0 {
+        (if stuck == 1 { "1 tâche bloquée ?".to_string() } else { format!("{stuck} tâches bloquées ?") }, true)
+    } else if shown < n {
+        (format!("{shown} affichées sur {n}"), false)
+    } else if near > 0 {
+        (if near == 1 { "1 quota presque atteint".to_string() } else { format!("{near} quotas presque atteints") }, false)
+    } else if n == 0 && ui.view.last_end.is_some() {
+        (format!("Dernière fin {}", histview::ago(now - ui.view.last_end.unwrap_or(now))), false)
+    } else {
+        ("Tout se passe bien".to_string(), false)
+    };
+    (title, sub, warn)
+}
+
+fn hist_state(j: &HJob) -> i32 {
+    if j.code == Some(0) { 0 } else if j.failed { 1 } else { 2 }
+}
+
+fn cap(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+}
+
+fn hist_rows(ui: &Ui) -> (Vec<HistRow>, String) {
+    use chrono::TimeZone;
+    let today = chrono::Local::now().date_naive();
+    let list = histview::build(&ui.hist, &ui.filter, &ui.flipped, today);
+    let mut out = Vec::new();
+    for e in &list {
+        out.push(match e.kind {
+            HKind::Day => HistRow { kind: 0, key: e.key.as_str().into(), title: e.label.as_str().into(), sub: plural(e.count, "tâche", "tâches").into(), open: true, ..Default::default() },
+            HKind::Project => HistRow {
+                kind: 1,
+                key: e.key.as_str().into(),
+                title: if e.label.is_empty() { "Sans projet".into() } else { e.label.as_str().into() },
+                sub: if e.failed > 0 { format!("{} · {}", e.count, plural(e.failed, "échec", "échecs")) } else { e.count.to_string() }.into(),
+                a: if e.failed > 0 { "1" } else { "" }.into(),
+                open: e.open,
+                ..Default::default()
+            },
+            HKind::Row | HKind::Merged => {
+                let Some(j) = &e.job else { continue };
+                let one = format!("{}  ·  {}", cap(&histview::exit_text(j.code)), histview::duration(j.secs()));
+                let merged = e.kind == HKind::Merged;
+                let sub = if merged {
+                    let fails = if e.failed > 0 { format!("  ·  {}", plural(e.failed, "échec", "échecs")) } else { String::new() };
+                    format!("×{}{}  ·  dernier : {}", e.count, fails, one)
+                } else {
+                    one
+                };
+                let _ = chrono::Local.timestamp_opt(j.ended, 0);
+                HistRow {
+                    kind: if merged { 3 } else { 2 },
+                    key: if merged { e.key.as_str().into() } else { format!("h:{}", j.key).into() },
+                    title: e.label.as_str().into(),
+                    sub: sub.into(),
+                    when: histview::when_text(j.ended, today).into(),
+                    state: hist_state(j),
+                    open: e.open,
+                    child: e.child,
+                    ..Default::default()
+                }
+            }
+        });
+    }
+    let empty = if !out.is_empty() {
+        String::new()
+    } else if ui.filter.narrowing() {
+        "Aucun résultat".to_string()
+    } else if ui.filter.failed_only {
+        "Aucun échec dans l'historique".to_string()
+    } else {
+        "Rien de terminé aujourd'hui. Les tâches terminées apparaissent ici, avec leur durée.".to_string()
+    };
+    (out, empty)
+}
+
+/// Tout ce que le panneau montre, calculé depuis la dernière vue : aucun accès au PC ici.
+fn render(panel: &Panel, live: &Live) {
+    let now = now_ts();
+    UI.with(|u| {
+        let ui = u.borrow();
+        let tab = panel.get_tab();
+        let n = ui.view.jobs.len();
+        let (rows, shown) = task_rows(live, &ui, now);
+        ROWS.with(|m| {
+            if panel.get_rows().row_count() == 0 && m.row_count() == 0 {
+                panel.set_rows(ModelRc::from(m.clone()));
+            }
+            sync(m, rows);
+        });
+        let (title, sub, warn) = head_texts(tab, &ui, shown, now);
+        set_if(panel.get_headline().to_string(), title, |v| panel.set_headline(v.into()));
+        set_if(panel.get_subline().to_string(), sub, |v| panel.set_subline(v.into()));
+        set_if(panel.get_subline_warn(), warn && tab == 0, |v| panel.set_subline_warn(v));
+
+        // Anneau : part des tâches du jour déjà terminées.
+        let today = chrono::Local::now().date_naive();
+        let done = ui.hist.iter().filter(|j| {
+            use chrono::TimeZone;
+            chrono::Local.timestamp_opt(j.ended, 0).single().is_some_and(|d| d.date_naive() == today)
+        }).count();
+        let ring = if done + n == 0 { 0.0 } else { done as f32 / (done + n) as f32 };
+        set_if(panel.get_ring(), ring, |v| panel.set_ring(v));
+
+        let waits: Vec<WaitItem> = ui.view.waits.iter().map(|w| {
+            let line = match &w.project { Some(p) => format!("{p} : {}", w.text), None => w.text.clone() };
+            WaitItem { title: format!("{} attend votre réponse", w.agent).into(), line: line.into(), since: histview::ago(now - w.since).into() }
+        }).collect();
+        panel.set_waits(ModelRc::new(VecModel::from(waits)));
+
+        let footer = match tab {
+            0 => if n > 0 { "Rien d'autre ne tourne." } else { "Rien ne tourne pour l'instant." },
+            1 => "Pas de compte à lier : BgWatch lit ce que tes outils affichent déjà.",
+            _ => "",
+        };
+        set_if(panel.get_footer().to_string(), footer.to_string(), |v| panel.set_footer(v.into()));
+
+        let qkey: String = ui.view.quotas.iter().map(|q| format!("{}|{}|{}|{};", q.name, q.pct, q.value, q.detail)).collect();
+        QKEY.with(|k| {
+            if *k.borrow() != qkey {
+                panel.set_quota_groups(ModelRc::new(VecModel::from(quota_groups(&ui.view.quotas))));
+                *k.borrow_mut() = qkey;
+            }
+        });
+
+        let empty_title = match tab {
+            0 if n == 0 => "Aucune tâche en cours".to_string(),
+            _ => String::new(),
+        };
+        if tab == 2 {
+            let (h, empty) = hist_rows(&ui);
+            HROWS.with(|m| {
+                if panel.get_hist().row_count() == 0 && m.row_count() == 0 {
+                    panel.set_hist(ModelRc::from(m.clone()));
+                }
+                sync(m, h);
+            });
+            set_if(panel.get_empty_title().to_string(), empty, |v| panel.set_empty_title(v.into()));
+        } else {
+            set_if(panel.get_empty_title().to_string(), empty_title, |v| panel.set_empty_title(v.into()));
+        }
+        let text = if tab == 0 && n == 0 { "Une commande longue lancée dans un terminal, ou un travail d'un agent IA, apparaît ici dès qu'elle démarre." } else { "" };
+        set_if(panel.get_empty_text().to_string(), text.to_string(), |v| panel.set_empty_text(v.into()));
+        panel.set_hist_failed(ui.filter.failed_only);
+        panel.set_hist_src(match ui.filter.source { Source::All => 0, Source::Claude => 1, Source::Terminal => 2 });
+    });
 }
 
 /// Un passage du cerveau : tâches et quotas réels du PC, affichés dans le panneau et l'infobulle.
 fn refresh(panel: &Panel, live: &mut Live, start: &Instant) -> (String, Vec<bgwatch_rs::live::Notice>) {
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    let now = now_ts();
     let t0 = Instant::now();
-    let view = live.tick(now, start.elapsed().as_secs_f64());
+    let mut view = live.tick(now, start.elapsed().as_secs_f64());
     if std::env::var_os("BGW_TIMING").is_some() {
         eprintln!("tick {} ms", t0.elapsed().as_millis());
     }
-    JOBS.with(|m| {
-        if panel.get_jobs().row_count() == 0 && m.row_count() == 0 {
-            panel.set_jobs(ModelRc::from(m.clone()));
+    let (headline, notices) = (view.headline.clone(), std::mem::take(&mut view.notices));
+    UI.with(|u| {
+        let mut ui = u.borrow_mut();
+        // L'historique (fichier) se relit toutes les 10 s, ou dès qu'une tâche se termine.
+        if now - ui.hist_at >= 10 || ui.hist_len != view.finished.len() {
+            ui.hist = live.history_jobs();
+            ui.hist_at = now;
+            ui.hist_len = view.finished.len();
         }
-        sync(m, job_items(&view.jobs, now));
+        ui.view = view;
     });
-    let qkey: String = view.quotas.iter().map(|q| format!("{}|{}|{}|{};", q.name, q.pct, q.value, q.detail)).collect();
-    let failed = view.finished.iter().take(3).any(|d| d.failed);
-    let n_finished = view.finished.len();
-    let (quotas_changed, finished_changed) = LAST.with(|l| {
-        let mut l = l.borrow_mut();
-        let r = (l.2 != qkey, l.3 != n_finished);
-        *l = (view.headline.clone(), failed, qkey, n_finished);
-        r
-    });
-    if quotas_changed {
-        panel.set_quota_groups(ModelRc::new(VecModel::from(quota_groups(&view.quotas))));
-    }
-    show_tab_light(panel, &view.headline, failed);
-    if panel.get_tab() == 2 && finished_changed {
-        panel.set_history(ModelRc::new(VecModel::from(history_rows(live, &live.finished_snapshot()))));
-    }
-    (view.headline, view.notices)
-}
-
-fn show_tab_light(panel: &Panel, headline: &str, failed: bool) {
-    let h = title_for(panel.get_tab(), headline);
-    if panel.get_headline() != h.as_str() {
-        panel.set_headline(h.into());
-    }
-    let sub = subline(panel.get_tab(), failed);
-    if panel.get_subline() != sub {
-        panel.set_subline(sub.into());
-    }
+    render(panel, live);
+    (headline, notices)
 }
 
 fn setting_rows(live: &Live, page: usize) -> Vec<SettingRow> {
@@ -207,60 +451,240 @@ fn fill_pair(w: &Panel, live: &mut Live) {
     }.into());
 }
 
-fn fmt_when(t: i64) -> String {
-    use chrono::TimeZone;
-    chrono::Local.timestamp_opt(t, 0).single().map(|d| d.format("%d/%m %H:%M").to_string()).unwrap_or_default()
+// ── Menu du clic droit ──────────────────────────────────────────────────────────────────────────
+
+fn entry(id: &str, text: &str, checked: bool) -> MenuEntry {
+    MenuEntry { id: id.into(), text: text.into(), checked, sep: false, head: false }
+}
+fn sep() -> MenuEntry {
+    MenuEntry { id: "".into(), text: "".into(), checked: false, sep: true, head: false }
+}
+fn head(text: &str) -> MenuEntry {
+    MenuEntry { id: "".into(), text: text.into(), checked: false, sep: false, head: true }
 }
 
-/// Lignes de l'historique : tâches de cette session puis celles du fichier.
-fn history_rows(live: &Live, finished: &[bgwatch_rs::live::FinishedRow]) -> Vec<HistoryItem> {
-    let mut rows: Vec<HistoryItem> = Vec::new();
-    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
-    for f in finished {
-        seen.insert(format!("{}|{}", f.title, f.ended_at));
-        rows.push(HistoryItem { title: f.title.as_str().into(), text: f.text.as_str().into(), when: fmt_when(f.ended_at).into(), failed: f.failed });
+fn build_menu(live: &Live, ui: &Ui, key: &str) -> Vec<MenuEntry> {
+    if key == "footer" {
+        return vec![entry("clear", "Effacer l'historique du jour", false)];
     }
-    for j in live.history_entries() {
-        let title = j["Title"].as_str().unwrap_or("").to_string();
-        let ended = j["EndedAt"].as_str().and_then(bgwatch_rs::brain::snapshots::parse_ts).unwrap_or(0);
-        if !seen.insert(format!("{title}|{ended}")) {
-            continue;
+    let mut m: Vec<MenuEntry> = Vec::new();
+    if let Some(j) = ui.view.jobs.iter().find(|j| j.key == key) {
+        m.push(entry("watch", "Me prévenir quand elle se termine", live.is_watched(key)));
+        m.push(entry("notif", if ui.notif_open { "Notifications  ▾" } else { "Notifications  ▸" }, false));
+        if ui.notif_open {
+            let (cmd, proj) = live.rule_keys(key);
+            let modes = [(0, "Réglage général"), (1, "Toujours me prévenir"), (2, "Ne jamais me prévenir"), (3, "Seulement si plus de 5 min")];
+            for (kind, k, label) in [("command", cmd, "commande"), ("project", proj, "projet")] {
+                let Some(k) = k else { continue };
+                m.push(head(&format!("Pour {} « {} »", label, k)));
+                let cur = live.notify_rule(kind, &k);
+                for (mode, text) in modes {
+                    m.push(entry(&format!("rule:{kind}:{mode}"), text, cur == mode));
+                }
+            }
         }
-        let failed = j["State"].as_i64() == Some(2);
-        let text = match j["ExitCode"].as_u64() {
-            Some(0) => "réussi".to_string(),
-            Some(c) => format!("code {c}"),
-            None => String::new(),
-        };
-        rows.push(HistoryItem { title: title.into(), text: text.into(), when: fmt_when(ended).into(), failed });
+        m.push(sep());
+        m.push(entry("copycmd", "Copier la ligne de commande", false));
+        if live.tail_of(key).is_some() {
+            m.push(entry("copytail", "Copier les dernières lignes", false));
+        }
+        if j.cwd.is_some() {
+            m.push(entry("folder", "Ouvrir le dossier", false));
+            m.push(entry("term", "Ouvrir un terminal ici", false));
+        }
+        if !j.builtin && !j.agent {
+            m.push(sep());
+            m.push(entry("kill", "Arrêter le processus…", false));
+        }
+    } else {
+        m.push(entry("copycmd", "Copier la ligne de commande", false));
+        if ui.hist.iter().any(|h| key == format!("h:{}", h.key) && h.failed) {
+            m.push(entry("report", "Copier le rapport d'échec (pour Claude)", false));
+        }
     }
-    rows.truncate(100);
-    rows
+    m
+}
+
+fn show_menu(panel: &Panel, live: &Live) {
+    UI.with(|u| {
+        let ui = u.borrow();
+        let items = build_menu(live, &ui, &ui.menu_key);
+        let h: f32 = 12.0 + items.iter().map(|e| if e.sep { 9.0 } else if e.head { 26.0 } else { 32.0 }).sum::<f32>();
+        panel.set_menu_h(h);
+        panel.set_menu(ModelRc::new(VecModel::from(items)));
+    });
+}
+
+fn failure_report(j: &HJob) -> String {
+    let home = std::env::var("USERPROFILE").unwrap_or_default();
+    let hide = |s: &str| {
+        let r = bgwatch_rs::brain::secrets::redact(s);
+        if home.is_empty() { r } else { r.replace(&home, "~") }
+    };
+    let mut t = String::from("Une commande a échoué sur mon PC. Aide-moi à comprendre pourquoi.\n\n");
+    t.push_str(&format!("Commande : {}\n", hide(&j.command)));
+    if let Some(p) = &j.project {
+        t.push_str(&format!("Projet : {p}\n"));
+    }
+    t.push_str(&format!("Résultat : {}\nDurée : {}\n", histview::exit_text(j.code), histview::duration(j.secs())));
+    t
+}
+
+fn do_menu_action(panel: &Panel, live: &Rc<RefCell<Live>>, id: &str) {
+    let key = UI.with(|u| u.borrow().menu_key.clone());
+    if id == "notif" {
+        UI.with(|u| {
+            let mut ui = u.borrow_mut();
+            ui.notif_open = !ui.notif_open;
+        });
+        show_menu(panel, &live.borrow());
+        return;
+    }
+    let mut close = true;
+    match id {
+        "watch" => {
+            live.borrow_mut().toggle_watch(&key);
+        }
+        "clear" => {
+            live.borrow_mut().clear_history();
+            UI.with(|u| u.borrow_mut().hist.clear());
+        }
+        "copycmd" => {
+            let text = UI.with(|u| {
+                let ui = u.borrow();
+                ui.view.jobs.iter().find(|j| j.key == key).map(|j| j.command.clone()).or_else(|| ui.hist.iter().find(|h| key == format!("h:{}", h.key)).map(|h| h.command.clone()))
+            });
+            if let Some(t) = text {
+                bgwatch_rs::winui::copy(&bgwatch_rs::brain::secrets::redact(&t));
+            }
+        }
+        "copytail" => {
+            if let Some(t) = live.borrow().tail_of(&key) {
+                bgwatch_rs::winui::copy(&t);
+            }
+        }
+        "report" => {
+            let rep = UI.with(|u| u.borrow().hist.iter().find(|h| key == format!("h:{}", h.key)).map(failure_report));
+            if let Some(r) = rep {
+                bgwatch_rs::winui::copy(&r);
+            }
+        }
+        "folder" | "term" => {
+            let cwd = UI.with(|u| u.borrow().view.jobs.iter().find(|j| j.key == key).and_then(|j| j.cwd.clone()));
+            if let Some(c) = cwd {
+                if id == "folder" { bgwatch_rs::winui::open_folder(&c) } else { bgwatch_rs::winui::open_terminal(&c) }
+            }
+        }
+        "kill" => {
+            let info = UI.with(|u| u.borrow().view.jobs.iter().find(|j| j.key == key).map(|j| (j.title.clone(), j.pid)));
+            panel.invoke_close_menu();
+            if let Some((t, pid)) = info {
+                if bgwatch_rs::winui::confirm("Arrêter la tâche", &format!("Arrêter « {t} » (PID {pid}) et tous ses sous-processus ?")) {
+                    live.borrow_mut().kill(&key);
+                }
+            }
+            close = false;
+        }
+        other if other.starts_with("rule:") => {
+            let mut p = other.split(':').skip(1);
+            let (kind, mode) = (p.next().unwrap_or(""), p.next().and_then(|m| m.parse::<i32>().ok()).unwrap_or(0));
+            let (cmd, proj) = live.borrow().rule_keys(&key);
+            if let Some(k) = if kind == "command" { cmd } else { proj } {
+                live.borrow_mut().set_notify_rule(kind, &k, if mode == 0 { None } else { Some(mode) });
+            }
+            show_menu(panel, &live.borrow());
+            close = false;
+        }
+        _ => {}
+    }
+    if close {
+        panel.invoke_close_menu();
+    }
+    render(panel, &live.borrow());
 }
 
 /// Données d'exemple (captures publiques : aucune commande réelle du PC).
-fn fill_sample(panel: &Panel) {
-    let job = |t: &str, p: &str, sub: &str, d: &str, v: f32| JobItem { title: t.into(), pct: p.into(), sub: sub.into(), detail: d.into(), progress: v };
-    panel.set_jobs(ModelRc::new(VecModel::from(vec![
-        job("Téléchargement du dépôt linux", "46 %", "Lancé par Claude", "Depuis 1 min 34 s · 12,4 Mo/s · reste 0:58", 0.46),
-        job("Installation de torch", "72 %", "", "Depuis 41 s · 25,1 Mo/s · reste 0:16", 0.72),
-        job("Compilation de l'APK Android", "≈ 64 %", "", "Depuis 2 min 08 s · reste ≈ 1 min 12 s", 0.64),
-        job("Serveur de développement", "12:34", "", "Depuis 12 min 34 s · actif sur http://localhost:5173", -1.0),
-    ])));
-    let q = |n: &str, p: &str, v: f32, d: &str| QuotaItem { name: n.into(), pct: p.into(), value: v, detail: d.into() };
-    let g = |n: &str, rows: Vec<QuotaItem>| QuotaGroup { name: n.into(), rows: ModelRc::new(VecModel::from(rows)) };
-    panel.set_quota_groups(ModelRc::new(VecModel::from(vec![
-        g("Claude", vec![q("Session de 5 h", "≈ 23 %", 0.23, "Se renouvelle dans 1 h 59"), q("Semaine", "≈ 9 %", 0.09, "Se renouvelle dans 4 j")]),
-        g("Antigravity", vec![q("Semaine", "≈ 31 %", 0.31, "Se renouvelle dans 3 j")]),
-    ])));
-    let h = |t: &str, x: &str, w: &str, f: bool| HistoryItem { title: t.into(), text: x.into(), when: w.into(), failed: f };
-    panel.set_history(ModelRc::new(VecModel::from(vec![
-        h("npm run test", "échec, code 1, durée 0:48", "12:02", true),
-        h("git pull", "réussi, durée 0:06", "11:40", false),
-    ])));
-    panel.set_headline(title_for(panel.get_tab(), "4 tâches en cours").into());
-    panel.set_subline(subline(panel.get_tab(), false).into());
+fn fill_sample(panel: &Panel, live: &Live) {
+    use bgwatch_rs::live::{FinishedRow, QuotaRow, WaitRow};
+    let now = now_ts();
+    let job = |key: &str, title: &str, proj: Option<&str>, secs: i64, progress: f32, est: bool| JobRow {
+        key: key.into(),
+        pid: 100,
+        title: title.into(),
+        time: bgwatch_rs::live::clock(secs),
+        progress,
+        estimated: est,
+        project: proj.map(String::from),
+        cwd: proj.map(|p| format!("C:\\Dev\\{p}")),
+        shell: "PowerShell".into(),
+        started: now - secs,
+        ..Default::default()
+    };
+    let mut a = job("1:1", "Téléchargement du dépôt linux", Some("bgwatch"), 94, 0.46, false);
+    a.from_claude = true;
+    a.speed = Some("12,4 Mio/s".into());
+    a.eta = Some("0:58".into());
+    let mut b = job("2:2", "Compilation de l'APK Android", Some("bgwatch"), 128, 0.64, true);
+    b.eta = Some("≈ 1:12".into());
+    let mut c = job("3:3", "Installation de torch", Some("site-web"), 41, 0.72, false);
+    c.speed = Some("25,1 Mio/s".into());
+    c.eta = Some("0:16".into());
+    let mut d = job("4:4", "npm run build", Some("site-web"), 1260, -1.0, false);
+    d.stuck = true;
+    d.idle_since = Some(now - 780);
+    let mut e = job("5:5", "Serveur de développement", None, 754, -1.0, false);
+    e.server_url = Some("http://localhost:5173".into());
+    let fin = |t: &str, code: u32, ago: i64, secs: i64, proj: &str| FinishedRow {
+        title: t.into(),
+        text: String::new(),
+        failed: code != 0,
+        ended_at: now - ago,
+        project: Some(proj.into()),
+        secs,
+        code: Some(code),
+        interrupted: false,
+    };
+    let view = View {
+        jobs: vec![a, b, c, d, e],
+        recent: vec![fin("npm run test", 1, 240, 48, "site-web"), fin("git pull", 0, 300, 6, "bgwatch")],
+        waits: vec![WaitRow { agent: "Claude".into(), project: Some("bgwatch".into()), text: "une autorisation est demandée avant de continuer.".into(), since: now - 140 }],
+        last_end: Some(now - 240),
+        quotas: vec![
+            QuotaRow { name: "Claude, 5 heures".into(), pct: "≈ 23 %".into(), value: 0.23, detail: "Se renouvelle dans 1 h 59".into() },
+            QuotaRow { name: "Claude, semaine".into(), pct: "≈ 83 %".into(), value: 0.83, detail: "Se renouvelle dans 4 j".into() },
+            QuotaRow { name: "Antigravity, semaine".into(), pct: "≈ 31 %".into(), value: 0.31, detail: "Se renouvelle dans 3 j".into() },
+        ],
+        headline: "5 en cours".into(),
+        ..Default::default()
+    };
+    let h = |key: &str, t: &str, proj: &str, code: u32, ago: i64, secs: i64| HJob {
+        key: key.into(),
+        title: t.into(),
+        command: t.into(),
+        project: Some(proj.into()),
+        shell: "PowerShell".into(),
+        from_claude: false,
+        code: Some(code),
+        failed: code != 0,
+        started: now - ago - secs,
+        ended: now - ago,
+    };
+    let hist = vec![
+        h("a", "npm run test", "site-web", 1, 240, 48),
+        h("b", "git pull", "bgwatch", 0, 300, 6),
+        h("c", "cargo build", "bgwatch", 0, 3000, 252),
+        h("d", "cargo build", "bgwatch", 1, 4000, 31),
+        h("e", "npm install", "site-web", 0, 90000, 41),
+    ];
+    UI.with(|u| {
+        let mut ui = u.borrow_mut();
+        ui.view = view;
+        ui.hist = hist;
+    });
+    render(panel, live);
+    panel.set_pill("3.0.3 disponible".into());
 }
+
 
 /// Place le panneau au-dessus de l'icône (barre des tâches en bas), collé au bord droit de l'écran.
 fn place(panel: &Panel, icon: Option<Rect>) {
@@ -324,7 +748,17 @@ fn show_update(panel: &Panel, win: &UpdateWindow, st: &updater::State) {
         State::Ready => ("Installation en cours".into(), "Installation".into(), String::new(), "BgWatch va se relancer".into(), 1.0, false),
         State::Error(e) => (String::new(), "La mise à jour a échoué".into(), String::new(), e.chars().take(200).collect(), -1.0, false),
     };
-    panel.set_update_note(note.into());
+    let (pill, kind) = match st {
+        State::Available(r) => (format!("{} disponible", r.version_text()), 0),
+        State::Downloading { read, total } if *total > 0 => (format!("Mise à jour {:.0} %…", *read as f64 * 100.0 / *total as f64), 1),
+        State::Downloading { .. } => ("Mise à jour…".to_string(), 1),
+        State::Verifying | State::Ready => ("Installation…".to_string(), 1),
+        State::Error(_) => ("Échec de la mise à jour".to_string(), 2),
+        _ => (String::new(), 0),
+    };
+    let _ = note;
+    panel.set_pill(pill.into());
+    panel.set_pill_kind(kind);
     win.set_subtitle(if matches!(st, State::Available(_)) { format!("Vous avez la version {}.", env!("CARGO_PKG_VERSION")) } else { String::new() }.into());
     win.set_heading(heading.into());
     win.set_notes(notes.into());
@@ -467,14 +901,75 @@ fn main() {
         let (live2, weak) = (live.clone(), panel.as_weak());
         panel.on_clear_history(move || {
             live2.borrow_mut().clear_history();
+            UI.with(|u| u.borrow_mut().hist.clear());
             if let Some(p) = weak.upgrade() {
-                p.set_history(ModelRc::new(VecModel::from(Vec::<HistoryItem>::new())));
+                render(&p, &live2.borrow());
             }
         });
         let (live2, weak) = (live.clone(), panel.as_weak());
-        panel.on_tab_changed(move |_| {
+        panel.on_tab_changed(move |t| {
             if let Some(p) = weak.upgrade() {
-                show_tab(&p, &live2.borrow());
+                if t == 2 {
+                    UI.with(|u| {
+                        let mut ui = u.borrow_mut();
+                        ui.hist = live2.borrow().history_jobs();
+                        ui.hist_at = now_ts();
+                    });
+                }
+                render(&p, &live2.borrow());
+            }
+        });
+        let (live2, weak) = (live.clone(), panel.as_weak());
+        panel.on_row_menu(move |key, _, _| {
+            if let Some(p) = weak.upgrade() {
+                UI.with(|u| {
+                    let mut ui = u.borrow_mut();
+                    ui.menu_key = key.to_string();
+                    ui.notif_open = false;
+                });
+                show_menu(&p, &live2.borrow());
+                p.invoke_show_menu();
+            }
+        });
+        let (live2, weak) = (live.clone(), panel.as_weak());
+        panel.on_menu_action(move |id| {
+            if let Some(p) = weak.upgrade() {
+                do_menu_action(&p, &live2, id.as_str());
+            }
+        });
+        let (live2, weak) = (live.clone(), panel.as_weak());
+        panel.on_activate(move |key| {
+            UI.with(|u| {
+                let mut ui = u.borrow_mut();
+                if key == "more" {
+                    ui.expanded = !ui.expanded;
+                } else if !ui.flipped.remove(key.as_str()) {
+                    ui.flipped.insert(key.to_string());
+                }
+            });
+            if let Some(p) = weak.upgrade() {
+                render(&p, &live2.borrow());
+            }
+        });
+        let (live2, weak) = (live.clone(), panel.as_weak());
+        panel.on_hist_filter(move |i| {
+            UI.with(|u| {
+                let mut ui = u.borrow_mut();
+                match i {
+                    0 => ui.filter.failed_only = !ui.filter.failed_only,
+                    1 => ui.filter.source = if ui.filter.source == Source::Claude { Source::All } else { Source::Claude },
+                    _ => ui.filter.source = if ui.filter.source == Source::Terminal { Source::All } else { Source::Terminal },
+                }
+            });
+            if let Some(p) = weak.upgrade() {
+                render(&p, &live2.borrow());
+            }
+        });
+        let (live2, weak) = (live.clone(), panel.as_weak());
+        panel.on_hist_search(move |q| {
+            UI.with(|u| u.borrow_mut().filter.query = q.to_string());
+            if let Some(p) = weak.upgrade() {
+                render(&p, &live2.borrow());
             }
         });
         let (live2, weak, tw, uw, aw) = (live.clone(), panel.as_weak(), toast.as_weak(), update_win.as_weak(), about_win.as_weak());
@@ -535,7 +1030,7 @@ fn main() {
             _ => {}
         }
         if sample {
-            fill_sample(&panel);
+            fill_sample(&panel, &live.borrow());
         }
         match kind.as_str() {
             "toast" => {
@@ -741,7 +1236,7 @@ fn main() {
             } else if ev.id == id_hist {
                 p.set_screen(0);
                 p.set_tab(2);
-                show_tab(&p, &live2.borrow());
+                render(&p, &live2.borrow());
                 open2(None);
             } else if ev.id == id_set {
                 fill_settings(&p, &live2.borrow());
