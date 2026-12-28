@@ -46,6 +46,7 @@ thread_local! {
     static ROWS: Rc<VecModel<Row>> = Rc::new(VecModel::default());
     static HROWS: Rc<VecModel<HistRow>> = Rc::new(VecModel::default());
     static UI: RefCell<Ui> = RefCell::new(Ui::default());
+    static MANUAL_CHECK: Cell<bool> = const { Cell::new(false) };
     static CHAIN: RefCell<Option<ChainWindow>> = const { RefCell::new(None) };
     static CHAIN_KEY: RefCell<String> = const { RefCell::new(String::new()) };
     static QKEY: RefCell<String> = RefCell::new(String::new());
@@ -819,6 +820,16 @@ fn show_update(panel: &Panel, win: &UpdateWindow, st: &updater::State) {
         _ => (String::new(), 0),
     };
     let _ = note;
+    let line = match st {
+        State::Idle => String::new(),
+        State::Checking => "Recherche en cours…".to_string(),
+        State::UpToDate => "BgWatch est à jour".to_string(),
+        State::Available(r) => format!("Version {} disponible", r.version_text()),
+        State::Downloading { .. } => "Téléchargement de la mise à jour…".to_string(),
+        State::Verifying | State::Ready => "Installation en cours…".to_string(),
+        State::Error(_) => "La recherche a échoué, réessaie plus tard".to_string(),
+    };
+    panel.set_update_line(line.into());
     panel.set_pill(pill.into());
     panel.set_pill_kind(kind);
     win.set_subtitle(if matches!(st, State::Available(_)) { format!("Vous avez la version {}.", env!("CARGO_PKG_VERSION")) } else { String::new() }.into());
@@ -843,6 +854,7 @@ fn snapshot_to(win: &slint::Window, out: &str) {
 
 /// Place la fenêtre d'alerte en bas à droite de l'écran principal.
 fn place_toast(t: &ToastWindow) {
+    t.window().with_winit_window(|w| w.set_skip_taskbar(true));
     let scale = t.window().scale_factor() as f64;
     let pos = t
         .window()
@@ -921,6 +933,7 @@ fn main() {
         refresh(&panel, &mut live.borrow_mut(), &start);
     }
     panel.set_pinned(live.borrow().settings().panel_pinned);
+    panel.set_theme_choice(live.borrow().settings().theme);
     update_win.set_auto(live.borrow().settings().auto_update);
     about_win.set_version(format!("Version {}", env!("CARGO_PKG_VERSION")).into());
     fill_settings(&panel, &live.borrow());
@@ -1070,6 +1083,9 @@ fn main() {
         let (live2, weak, tw, uw, aw) = (live.clone(), panel.as_weak(), toast.as_weak(), update_win.as_weak(), about_win.as_weak());
         panel.on_toggle_theme(move || {
             let m = live2.borrow_mut().cycle_theme();
+            if let Some(p) = weak.upgrade() {
+                p.set_theme_choice(live2.borrow().settings().theme);
+            }
             if let (Some(p), Some(t), Some(u), Some(a)) = (weak.upgrade(), tw.upgrade(), uw.upgrade(), aw.upgrade()) {
                 apply_mode(m, &p, &t, &u, &a);
             }
@@ -1084,11 +1100,10 @@ fn main() {
             }
         });
         let (upd2, weak) = (upd.clone(), update_win.as_weak());
+        let _ = weak;
         panel.on_check_updates(move || {
+            MANUAL_CHECK.set(true);
             updater::spawn_check(upd2.clone());
-            if let Some(w) = weak.upgrade() {
-                let _ = w.show();
-            }
         });
         let weak = update_win.as_weak();
         panel.on_open_update(move || {
@@ -1306,6 +1321,17 @@ fn main() {
                 }
                 if let (Some(w), Ok(st)) = (uwin.upgrade(), upd.lock().map(|g| g.clone())) {
                     show_update(&p, &w, &st);
+                    // Une recherche lancée à la main n'ouvre la fenêtre que si une version est trouvée.
+                    if MANUAL_CHECK.get() {
+                        match &st {
+                            updater::State::Available(_) => {
+                                MANUAL_CHECK.set(false);
+                                let _ = w.show();
+                            }
+                            updater::State::UpToDate | updater::State::Error(_) => MANUAL_CHECK.set(false),
+                            _ => {}
+                        }
+                    }
                     // Mise à jour automatique : jamais depuis une version de développement.
                     if let updater::State::Available(r) = &st {
                         if !cfg!(debug_assertions) && live.borrow().settings().auto_update && !auto_started {
@@ -1393,10 +1419,8 @@ fn main() {
                 p.set_screen(2);
                 open2(None);
             } else if ev.id == id_upd {
+                MANUAL_CHECK.set(true);
                 updater::spawn_check(upd2.clone());
-                if let Some(w) = uw.upgrade() {
-                    let _ = w.show();
-                }
             } else if ev.id == id_about {
                 if let Some(w) = aw.upgrade() {
                     let _ = w.show();
