@@ -15,7 +15,7 @@ export struct MenuEntry { id: string, text: string, checked: bool, sep: bool, he
 export struct HistRow { kind: int, key: string, title: string, sub: string, when: string, state: int, open: bool, child: bool, a: string, b: string }
 export struct QuotaItem { name: string, pct: string, value: float, detail: string, level: int }
 export struct QuotaGroup { name: string, rows: [QuotaItem] }
-export struct SettingRow { id: string, title: string, desc: string, on: bool }
+export struct SettingRow { id: string, title: string, desc: string, on: bool, disabled: bool }
 export struct SettingSection { title: string, advanced: bool, fold: bool, version: bool, rows: [SettingRow] }
 
 component Tab inherits Rectangle {
@@ -611,6 +611,7 @@ export component Panel inherits Window {
                                         if i > 0 || sec.version: Divider { }
                                         Rectangle {
                                             height: 64px;
+                                            opacity: r.disabled ? 0.4 : 1.0;
                                             HorizontalLayout {
                                                 padding-left: 20px;
                                                 padding-right: 20px;
@@ -621,7 +622,7 @@ export component Panel inherits Window {
                                                     Text { text: r.title; font-size: 16px; font-weight: 700; color: Pal.text; overflow: elide; }
                                                     if r.desc != "": Text { text: r.desc; font-size: 12px; color: Pal.muted; overflow: elide; }
                                                 }
-                                                VerticalLayout { alignment: center; Toggle { on: r.on; flipped(v) => { root.toggled(r.id, v); } } }
+                                                VerticalLayout { alignment: center; Toggle { on: r.on; enabled: !r.disabled; flipped(v) => { root.toggled(r.id, v); } } }
                                             }
                                         }
                                     }

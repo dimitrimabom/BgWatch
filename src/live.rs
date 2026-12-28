@@ -414,7 +414,7 @@ impl Live {
     fn claude_warning(&self) -> Option<(String, String)> {
         use crate::brain::compat::{describe, issue_url, State};
         let c = &self.compat;
-        (self.settings.show_claude && c.state != State::Ok)
+        (self.settings.show_claude && self.settings.show_quota && c.state != State::Ok)
             .then(|| (describe(c.state, c.version.as_deref()), issue_url(c.state, c.version.as_deref(), env!("CARGO_PKG_VERSION"))))
     }
 

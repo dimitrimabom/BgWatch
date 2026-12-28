@@ -489,7 +489,8 @@ fn refresh(panel: &Panel, live: &mut Live, start: &Instant) -> (String, Vec<bgwa
 }
 
 fn setting_rows(live: &Live, page: usize) -> Vec<SettingRow> {
-    settings_ui::rows(page, live.settings()).into_iter().map(|r| SettingRow { id: r.id.into(), title: r.title.into(), desc: r.desc.into(), on: r.on }).collect()
+    let quotas_off = !live.settings().show_quota;
+    settings_ui::rows(page, live.settings()).into_iter().map(|r| SettingRow { id: r.id.into(), title: r.title.into(), desc: r.desc.into(), on: r.on, disabled: quotas_off && page == 3 && r.id != "show_quota" }).collect()
 }
 
 /// Les réglages en un seul écran : Alertes, Téléphone, Application, puis « Avancé » replié.
@@ -1054,6 +1055,11 @@ fn main() {
         let live2 = live.clone();
         let weak = panel.as_weak();
         panel.on_toggled(move |id, on| {
+            // Quotas non surveillés : leurs autres réglages sont grisés et ne bougent plus.
+            let quota_id = bgwatch_rs::brain::settings_ui::rows(3, live2.borrow().settings()).iter().any(|r| r.id == id.as_str());
+            if quota_id && id.as_str() != "show_quota" && !live2.borrow().settings().show_quota {
+                return;
+            }
             live2.borrow_mut().set_setting(id.as_str(), on);
             if let Some(p) = weak.upgrade() {
                 fill_settings(&p, &live2.borrow());

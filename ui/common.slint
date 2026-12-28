@@ -50,6 +50,7 @@ export component Bar inherits Rectangle {
 
 export component Toggle inherits Rectangle {
     in-out property <bool> on;
+    in property <bool> enabled: true;
     callback flipped(bool);
     width: 48px;
     height: 28px;
@@ -66,6 +67,7 @@ export component Toggle inherits Rectangle {
         animate x { duration: 120ms; }
     }
     TouchArea {
+        enabled: root.enabled;
         clicked => { root.on = !root.on; root.flipped(root.on); }
     }
 }
