@@ -7,7 +7,10 @@
 <meta name="description" content="BgWatch, une petite application Windows qui montre ce qui tourne dans vos terminaux et dans Claude Code, avec l'avancement, et votre quota Claude et Antigravity. Développée par altplus.">
 <link rel="canonical" href="https://bgwatch.vercel.app/">
 <script>if (location.hostname === 'dimitrimabom.github.io') location.replace('https://bgwatch.vercel.app/' + location.hash);</script>
-<meta name="theme-color" content="#0b0d12">
+<meta name="theme-color" content="#0c1015">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&display=swap" rel="stylesheet">
 <link rel="icon" href="favicon.ico" sizes="any">
 <link rel="icon" type="image/png" href="img/bgwatch.png">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
@@ -71,7 +74,9 @@ button.theme svg{width:18px;height:18px}
 .heroband::before{content:"";position:absolute;inset:0;background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:40px 40px;-webkit-mask-image:radial-gradient(ellipse 80% 70% at 70% 30%,#000 30%,transparent 75%);mask-image:radial-gradient(ellipse 80% 70% at 70% 30%,#000 30%,transparent 75%)}
 .heroband::after{content:"";position:absolute;width:620px;height:620px;right:-160px;top:-220px;background:radial-gradient(closest-side,color-mix(in srgb,var(--brand-2) 28%,transparent),transparent);pointer-events:none}
 .hero{position:relative;z-index:1;display:grid;grid-template-columns:1.05fr .95fr;gap:56px;align-items:center;padding:36px 0 72px}
-h1{font-size:clamp(36px,5.4vw,64px);line-height:1.04;margin:0 0 22px;letter-spacing:-.035em;font-weight:800}
+:root{--display:"Bricolage Grotesque","Segoe UI Variable Display","Segoe UI",system-ui,sans-serif}
+h1{font-family:var(--display);font-size:clamp(40px,6.6vw,84px);line-height:.96;margin:0 0 26px;letter-spacing:-.04em;font-weight:800}
+h2,.brand,h3.d{font-family:var(--display)}
 h1 .hl{position:relative;white-space:nowrap;color:var(--brand)}
 h1 .hl::after{content:"";position:absolute;left:0;right:0;bottom:-.08em;height:.11em;border-radius:99px;background:currentColor;opacity:.9;transform-origin:left;animation:fill 1.6s .4s cubic-bezier(.2,.7,.2,1) both}
 @keyframes fill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
@@ -83,6 +88,22 @@ h3{font-size:17px;margin:0 0 6px;letter-spacing:-.01em}
 .btn:hover{transform:translateY(-2px);box-shadow:0 16px 30px -8px color-mix(in srgb,var(--brand) 75%,transparent)}
 .btn svg{width:18px;height:18px}
 .alt{font-weight:600;text-decoration:none;border-bottom:1px dashed currentColor}
+.newv{display:inline-flex;align-items:center;gap:10px;margin:0 0 24px;padding:7px 14px;border:1px solid var(--line);border-radius:99px;background:var(--surface);font-size:14px;color:var(--muted);text-decoration:none}
+.newv b{color:var(--brand)}
+.newv:hover{border-color:var(--brand)}
+.meter{position:relative;z-index:1;padding:0 0 64px;display:flex;flex-direction:column;gap:10px}
+.meter .track{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.meter .bar{height:8px;border-radius:4px;background:var(--brand);width:72%;animation:meterfill 5s ease-out infinite alternate}
+.meter .row{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-size:14px;color:var(--muted)}
+.meter .row b{color:var(--text)}
+@keyframes meterfill{from{width:8%}to{width:72%}}
+@media (prefers-reduced-motion:reduce){.meter .bar{animation:none}}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:48px;padding:12px 0 8px}
+.three h3{font-family:var(--display);font-size:26px;letter-spacing:-.02em;margin:0 0 10px}
+.three p{margin:0;color:var(--muted)}
+@media(max-width:860px){.three{grid-template-columns:1fr;gap:28px}}
+.madewith{display:inline-flex;align-items:center;gap:10px;margin-top:14px;font-size:13px;color:var(--muted)}
+.madewith img{height:34px;width:auto;border-radius:6px;background:#fff}
 .fine{font-size:13px;color:var(--muted);margin:20px 0 0;max-width:46em}
 
 /* Fenêtre de capture */
@@ -172,11 +193,12 @@ html[lang="fr"] h1 [lang-only="fr"],html[lang="en"] h1 [lang-only="en"]{display:
     <div class="hero">
       <div>
         <h1>
-          <span lang-only="fr">Voyez ce qui tourne en arrière‑plan, et <span class="hl">où ça en est.</span></span>
-          <span lang-only="en">See what is running in the background, and <span class="hl">how far it is.</span></span>
+          <span lang-only="fr">Lancez.<br>Passez à autre chose.</span>
+          <span lang-only="en">Start it.<br>Go do something else.</span>
         </h1>
-        <p class="lead" lang-only="fr">BgWatch vit dans la barre des tâches de Windows. Il suit les commandes de vos terminaux et de Claude Code : ce qu'elles font, depuis quand, et leur avancement. Il garde aussi un œil sur votre quota Claude et Antigravity.</p>
-        <p class="lead" lang-only="en">BgWatch lives in the Windows taskbar. It follows the commands in your terminals and in Claude Code: what they do, for how long, and their progress. It also keeps an eye on your Claude and Antigravity quota.</p>
+        <p class="lead" lang-only="fr">BgWatch surveille vos commandes et Claude Code depuis la barre des tâches, et vous dit où elles en sont. Il suit aussi votre quota Claude et Antigravity.</p>
+        <p class="lead" lang-only="en">BgWatch watches your commands and Claude Code from the taskbar, and tells you how far along they are. It also tracks your Claude and Antigravity quota.</p>
+        <a class="newv" href="https://github.com/dimitrimabom/BgWatch/releases/tag/v3.0.0"><b lang-only="fr">Nouveau</b><b lang-only="en">New</b><span lang-only="fr">BgWatch 3, réécrit en Rust : essayer la version d'essai</span><span lang-only="en">BgWatch 3, rewritten in Rust: try the preview</span></a>
         <div class="actions">
           <a class="btn" id="dl64" href="https://github.com/dimitrimabom/BgWatch/releases/latest">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
@@ -184,13 +206,17 @@ html[lang="fr"] h1 [lang-only="fr"],html[lang="en"] h1 [lang-only="en"]{display:
           </a>
           <a class="alt" id="dl32" href="https://github.com/dimitrimabom/BgWatch/releases/latest"><span lang-only="fr">Version 32 bits</span><span lang-only="en">32-bit version</span></a>
         </div>
-        <p class="fine" lang-only="fr">Gratuit et open source (MIT). Windows 10 ou 11. Si .NET 10 manque, l'installateur l'ajoute (Windows demandera une autorisation). L'installateur n'est pas signé : si Windows affiche un avertissement, choisissez « Informations complémentaires », puis « Exécuter quand même ».</p>
-        <p class="fine" lang-only="en">Free and open source (MIT). Windows 10 or 11. If .NET 10 is missing, the installer adds it (Windows will ask for permission). The installer is not signed: if Windows shows a warning, choose “More info”, then “Run anyway”.</p>
+        <p class="fine" lang-only="fr">Gratuit et open source (MIT). Windows 10 ou 11. L'installateur n'est pas signé : si Windows affiche un avertissement, choisissez « Informations complémentaires », puis « Exécuter quand même ».</p>
+        <p class="fine" lang-only="en">Free and open source (MIT). Windows 10 or 11. The installer is not signed: if Windows shows a warning, choose “More info”, then “Run anyway”.</p>
       </div>
       <div class="stage">
         <img class="shot back" src="img/en/panel-dark.png" width="420" alt="" aria-hidden="true">
         <img class="shot front" src="img/en/panel-light.png" width="420" alt="Panneau BgWatch en thème clair et en thème sombre : quota Claude et Antigravity, un clonage git à 46 %, une installation à 72 %, une compilation estimée à 64 %. / BgWatch panel in light and dark themes: Claude and Antigravity quota, a git clone, an install and a build.">
       </div>
+    </div>
+    <div class="meter" aria-hidden="true">
+      <div class="track"><div class="bar"></div></div>
+      <div class="row"><span><b>72 %</b> · 25,1 Mo/s · <span lang-only="fr">reste 0:16</span><span lang-only="en">0:16 left</span></span><span lang-only="fr">Installation de torch</span><span lang-only="en">Installing torch</span></div>
     </div>
   </main>
 </div>
@@ -313,6 +339,16 @@ html[lang="fr"] h1 [lang-only="fr"],html[lang="en"] h1 [lang-only="en"]{display:
       </div>
     </section>
 
+    <section id="rust" style="padding-top:20px">
+      <h2 lang-only="fr">Réécrit en Rust.</h2>
+      <h2 lang-only="en">Rewritten in Rust.</h2>
+      <div class="three">
+        <div><h3 lang-only="fr">Léger</h3><h3 lang-only="en">Light</h3><p lang-only="fr">Environ 35 Mo de mémoire au repos, sans carte graphique sollicitée.</p><p lang-only="en">About 35 MB of memory at rest, no graphics card involved.</p></div>
+        <div><h3 lang-only="fr">Un seul fichier</h3><h3 lang-only="en">One file</h3><p lang-only="fr">Plus de .NET à installer : l'installateur dépose BgWatch et c'est tout.</p><p lang-only="en">No .NET to install: the installer drops BgWatch and that is it.</p></div>
+        <div><h3 lang-only="fr">Rien à refaire</h3><h3 lang-only="en">Nothing to redo</h3><p lang-only="fr">Il s'installe par-dessus l'ancien : mêmes réglages, même historique, même appli Android.</p><p lang-only="en">It installs over the old one: same settings, same history, same Android app.</p></div>
+      </div>
+    </section>
+
     <section id="privacy" style="padding-top:20px">
       <h2 lang-only="fr">Vos commandes restent chez vous.</h2>
       <h2 lang-only="en">Your commands stay with you.</h2>
@@ -359,6 +395,7 @@ html[lang="fr"] h1 [lang-only="fr"],html[lang="en"] h1 [lang-only="en"]{display:
       · <a href="https://github.com/dimitrimabom/BgWatch" target="_blank" rel="noopener">GitHub</a>
       · <a href="https://github.com/dimitrimabom/BgWatch/issues" target="_blank" rel="noopener"><span lang-only="fr">Signaler un problème</span><span lang-only="en">Report a problem</span></a>
       · <a href="https://github.com/dimitrimabom/BgWatch/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a>
+      <div class="madewith"><a href="https://slint.dev" target="_blank" rel="noopener"><img src="img/made-with-slint.png" alt="Made with Slint"></a><span lang-only="fr">Interface construite avec Slint</span><span lang-only="en">Interface built with Slint</span></div>
     </div>
   </footer>
 </div>

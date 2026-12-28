@@ -61,9 +61,13 @@ jobs:
       - name: Étiquettes complètes
         run: git fetch --force --tags
 
-      - uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: '10.0.x'
+      - name: Rust (64 et 32 bits)
+        shell: pwsh
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add x86_64-pc-windows-msvc i686-pc-windows-msvc
+          cargo --version
 
       - name: Inno Setup 6
         shell: pwsh
@@ -79,9 +83,9 @@ jobs:
           $tag = "${{ github.ref_name }}"
           if ($tag -notmatch '^v(\d+\.\d+\.\d+)$') { throw "Étiquette invalide : $tag" }
           $version = $Matches[1]
-          # L'étiquette doit avoir été préparée par release.ps1 : même numéro dans BgWatch.csproj.
-          $inProject = ([xml](Get-Content BgWatch.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
-          if ($inProject -ne $version) { throw "BgWatch.csproj indique $inProject, l'étiquette $tag." }
+          # L'étiquette doit avoir été préparée par release.ps1 : même numéro dans Cargo.toml.
+          $inProject = ([regex]'(?m)^version\s*=\s*"([^"]*)"').Match((Get-Content Cargo.toml -Raw)).Groups[1].Value
+          if ($inProject -ne $version) { throw "Cargo.toml indique $inProject, l'étiquette $tag." }
           "version=$version" >> $env:GITHUB_OUTPUT
 
       - name: Tests, exe, installateur et empreinte
@@ -154,9 +158,11 @@ jobs:
           # Notes de version : le message de l'étiquette annotée (release.ps1 -Notes).
           $notes = (git for-each-ref "refs/tags/$tag" --format='%(contents)') -join "`n"
           if (-not $notes.Trim()) { $notes = "BgWatch $v" }
+          # Première ligne « [prerelease] » : version d'essai, que la mise à jour automatique ne propose pas.
+          $pre = @(); if ($notes.TrimStart().StartsWith('[prerelease]')) { $pre = @('--prerelease'); $notes = $notes.Replace('[prerelease]', '').Trim() }
           $notes | Set-Content -Encoding utf8 notes.md
           # 64 bits « BgWatch-Setup-* » (nom attendu par les versions <= 2.0.0) et 32 bits « BgWatch-x86-Setup-* ».
           gh release create $tag "dist/BgWatch-Setup-$v.exe" "dist/BgWatch-Setup-$v.exe.sha256" `
             "dist/BgWatch-x86-Setup-$v.exe" "dist/BgWatch-x86-Setup-$v.exe.sha256" `
             "dist/BgWatch-Android.apk" "dist/BgWatch-Android.apk.sha256" `
-            --title "BgWatch $v" --notes-file notes.md --verify-tag
+            --title "BgWatch $v" --notes-file notes.md --verify-tag @pre

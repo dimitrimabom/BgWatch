@@ -1,0 +1,85 @@
+import { Palette } from "std-widgets.slint";
+
+// Couleurs de BgWatch 2.29 (Theme.cs) : sombre et clair. Mode 0 = suit Windows, 1 = sombre, 2 = clair.
+export global Pal {
+    in-out property <int> mode: 0;
+    out property <bool> dark: mode == 1 || (mode == 0 && Palette.color-scheme != ColorScheme.light);
+    out property <color> bg: dark ? #0c1015 : #f4f6f9;
+    out property <color> card: dark ? #141a22 : #ffffff;
+    out property <color> card-hover: dark ? #1b232d : #e8edf4;
+    out property <color> line: dark ? #263040 : #d9e0ea;
+    out property <color> text: dark ? #edf1f7 : #121821;
+    out property <color> muted: dark ? #a3afbf : #4b5767;
+    out property <color> dim: dark ? #7c8898 : #5f6b7b;
+    out property <color> accent: dark ? #7aa7ff : #2f5fd0;
+    out property <color> on-accent: dark ? #08121f : #ffffff;
+    out property <color> track: dark ? #2a3442 : #dde3ec;
+    out property <color> ok: dark ? #46d39a : #0e7a52;
+    out property <color> bad: dark ? #ff7a85 : #c23a47;
+}
+
+export component Bar inherits Rectangle {
+    in property <float> value;
+    height: 8px;
+    border-radius: 4px;
+    background: Pal.track;
+    Rectangle {
+        x: 0px;
+        width: parent.width * root.value;
+        height: parent.height;
+        border-radius: 4px;
+        background: Pal.accent;
+    }
+}
+
+export component Toggle inherits Rectangle {
+    in-out property <bool> on;
+    callback flipped(bool);
+    width: 48px;
+    height: 28px;
+    border-radius: 14px;
+    background: root.on ? Pal.accent : Pal.track;
+    animate background { duration: 120ms; }
+    Rectangle {
+        x: root.on ? parent.width - self.width - 4px : 4px;
+        y: 4px;
+        width: 20px;
+        height: 20px;
+        border-radius: 10px;
+        background: root.on ? Pal.on-accent : Pal.muted;
+        animate x { duration: 120ms; }
+    }
+    TouchArea {
+        clicked => { root.on = !root.on; root.flipped(root.on); }
+    }
+}
+
+export component IconButton inherits Rectangle {
+    in property <string> glyph;
+    in property <bool> active: false;
+    callback clicked;
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    background: ta.has-hover ? Pal.card-hover : transparent;
+    Text { text: root.glyph; font-family: "Segoe MDL2 Assets"; font-size: 17px; color: root.active ? Pal.accent : Pal.text; horizontal-alignment: center; vertical-alignment: center; }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component Pill inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    callback clicked;
+    height: 38px;
+    min-width: 110px;
+    border-radius: 9px;
+    border-width: 1px;
+    border-color: root.primary ? Pal.accent : Pal.line;
+    background: root.primary ? Pal.accent : (ta.has-hover ? Pal.card-hover : Pal.card);
+    HorizontalLayout {
+        padding-left: 18px;
+        padding-right: 18px;
+        Text { text: root.label; font-size: 15px; font-weight: root.primary ? 700 : 400; color: root.primary ? Pal.on-accent : Pal.text; horizontal-alignment: center; vertical-alignment: center; }
+    }
+    ta := TouchArea { clicked => { root.clicked(); } }
+}

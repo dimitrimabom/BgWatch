@@ -12,3 +12,4 @@ publish-x86/
 
 .vercel
 .env*
+/target

@@ -36,7 +36,7 @@ You start a download, a build or an install, then move on to something else. BgW
 2. Run it. The installer is not signed, so Windows may show “Windows protected your PC”: choose **More info → Run anyway**.
 3. On first launch, a welcome screen shows where the icon lives and lets you pick your options.
 
-Windows 10 or 11. BgWatch installs without admin rights. It uses the .NET 10 Desktop Runtime: if it is missing, the installer downloads it from Microsoft (about 60 MB) and Windows asks for permission once.
+Windows 10 or 11. BgWatch installs without admin rights. BgWatch 3 is written in Rust: one file, nothing else to install.
 
 Silent install: `BgWatch-Setup-x.y.z.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART`
 
@@ -70,7 +70,7 @@ BgWatch includes a small [MCP](https://modelcontextprotocol.io) server (`BgWatch
 - **Antigravity (Gemini) quota:** BgWatch reads Antigravity's local transcripts (`%USERPROFILE%\.gemini\antigravity\brain\…\transcript_full.jsonl`) and keeps only the time and token counts of each model step, never the text. It does not read your Google credentials and does not contact Google. Google does not publish quota sizes, so BgWatch shows a percentage only once you type in a reading from Antigravity (model picker → View Usage); it is kept with the others in `quota-snapshots.json`.
 - **What it saves, on your PC only** (`%USERPROFILE%\.bgwatch`): your settings, command durations, the history of finished tasks with their command line and last lines, and the cost of each day's Claude and Antigravity usage (one total per day, kept 13 months, so Settings → Quotas can show past usage beyond the 8 days read from the logs).
 - **Passwords and tokens** in recognised forms (`--password x`, `TOKEN=x`, `Authorization: …`, `https://user:secret@…`, GitHub, OpenAI or AWS tokens…) are replaced with `••••` before anything is displayed or saved. A secret passed with nothing announcing it cannot be detected. Right-click the history header to clear it.
-- **What goes over the Internet:** only the update check and installer download from GitHub, plus the .NET download from Microsoft if it is missing at install time. Nothing you run is sent, and there is no account and no usage tracking.
+- **What goes over the Internet:** only the update check and installer download from GitHub. Nothing you run is sent, and there is no account and no usage tracking.
 - **Android app (off by default):** when you turn it on, BgWatch listens on your local network (TCP port 47821) and announces itself there every 5 seconds (UDP port 47822, only the PC's random identifier and port). Only a phone that scanned the pairing QR code can connect: that code holds a key made on your PC, and every message is encrypted with it (AES-256-GCM). The phone receives the title, result and duration of the alerts, and, unless you turn the live view off, the title, project, elapsed time and progress of running tasks, who is waiting for an answer, and the quota percentages: the same things the panel shows, never the command line or any conversation. It all comes directly from the PC: nothing goes through the Internet or any server. **Unpair all phones** makes a new key. The app has no account, no tracking and no Internet access beyond your Wi-Fi; its QR scanner comes from Google Play services and needs no camera permission.
 - **Missed-command log (on unless you turn it off):** if Claude Code's hook announces a command that is running but BgWatch doesn't show it, one short line is added to `%USERPROFILE%\.bgwatch\claude-missed.log` (200 KB at most): the time, the program's name (e.g. `npm`), the project folder's name, and the state of Claude's shells. Never the command, its arguments or its description. Nothing is sent; you can read it, attach it to a report, or turn it off in **Settings → Tasks**.
 - **AI agents (MCP, on unless you turn it off):** the MCP server only writes the short messages an agent sends it (task title, progress, result; secrets masked, texts shortened) to `%USERPROFILE%\.bgwatch\agents`, which BgWatch reads and deletes. It opens no network connection and reads nothing on your PC.
@@ -89,10 +89,10 @@ If Claude Code changes how it runs commands, BgWatch notices, looks for an updat
 
 ## Build
 
-You need the .NET 10 SDK and [Inno Setup 6](https://jrsoftware.org/isinfo.php).
+You need [Rust](https://rustup.rs) (stable, MSVC) and [Inno Setup 6](https://jrsoftware.org/isinfo.php).
 
 ```powershell
-dotnet test tests\BgWatch.Tests
+cargo test --lib
 ```
 
 ```powershell
@@ -143,7 +143,7 @@ Vous lancez un téléchargement, une compilation ou une installation, puis vous 
 2. Lancez-le. L'installateur n'est pas signé, Windows peut donc afficher « Windows a protégé votre ordinateur » : **Informations complémentaires → Exécuter quand même**.
 3. Au premier lancement, un écran d'accueil montre où se trouve l'icône et vous laisse choisir vos options.
 
-Windows 10 ou 11. BgWatch s'installe sans droits administrateur. Il utilise le .NET 10 Desktop Runtime : s'il manque, l'installateur le télécharge chez Microsoft (environ 60 Mo) et Windows demande une autorisation, une seule fois.
+Windows 10 ou 11. BgWatch s'installe sans droits administrateur. BgWatch 3 est écrit en Rust : un seul fichier, rien d'autre à installer.
 
 Installation silencieuse : `BgWatch-Setup-x.y.z.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART`
 
@@ -177,7 +177,7 @@ BgWatch contient un petit serveur [MCP](https://modelcontextprotocol.io) (`BgWat
 - **Quota Antigravity (Gemini) :** BgWatch lit les transcriptions locales d'Antigravity (`%USERPROFILE%\.gemini\antigravity\brain\…\transcript_full.jsonl`) et n'en garde que l'heure et le nombre de tokens de chaque étape du modèle, jamais le texte. Il ne lit pas vos identifiants Google et ne contacte pas Google. Google ne publie pas la taille des quotas : BgWatch n'affiche un pourcentage qu'une fois un relevé saisi depuis Antigravity (sélecteur de modèle → View Usage) ; il est gardé avec les autres dans `quota-snapshots.json`.
 - **Ce qu'il enregistre, sur votre PC uniquement** (`%USERPROFILE%\.bgwatch`) : vos réglages, la durée des commandes, l'historique des tâches terminées avec leur ligne de commande et leurs dernières lignes, et le coût de chaque jour d'usage de Claude et d'Antigravity (un total par jour, gardé 13 mois, pour que Réglages → Quotas montre la consommation passée au-delà des 8 jours relus dans les journaux).
 - **Les mots de passe et jetons** de forme reconnue (`--password x`, `TOKEN=x`, `Authorization: …`, `https://nom:secret@…`, jetons GitHub, OpenAI ou AWS…) sont remplacés par `••••` avant d'être affichés ou enregistrés. Un secret passé sans rien qui l'annonce ne peut pas être reconnu. Clic droit sur l'en-tête de l'historique pour l'effacer.
-- **Ce qui passe par Internet :** seulement la recherche de mises à jour et le téléchargement de l'installateur, sur GitHub, plus celui de .NET chez Microsoft s'il manque à l'installation. Rien de ce que vous exécutez n'est envoyé, et il n'y a ni compte ni statistiques d'usage.
+- **Ce qui passe par Internet :** seulement la recherche de mises à jour et le téléchargement de l'installateur, sur GitHub. Rien de ce que vous exécutez n'est envoyé, et il n'y a ni compte ni statistiques d'usage.
 - **Appli Android (désactivée par défaut) :** une fois activée, BgWatch écoute sur votre réseau local (port TCP 47821) et s'y annonce toutes les 5 secondes (port UDP 47822, seulement l'identifiant tiré au hasard du PC et son port). Seul un téléphone qui a scanné le QR code d'association peut se connecter : ce code contient une clé créée sur votre PC, et chaque message est chiffré avec elle (AES-256-GCM). Le téléphone reçoit le titre, le résultat et la durée des alertes et, sauf si vous coupez la vue en direct, le titre, le projet, la durée et l'avancement des tâches en cours, qui attend une réponse et les pourcentages de quota : ce que le panneau affiche déjà, jamais la ligne de commande ni une conversation. Tout vient directement du PC : rien ne passe par Internet ni par un serveur. **Dissocier tous les téléphones** crée une nouvelle clé. L'appli n'a ni compte ni suivi et ne sort pas de votre Wi-Fi ; son lecteur de QR code vient des services Google Play et ne demande pas l'accès à l'appareil photo.
 - **Journal des commandes manquées (activé sauf si vous le coupez) :** si le hook de Claude Code annonce une commande qui tourne mais que BgWatch ne l'affiche pas, une courte ligne est ajoutée à `%USERPROFILE%\.bgwatch\claude-missed.log` (200 Ko au plus) : l'heure, le nom du programme (ex. `npm`), le nom du dossier du projet et l'état des shells de Claude. Jamais la commande, ses arguments ni sa description. Rien n'est envoyé ; vous pouvez le lire, le joindre à un signalement, ou le couper dans **Réglages → Tâches**.
 - **Agents IA (MCP, activé sauf si vous le coupez) :** le serveur MCP écrit seulement les courts messages qu'un agent lui envoie (titre de la tâche, avancement, résultat ; secrets masqués, textes raccourcis) dans `%USERPROFILE%\.bgwatch\agents`, que BgWatch lit puis supprime. Il n'ouvre aucune connexion réseau et ne lit rien sur votre PC.
@@ -196,10 +196,10 @@ Si Claude Code change sa façon de lancer les commandes, BgWatch le détecte, ch
 
 ### Compiler
 
-Il faut le SDK .NET 10 et [Inno Setup 6](https://jrsoftware.org/isinfo.php).
+Il faut [Rust](https://rustup.rs) (stable, MSVC) et [Inno Setup 6](https://jrsoftware.org/isinfo.php).
 
 ```powershell
-dotnet test tests\BgWatch.Tests
+cargo test --lib
 ```
 
 ```powershell
@@ -226,3 +226,7 @@ L'appli Android (Kotlin) est dans `android\` : `cd android; .\gradlew assembleDe
 ## Signature du code / Code signing
 
 Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). Voir / see [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
+
+---
+
+Interface built with [Slint](https://slint.dev) (Royalty-Free licence). / Interface construite avec [Slint](https://slint.dev) (licence Royalty-Free).

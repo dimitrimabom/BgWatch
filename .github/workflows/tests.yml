@@ -11,8 +11,9 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: '10.0.x'
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
       - name: Tests
-        run: dotnet test tests\BgWatch.Tests -c Release --nologo
+        run: cargo test --lib --release

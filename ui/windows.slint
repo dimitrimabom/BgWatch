@@ -1,0 +1,112 @@
+import { Pal, Toggle, Pill, Bar } from "common.slint";
+import { AboutSlint } from "std-widgets.slint";
+
+export component ToastWindow inherits Window {
+    title: "BgWatch alerte";
+    no-frame: true;
+    always-on-top: true;
+    width: 360px;
+    height: 92px;
+    background: transparent;
+    default-font-family: "Segoe UI";
+    in property <string> heading;
+    in property <string> text;
+    in property <bool> failed;
+    callback clicked();
+    Rectangle {
+        border-radius: 12px;
+        background: Pal.card;
+        border-width: 1px;
+        border-color: root.failed ? Pal.bad : Pal.line;
+        HorizontalLayout {
+            padding: 16px;
+            spacing: 12px;
+            Rectangle { width: 6px; border-radius: 3px; background: root.failed ? Pal.bad : Pal.accent; }
+            VerticalLayout {
+                alignment: center;
+                Text { text: root.heading; font-size: 15px; font-weight: 700; color: Pal.text; overflow: elide; }
+                Text { text: root.text; font-size: 13px; color: Pal.muted; overflow: elide; }
+            }
+        }
+        TouchArea { clicked => { root.clicked(); } }
+    }
+}
+
+export component UpdateWindow inherits Window {
+    title: "Mise à jour de BgWatch";
+    width: 480px;
+    height: 400px;
+    background: Pal.bg;
+    default-font-family: "Segoe UI";
+    in property <string> heading;
+    in property <string> subtitle;
+    in property <string> notes;
+    in property <string> status;
+    in property <float> progress: -1;
+    in property <bool> can-install: true;
+    in-out property <bool> auto: false;
+    callback install();
+    callback later();
+    callback auto-changed(bool);
+    VerticalLayout {
+        padding: 30px;
+        padding-top: 28px;
+        padding-bottom: 24px;
+        spacing: 12px;
+        Text { text: root.heading; font-size: 26px; font-weight: 700; color: Pal.text; overflow: elide; }
+        Text { text: root.subtitle; font-size: 14px; color: Pal.muted; wrap: word-wrap; }
+        Rectangle {
+            vertical-stretch: 1;
+            border-radius: 12px;
+            background: Pal.card;
+            border-width: 1px;
+            border-color: Pal.line;
+            clip: true;
+            VerticalLayout {
+                padding: 18px;
+                spacing: 10px;
+                Text { text: "Nouveautés"; font-size: 13px; font-weight: 700; color: Pal.muted; }
+                Text { text: root.notes; font-size: 14px; color: Pal.text; wrap: word-wrap; overflow: elide; vertical-stretch: 1; }
+                Text { text: root.status; font-size: 13px; color: Pal.muted; wrap: word-wrap; }
+                Bar { value: root.progress; visible: root.progress >= 0; }
+            }
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            alignment: start;
+            Toggle { on: root.auto; flipped(v) => { root.auto-changed(v); } }
+            Text { text: "Installer les prochaines mises à jour sans me demander"; font-size: 14px; color: Pal.muted; vertical-alignment: center; wrap: word-wrap; }
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            alignment: end;
+            Pill { label: "Plus tard"; clicked => { root.later(); } }
+            Pill { label: "Mettre à jour maintenant"; primary: true; opacity: root.can-install ? 1 : 0.4; clicked => { root.install(); } }
+        }
+    }
+}
+
+export component AboutWindow inherits Window {
+    title: "À propos de BgWatch";
+    width: 460px;
+    height: 520px;
+    background: Pal.bg;
+    default-font-family: "Segoe UI";
+    in property <string> version: "";
+    VerticalLayout {
+        padding: 28px;
+        spacing: 12px;
+        alignment: start;
+        Text { text: "BgWatch"; font-size: 28px; font-weight: 700; color: Pal.text; }
+        Text { text: root.version; font-size: 14px; color: Pal.muted; }
+        Text { text: "Montre ce qui tourne dans vos terminaux, Claude Code et vos agents IA, et suit vos quotas.\nDéveloppé par altplus. Réécrit en Rust."; font-size: 14px; color: Pal.text; wrap: word-wrap; }
+        Rectangle { height: 6px; }
+        Text { text: "Interface construite avec Slint"; font-size: 13px; color: Pal.muted; }
+        Rectangle {
+            height: 260px;
+            background: white;
+            border-radius: 12px;
+            AboutSlint { }
+        }
+    }
+}
