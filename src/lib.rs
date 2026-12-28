@@ -4,6 +4,7 @@ pub mod brain;
 pub mod claude_cli;
 pub mod mcp;
 pub mod phone;
+pub mod trayicon;
 pub mod updater;
 
 #[cfg(windows)]

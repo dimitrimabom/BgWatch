@@ -972,6 +972,42 @@ fn apply_mode_welcome(mode: i32, w: &WelcomeWindow) {
     Pal::get(w).set_mode(mode);
 }
 
+/// Planche de capture : les états de l'icône à 8 fois leur taille, sur le fond de la barre des tâches.
+fn trayicon_sheet(out: &str) {
+    use bgwatch_rs::trayicon::{Look, render};
+    let states = [(0usize, None, 0u32), (1, None, 0), (1, None, 3), (1, Some(60.0), 0), (2, None, 1), (3, Some(30.0), 0), (9, None, 2), (12, None, 4)];
+    let z = 8usize;
+    let (cw, ch) = (32 * z + 16, 32 * z + 16);
+    let mut img = image::RgbaImage::new(cw as u32 * states.len() as u32, ch as u32 * 2);
+    for (row, light) in [false, true].into_iter().enumerate() {
+        let bg = if light { [243u8, 243, 243, 255] } else { [32u8, 32, 32, 255] };
+        for (col, (count, percent, phase)) in states.iter().enumerate() {
+            let px = render(Look { count: *count, percent: *percent, phase: *phase, light });
+            for y in 0..(ch as u32) {
+                for x in 0..(cw as u32) {
+                    img.put_pixel(col as u32 * cw as u32 + x, row as u32 * ch as u32 + y, image::Rgba(bg));
+                }
+            }
+            for y in 0..32usize {
+                for x in 0..32usize {
+                    let i = (y * 32 + x) * 4;
+                    let a = px[i + 3] as u32;
+                    for dy in 0..z {
+                        for dx in 0..z {
+                            let (ox, oy) = (col * cw + 8 + x * z + dx, row * ch + 8 + y * z + dy);
+                            let b = img.get_pixel(ox as u32, oy as u32).0;
+                            let m = |f: u8, t: u8| ((f as u32 * a + t as u32 * (255 - a)) / 255) as u8;
+                            img.put_pixel(ox as u32, oy as u32, image::Rgba([m(px[i], b[0]), m(px[i + 1], b[1]), m(px[i + 2], b[2]), 255]));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let _ = img.save(out);
+    println!("image enregistree : {out}");
+}
+
 fn main() {
     if bgwatch_rs::claude_cli::handle(&std::env::args().collect::<Vec<_>>()) {
         return;
@@ -981,6 +1017,11 @@ fn main() {
         return;
     }
     let args: Vec<String> = std::env::args().collect();
+    // --render-trayicon sortie.png : tous les états de l'icône, agrandis, sur fond sombre puis clair.
+    if let Some(i) = args.iter().position(|a| a == "--render-trayicon") {
+        trayicon_sheet(args.get(i + 1).map(String::as_str).unwrap_or("trayicon.png"));
+        return;
+    }
     // Rendu logiciel : ~35 Mo au repos au lieu de ~150 Mo avec la carte graphique, et rien à charger de plus.
     if slint::BackendSelector::new().backend_name("winit".into()).renderer_name("software".into()).select().is_err() {
         eprintln!("rendu logiciel indisponible, rendu par défaut");
@@ -1344,9 +1385,9 @@ fn main() {
         });
     }
 
-    let img = image::load_from_memory(include_bytes!("../assets/bgwatch.png")).unwrap().into_rgba8();
-    let (w, h) = img.dimensions();
-    let icon = Icon::from_rgba(img.into_raw(), w, h).unwrap();
+    // Icône de la barre des tâches : dessinée par BgWatch (anneau, rotation, nombre de tâches), fond transparent.
+    let tray_icon = |look: bgwatch_rs::trayicon::Look| Icon::from_rgba(bgwatch_rs::trayicon::render(look), 32, 32).unwrap();
+    let icon = tray_icon(bgwatch_rs::trayicon::Look { count: 0, percent: None, phase: 0, light: bgwatch_rs::trayicon::taskbar_is_light() });
 
     // Menu du clic droit.
     // Menu de l'icône : une fenêtre BgWatch (couleurs de l'app), pas le menu blanc de Windows.
@@ -1441,6 +1482,35 @@ fn main() {
     }
 
     // Une fois par seconde : le cerveau regarde ce qui tourne, met le panneau et l'infobulle à jour, montre les alertes.
+    // Icône vivante : refaite toutes les 0,27 s seulement quand elle change (rotation, nombre, pourcentage).
+    let icon_timer = slint::Timer::default();
+    {
+        let tray = tray.clone();
+        let mut phase = 0u32;
+        let mut last: Option<bgwatch_rs::trayicon::Look> = None;
+        let mut ticks = 0u32;
+        let mut light = bgwatch_rs::trayicon::taskbar_is_light();
+        icon_timer.start(slint::TimerMode::Repeated, Duration::from_millis(270), move || {
+            ticks += 1;
+            if ticks % 11 == 0 {
+                light = bgwatch_rs::trayicon::taskbar_is_light();
+            }
+            let (count, percent) = UI.with(|u| {
+                let ui = u.borrow();
+                let jobs = &ui.view.jobs;
+                let all_known = !jobs.is_empty() && jobs.iter().all(|j| j.progress >= 0.0);
+                (jobs.len(), if all_known { Some(jobs.iter().map(|j| j.progress as f64 * 100.0).sum::<f64>() / jobs.len() as f64) } else { None })
+            });
+            if count > 0 && percent.is_none() {
+                phase = phase.wrapping_add(1);
+            }
+            let look = bgwatch_rs::trayicon::Look { count, percent: percent.map(|p| p.round()), phase: if count > 0 && percent.is_none() { phase } else { 0 }, light };
+            if last != Some(look) {
+                last = Some(look);
+                let _ = tray.set_icon(Some(tray_icon(look)));
+            }
+        });
+    }
     let brain_timer = slint::Timer::default();
     let toast_hide = Rc::new(slint::Timer::default());
     {
