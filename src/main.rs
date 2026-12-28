@@ -348,6 +348,9 @@ fn render(panel: &Panel, live: &Live) {
             WaitItem { title: format!("{} attend votre réponse", w.agent).into(), line: line.into(), since: histview::ago(now - w.since).into() }
         }).collect();
         panel.set_waits(ModelRc::new(VecModel::from(waits)));
+        let (cw, cu) = ui.view.claude_warning.clone().unwrap_or_default();
+        set_if(panel.get_claude_warn().to_string(), cw.clone(), |v| panel.set_claude_warn(v.into()));
+        panel.set_claude_url(cu.into());
 
         let footer = match tab {
             0 => if n > 0 { "Rien d'autre ne tourne." } else { "Rien ne tourne pour l'instant." },
@@ -708,6 +711,7 @@ fn fill_sample(panel: &Panel, live: &Live) {
             QuotaRow { name: "Antigravity, semaine".into(), pct: "≈ 31 %".into(), value: 0.31, detail: "Se renouvelle dans 3 j".into() },
         ],
         headline: "5 en cours".into(),
+        claude_warning: std::env::args().any(|a| a == "--warn").then(|| (bgwatch_rs::brain::compat::describe(bgwatch_rs::brain::compat::State::CommandsNotRecognized, Some("2.1.5")), String::new())),
         ..Default::default()
     };
     let h = |key: &str, t: &str, proj: &str, code: u32, ago: i64, secs: i64| HJob {
@@ -794,7 +798,11 @@ fn show_update(panel: &Panel, win: &UpdateWindow, st: &updater::State) {
             "Téléchargement de la mise à jour".into(),
             "Téléchargement".into(),
             String::new(),
-            if *total > 0 { format!("{} sur {}", mb(*read), mb(*total)) } else { mb(*read) },
+            {
+                let n = updater::ATTEMPT.load(std::sync::atomic::Ordering::Relaxed);
+                let size = if *total > 0 { format!("{} sur {}", mb(*read), mb(*total)) } else { mb(*read) };
+                if n > 1 { format!("Connexion interrompue, nouvel essai ({n}/{})… {size}", updater::max_attempts()) } else { size }
+            },
             if *total > 0 { (*read as f32 / *total as f32).clamp(0.0, 1.0) } else { -1.0 },
             false,
         ),
@@ -818,7 +826,8 @@ fn show_update(panel: &Panel, win: &UpdateWindow, st: &updater::State) {
     win.set_notes(notes.into());
     win.set_status(status.into());
     win.set_progress(progress);
-    win.set_can_install(can);
+    win.set_can_install(can || matches!(st, State::Error(_)));
+    win.set_retry(matches!(st, State::Error(_)));
 }
 
 fn snapshot_to(win: &slint::Window, out: &str) {
@@ -851,6 +860,10 @@ fn apply_mode(mode: i32, panel: &Panel, toast: &ToastWindow, update: &UpdateWind
     Pal::get(about).set_mode(mode);
 }
 
+fn apply_mode_welcome(mode: i32, w: &WelcomeWindow) {
+    Pal::get(w).set_mode(mode);
+}
+
 fn main() {
     if bgwatch_rs::claude_cli::handle(&std::env::args().collect::<Vec<_>>()) {
         return;
@@ -870,6 +883,7 @@ fn main() {
     let toast = ToastWindow::new().unwrap();
     let update_win = UpdateWindow::new().unwrap();
     let about_win = AboutWindow::new().unwrap();
+    let welcome = WelcomeWindow::new().unwrap();
     {
         let chain = ChainWindow::new().unwrap();
         let (live2, weak) = (live.clone(), chain.as_weak());
@@ -901,6 +915,7 @@ fn main() {
         live.borrow().settings().theme
     };
     apply_mode(mode, &panel, &toast, &update_win, &about_win);
+    apply_mode_welcome(mode, &welcome);
     let sample = args.iter().any(|a| a == "--sample");
     if !sample {
         refresh(&panel, &mut live.borrow_mut(), &start);
@@ -915,8 +930,10 @@ fn main() {
         let (upd, weak) = (upd.clone(), update_win.as_weak());
         update_win.on_install(move || {
             if let (Some(_), Ok(st)) = (weak.upgrade(), upd.lock().map(|g| g.clone())) {
-                if let updater::State::Available(r) = st {
-                    updater::spawn_install(upd.clone(), r);
+                match st {
+                    updater::State::Available(r) => updater::spawn_install(upd.clone(), r),
+                    updater::State::Error(_) => updater::spawn_check(upd.clone()),
+                    _ => {}
                 }
             }
         });
@@ -955,6 +972,7 @@ fn main() {
             }
         });
         let (live2, weak) = (live.clone(), panel.as_weak());
+        panel.on_open_url(|u| bgwatch_rs::winui::open_url(u.as_str()));
         panel.on_open_settings(move || {
             if let Some(p) = weak.upgrade() {
                 fill_settings(&p, &live2.borrow());
@@ -1110,6 +1128,9 @@ fn main() {
             fill_sample(&panel, &live.borrow());
         }
         match kind.as_str() {
+            "welcome" => {
+                let _ = welcome.show();
+            }
             "toast" => {
                 toast.set_heading("Terminé : Installation de torch".into());
                 toast.set_text("réussi · durée 3:12".into());
@@ -1126,12 +1147,13 @@ fn main() {
                 let _ = panel.show();
             }
         }
-        let (pw, tw, uw) = (panel.as_weak(), toast.as_weak(), update_win.as_weak());
+        let (pw, tw, uw, ww) = (panel.as_weak(), toast.as_weak(), update_win.as_weak(), welcome.as_weak());
         let t = slint::Timer::default();
         t.start(slint::TimerMode::SingleShot, Duration::from_millis(delay), move || {
             match kind.as_str() {
                 "toast" => tw.upgrade().map(|w| snapshot_to(w.window(), &out)),
                 "update" => uw.upgrade().map(|w| snapshot_to(w.window(), &out)),
+                "welcome" => ww.upgrade().map(|w| snapshot_to(w.window(), &out)),
                 _ => pw.upgrade().map(|w| snapshot_to(w.window(), &out)),
             };
             let _ = slint::quit_event_loop();
@@ -1217,6 +1239,37 @@ fn main() {
             }
         }
     };
+
+    // Bienvenue : une seule fois, un peu après le démarrage.
+    {
+        let (live2, weak, open2) = (live.clone(), welcome.as_weak(), open.clone());
+        let toast2 = toast.as_weak();
+        let close = move |example: bool| {
+            if let Some(w) = weak.upgrade() {
+                let _ = w.hide();
+            }
+            live2.borrow_mut().welcome_done();
+            open2(None);
+            if example {
+                if let Some(t) = toast2.upgrade() {
+                    t.set_heading("Terminé : Installation de torch".into());
+                    t.set_text("réussi · durée 3:12 (exemple)".into());
+                    let _ = t.show();
+                }
+            }
+        };
+        let c1 = close.clone();
+        welcome.on_start(move || c1(false));
+        welcome.on_example(move || close(true));
+    }
+    if !live.borrow().settings().welcome_shown && !args.iter().any(|a| a.starts_with("--render")) {
+        let weak = welcome.as_weak();
+        slint::Timer::single_shot(Duration::from_millis(1500), move || {
+            if let Some(w) = weak.upgrade() {
+                let _ = w.show();
+            }
+        });
+    }
 
     // La hauteur suit le contenu : le panneau se recolle au bord tout de suite, sans attendre.
     {

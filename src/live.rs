@@ -122,6 +122,8 @@ pub struct View {
     pub jobs: Vec<JobRow>,
     pub quotas: Vec<QuotaRow>,
     pub headline: String,
+    /// Claude a changé sa façon de faire : (phrase, adresse du signalement), si on le voit.
+    pub claude_warning: Option<(String, String)>,
 }
 
 // ── Mise en forme ────────────────────────────────────────────────────────────────────────────────
@@ -309,6 +311,7 @@ pub struct Live {
     self_pid: u32,
     watched: HashSet<String>,
     chains: HashMap<String, Chain>,
+    compat: crate::brain::compat::Compat,
     pending: Vec<Notice>,
     last_notify: Ts,
 }
@@ -363,6 +366,7 @@ impl Live {
             self_pid: std::process::id(),
             watched: HashSet::new(),
             chains: HashMap::new(),
+            compat: crate::brain::compat::Compat::new(now_unix_f()),
             pending: Vec::new(),
             last_notify: 0,
         }
@@ -398,6 +402,13 @@ impl Live {
             }
             None => Err("Impossible d'enchaîner ici : le dossier ou le shell de cette tâche n'est pas géré."),
         }
+    }
+
+    fn claude_warning(&self) -> Option<(String, String)> {
+        use crate::brain::compat::{describe, issue_url, State};
+        let c = &self.compat;
+        (self.settings.show_claude && c.state != State::Ok)
+            .then(|| (describe(c.state, c.version.as_deref()), issue_url(c.state, c.version.as_deref(), env!("CARGO_PKG_VERSION"))))
     }
 
     pub fn is_watched(&self, key: &str) -> bool {
@@ -447,6 +458,16 @@ impl Live {
     }
 
     /// `now` : secondes Unix ; `t` : horloge continue en secondes (pour les débits).
+    /// L'écran de bienvenue a été vu : on ne le remontre plus.
+    pub fn welcome_done(&mut self) {
+        self.settings.welcome_shown = true;
+        if self.alone {
+            if let Some(d) = self.settings_dir.as_deref() {
+                self.settings.save(d);
+            }
+        }
+    }
+
     pub fn settings(&self) -> &Settings {
         &self.settings
     }
@@ -563,6 +584,13 @@ impl Live {
 
         let mut jobs: Vec<(Ts, JobRow)> = Vec::new();
         let mut live_keys: HashSet<String> = HashSet::new();
+        if self.settings.show_claude {
+            for h in hosts.iter().filter(|h| h.kind == HostKind::Claude) {
+                let id = h.info.creation;
+                self.compat.note_launcher(id, unix_from_filetime(id) as f64, now as f64, &h.info.cmdline);
+            }
+            self.compat.evaluate(now as f64, &self.out_files);
+        }
         for host in &hosts {
             let launcher_pending = host.kind == HostKind::Claude;
             let found = scan::host_jobs(host, &tree, &mut self.lookup);
@@ -721,7 +749,7 @@ impl Live {
         let mut waits: Vec<WaitRow> = self.waiting.values().map(|w| WaitRow { agent: w.agent.clone(), project: w.project.clone(), text: w.text.clone(), since: w.since_ms / 1000 }).collect();
         waits.sort_by_key(|w| w.since);
         let last_end = self.finished.first().map(|f| f.ended_at);
-        View { finished: self.finished.clone(), recent, waits, last_end, notices, update_note: None, headline: headline(rows.len()), jobs: rows, quotas: self.quotas.lock().map(|q| q.clone()).unwrap_or_default() }
+        View { finished: self.finished.clone(), recent, waits, last_end, notices, update_note: None, headline: headline(rows.len()), claude_warning: self.claude_warning(), jobs: rows, quotas: self.quotas.lock().map(|q| q.clone()).unwrap_or_default() }
     }
 
     /// Démarre, arrête ou alimente le lien avec l'appli Android selon les réglages (clé et identifiant créés au besoin).
@@ -992,6 +1020,11 @@ impl Live {
             if track.output.is_none() && track.search_ticks < 10 {
                 track.search_ticks += 1;
                 track.output = claude_tasks::find_output(&self.out_files, started_f, &taken);
+                if track.output.is_some() {
+                    self.compat.note_job_output(true);
+                } else if track.search_ticks == 10 {
+                    self.compat.note_job_output(false);
+                }
             }
             // La description que Claude a donnée à sa commande (si le hook est installé).
             let host_key = format!("{}:{}", host.entry.pid, host.info.creation);
@@ -1157,4 +1190,8 @@ mod tests {
         assert_eq!(row.detail, "Se renouvelle dans 1 h 59");
         assert!(quota_row("x", &report, &QuotaWindow::new(QuotaKind::SevenDay, None, None), 1000).is_none());
     }
+}
+
+fn now_unix_f() -> f64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
 }

@@ -44,6 +44,7 @@ export component UpdateWindow inherits Window {
     in property <string> status;
     in property <float> progress: -1;
     in property <bool> can-install: true;
+    in property <bool> retry: false;
     in-out property <bool> auto: false;
     callback install();
     callback later();
@@ -81,7 +82,7 @@ export component UpdateWindow inherits Window {
             spacing: 12px;
             alignment: end;
             Pill { label: "Plus tard"; clicked => { root.later(); } }
-            Pill { label: "Mettre à jour maintenant"; primary: true; opacity: root.can-install ? 1 : 0.4; clicked => { root.install(); } }
+            Pill { label: root.retry ? "Réessayer" : "Mettre à jour maintenant"; primary: true; opacity: root.can-install ? 1 : 0.4; clicked => { root.install(); } }
         }
     }
 }
@@ -150,6 +151,62 @@ export component ChainWindow inherits Window {
             spacing: 10px;
             Pill { label: "Annuler"; clicked => { root.cancelled(); } }
             Pill { label: "Enchaîner"; primary: true; clicked => { root.accepted(); } }
+        }
+    }
+}
+
+component WelcomeRow inherits Rectangle {
+    in property <string> glyph;
+    in property <string> head;
+    in property <string> body;
+    height: 76px;
+    border-radius: 12px;
+    background: Pal.card;
+    border-width: 1px;
+    border-color: Pal.line;
+    HorizontalLayout {
+        padding: 14px;
+        spacing: 14px;
+        Text { width: 26px; text: root.glyph; font-family: "Segoe MDL2 Assets"; font-size: 20px; color: Pal.accent; vertical-alignment: center; }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            Text { text: root.head; font-size: 15px; font-weight: 700; color: Pal.text; }
+            Text { text: root.body; font-size: 13px; color: Pal.muted; wrap: word-wrap; }
+        }
+    }
+}
+
+export component WelcomeWindow inherits Window {
+    title: "BgWatch";
+    width: 520px;
+    height: 560px;
+    background: Pal.bg;
+    always-on-top: true;
+    default-font-family: "Segoe UI";
+    callback start();
+    callback example();
+    VerticalLayout {
+        padding: 36px;
+        spacing: 12px;
+        HorizontalLayout {
+            spacing: 12px;
+            height: 40px;
+            Image { source: @image-url("../assets/bgwatch.png"); width: 36px; height: 36px; image-fit: contain; }
+            Text { text: "Bienvenue dans BgWatch"; font-size: 24px; font-weight: 700; color: Pal.text; vertical-alignment: center; }
+        }
+        Text { text: "BgWatch te dit ce qui tourne sur ton PC, et te prévient quand c'est fini."; font-size: 15px; color: Pal.muted; wrap: word-wrap; }
+        Rectangle { height: 4px; }
+        WelcomeRow { glyph: "\u{E7B3}"; head: "Il surveille"; body: "Les commandes longues, les installations, les serveurs et le travail de tes agents IA."; }
+        WelcomeRow { glyph: "\u{E9D2}"; head: "Il te montre"; body: "Chaque tâche en cours, depuis combien de temps elle tourne, et où elle en est."; }
+        WelcomeRow { glyph: "\u{EA8F}"; head: "Il te prévient"; body: "Une notification quand une tâche se termine ou échoue. Tu peux fermer le terminal et passer à autre chose."; }
+        Text { text: "Le téléphone, le thème et les réglages sont en haut du panneau."; font-size: 13px; color: Pal.muted; wrap: word-wrap; }
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 10px;
+            Pill { label: "Voir un exemple"; clicked => { root.example(); } }
+            Pill { label: "Commencer"; primary: true; clicked => { root.start(); } }
         }
     }
 }

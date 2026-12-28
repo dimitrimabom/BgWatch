@@ -85,3 +85,10 @@ pub fn hotkey_down() -> bool {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_MENU};
     unsafe { GetAsyncKeyState(VK_CONTROL as i32) < 0 && GetAsyncKeyState(VK_MENU as i32) < 0 && GetAsyncKeyState(0x42) < 0 }
 }
+
+/// Ouvre une adresse web dans le navigateur par défaut (https seulement).
+pub fn open_url(url: &str) {
+    if url.starts_with("https://") {
+        let _ = Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", url]).spawn();
+    }
+}

@@ -16,6 +16,11 @@ use sha2::{Digest, Sha256};
 pub const REPO: &str = "dimitrimabom/BgWatch";
 pub const APK_NAME: &str = "BgWatch-Android.apk";
 const MAX_ATTEMPTS: u32 = 4;
+/// Numéro de l'essai de téléchargement en cours (1 au premier passage) : l'écran dit « nouvel essai (2/4) ».
+pub static ATTEMPT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+pub fn max_attempts() -> u32 {
+    MAX_ATTEMPTS
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Release {
@@ -149,7 +154,9 @@ pub fn download(url: &str, path: &Path, progress: &(dyn Fn(u64, u64) + Sync)) ->
     let _ = std::fs::remove_file(path);
     let total = head_length(url).unwrap_or(0);
     let mut last_err = String::new();
+    ATTEMPT.store(1, std::sync::atomic::Ordering::Relaxed);
     for attempt in 1..=MAX_ATTEMPTS {
+        ATTEMPT.store(attempt, std::sync::atomic::Ordering::Relaxed);
         if attempt > 1 {
             std::thread::sleep(Duration::from_secs(2 * attempt as u64));
         }

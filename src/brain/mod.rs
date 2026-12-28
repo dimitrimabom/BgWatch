@@ -1,3 +1,4 @@
+pub mod compat;
 pub mod rerun;
 pub mod histview;
 pub mod advice;
