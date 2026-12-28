@@ -13,7 +13,6 @@ use bgwatch_rs::live::{JobRow, Live, View};
 use std::cell::RefCell;
 use bgwatch_rs::brain::settings_ui;
 use bgwatch_rs::updater;
-use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, MouseButton, MouseButtonState, Rect, TrayIconBuilder, TrayIconEvent};
 use winit::platform::windows::WindowExtWindows;
 
@@ -51,6 +50,7 @@ thread_local! {
     static MANUAL_CHECK: Cell<bool> = const { Cell::new(false) };
     static CHAIN: RefCell<Option<ChainWindow>> = const { RefCell::new(None) };
     static CHAIN_KEY: RefCell<String> = const { RefCell::new(String::new()) };
+    static TRAY_PICK: Cell<Option<i32>> = const { Cell::new(None) };
     static QKEY: RefCell<String> = RefCell::new(String::new());
 }
 
@@ -1241,7 +1241,12 @@ fn main() {
         if sample {
             fill_sample(&panel, &live.borrow());
         }
+        let tmenu = TrayMenuWindow::new().unwrap();
+        Pal::get(&tmenu).set_mode(if args.iter().any(|a| a == "--light") { 2 } else { 1 });
         match kind.as_str() {
+            "traymenu" => {
+                let _ = tmenu.show();
+            }
             "welcome" => {
                 let _ = welcome.show();
             }
@@ -1262,12 +1267,14 @@ fn main() {
             }
         }
         let (pw, tw, uw, ww) = (panel.as_weak(), toast.as_weak(), update_win.as_weak(), welcome.as_weak());
+        let tmenu_w = tmenu.clone_strong();
         let t = slint::Timer::default();
         t.start(slint::TimerMode::SingleShot, Duration::from_millis(delay), move || {
             match kind.as_str() {
                 "toast" => tw.upgrade().map(|w| snapshot_to(w.window(), &out)),
                 "update" => uw.upgrade().map(|w| snapshot_to(w.window(), &out)),
                 "welcome" => ww.upgrade().map(|w| snapshot_to(w.window(), &out)),
+                "traymenu" => Some(snapshot_to(tmenu_w.window(), &out)),
                 _ => pw.upgrade().map(|w| snapshot_to(w.window(), &out)),
             };
             let _ = slint::quit_event_loop();
@@ -1315,20 +1322,29 @@ fn main() {
     let icon = Icon::from_rgba(img.into_raw(), w, h).unwrap();
 
     // Menu du clic droit.
-    let menu = Menu::new();
-    let m_open = MenuItem::new("Ouvrir BgWatch", true, None);
-    let m_hist = MenuItem::new("Historique", true, None);
-    let m_set = MenuItem::new("Réglages", true, None);
-    let m_pair = MenuItem::new("Associer un téléphone", true, None);
-    let m_upd = MenuItem::new("Rechercher les mises à jour", true, None);
-    let m_about = MenuItem::new("À propos", true, None);
-    let m_quit = MenuItem::new("Quitter", true, None);
-    let _ = menu.append_items(&[&m_open, &m_hist, &m_set, &m_pair, &m_upd, &m_about, &PredefinedMenuItem::separator(), &m_quit]);
+    // Menu de l'icône : une fenêtre BgWatch (couleurs de l'app), pas le menu blanc de Windows.
+    let tray_menu = TrayMenuWindow::new().unwrap();
+    {
+        let tw = tray_menu.as_weak();
+        tray_menu.on_pick(move |i| {
+            TRAY_PICK.set(Some(i));
+            if let Some(w) = tw.upgrade() {
+                let _ = w.hide();
+            }
+        });
+        let tw = tray_menu.as_weak();
+        tray_menu.window().on_winit_window_event(move |_, ev| {
+            if let winit::event::WindowEvent::Focused(false) = ev {
+                if let Some(w) = tw.upgrade() {
+                    let _ = w.hide();
+                }
+            }
+            EventResult::Propagate
+        });
+    }
     let tray = TrayIconBuilder::new()
         .with_tooltip("BgWatch")
         .with_icon(icon)
-        .with_menu(Box::new(menu))
-        .with_menu_on_left_click(false)
         .build()
         .unwrap();
 
@@ -1463,9 +1479,9 @@ fn main() {
     let timer = slint::Timer::default();
     let weak = panel.as_weak();
     let live2 = live.clone();
-    let (open2, id_open, id_hist, id_set, id_pair, id_upd, id_about, id_quit) = (open.clone(), m_open.id().clone(), m_hist.id().clone(), m_set.id().clone(), m_pair.id().clone(), m_upd.id().clone(), m_about.id().clone(), m_quit.id().clone());
+    let open2 = open.clone();
+    let tmw = tray_menu.as_weak();
     let aw = about_win.as_weak();
-    let uw = update_win.as_weak();
     let upd2 = upd.clone();
     let mut key_was_down = false;
     let open3 = open2.clone();
@@ -1485,6 +1501,22 @@ fn main() {
         }
         key_was_down = down;
         while let Ok(ev) = TrayIconEvent::receiver().try_recv() {
+            if let TrayIconEvent::Click { button: MouseButton::Right, button_state: MouseButtonState::Up, position, .. } = ev {
+                if let Some(m) = tmw.upgrade() {
+                    Pal::get(&m).set_mode(live3.borrow().settings().theme);
+                    let scale = m.window().scale_factor() as f64;
+                    let (w, h) = (264.0 * scale, 262.0 * scale);
+                    let x = (position.x - w).max(0.0);
+                    let y = (position.y - h - 8.0 * scale).max(0.0);
+                    m.window().set_position(PhysicalPosition::new(x as i32, y as i32));
+                    let _ = m.show();
+                    m.window().with_winit_window(|w| {
+                        w.set_skip_taskbar(true);
+                        w.focus_window();
+                    });
+                }
+                continue;
+            }
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, rect, .. } = ev {
                 let visible = weak.upgrade().map(|p| p.window().is_visible()).unwrap_or(false);
                 if visible {
@@ -1499,33 +1531,42 @@ fn main() {
                 }
             }
         }
-        while let Ok(ev) = MenuEvent::receiver().try_recv() {
-            let Some(p) = weak.upgrade() else { continue };
-            if ev.id == id_open {
-                p.set_screen(0);
-                open2(None);
-            } else if ev.id == id_hist {
-                p.set_screen(0);
-                p.set_tab(2);
-                render(&p, &live2.borrow());
-                open2(None);
-            } else if ev.id == id_set {
-                fill_settings(&p, &live2.borrow());
-                p.set_screen(1);
-                open2(None);
-            } else if ev.id == id_pair {
-                fill_pair(&p, &mut live2.borrow_mut());
-                p.set_screen(2);
-                open2(None);
-            } else if ev.id == id_upd {
-                MANUAL_CHECK.set(true);
-                updater::spawn_check(upd2.clone());
-            } else if ev.id == id_about {
-                if let Some(w) = aw.upgrade() {
-                    let _ = w.show();
+        if let Some(i) = TRAY_PICK.take() {
+            if let Some(p) = weak.upgrade() {
+                match i {
+                    0 => {
+                        p.set_screen(0);
+                        open2(None);
+                    }
+                    1 => {
+                        p.set_screen(0);
+                        p.set_tab(2);
+                        render(&p, &live2.borrow());
+                        open2(None);
+                    }
+                    2 => {
+                        fill_settings(&p, &live2.borrow());
+                        p.set_screen(1);
+                        open2(None);
+                    }
+                    3 => {
+                        fill_pair(&p, &mut live2.borrow_mut());
+                        p.set_screen(2);
+                        open2(None);
+                    }
+                    4 => {
+                        MANUAL_CHECK.set(true);
+                        updater::spawn_check(upd2.clone());
+                    }
+                    5 => {
+                        if let Some(w) = aw.upgrade() {
+                            let _ = w.show();
+                        }
+                    }
+                    _ => {
+                        let _ = slint::quit_event_loop();
+                    }
                 }
-            } else if ev.id == id_quit {
-                let _ = slint::quit_event_loop();
             }
         }
     });

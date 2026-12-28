@@ -210,3 +210,37 @@ export component WelcomeWindow inherits Window {
         }
     }
 }
+
+export component TrayMenuWindow inherits Window {
+    title: "BgWatch menu";
+    no-frame: true;
+    always-on-top: true;
+    width: 264px;
+    height: 262px;
+    background: transparent;
+    default-font-family: "Segoe UI";
+    callback pick(int);
+    Rectangle {
+        border-radius: 10px;
+        background: Pal.card;
+        border-width: 1px;
+        border-color: Pal.line;
+        VerticalLayout {
+            padding: 6px;
+            alignment: start;
+            for label[i] in ["Ouvrir BgWatch", "Historique", "Réglages", "Associer un téléphone", "Rechercher les mises à jour", "À propos", "Quitter"]: VerticalLayout {
+                if i == 6: Rectangle {
+                    height: 9px;
+                    Rectangle { y: 4px; height: 1px; background: Pal.line; }
+                }
+                Rectangle {
+                    height: 34px;
+                    border-radius: 6px;
+                    background: ta.has-hover ? Pal.card-hover : transparent;
+                    Text { x: 12px; text: label; font-size: 14px; color: Pal.text; vertical-alignment: center; }
+                    ta := TouchArea { clicked => { root.pick(i); } }
+                }
+            }
+        }
+    }
+}
