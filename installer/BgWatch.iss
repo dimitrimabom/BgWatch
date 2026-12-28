@@ -50,9 +50,14 @@ OutputDir=..\dist
 OutputBaseFilename={#SetupBase}{#AppVersion}
 Compression=lzma2/ultra64
 SolidCompression=yes
-WizardStyle=modern
-WizardImageFile=images\wizard-100.bmp,images\wizard-125.bmp,images\wizard-150.bmp,images\wizard-200.bmp
-WizardSmallImageFile=images\small-100.bmp,images\small-125.bmp,images\small-150.bmp,images\small-200.bmp
+; Mode sombre d'Inno Setup 6.6 ou plus : la fenêtre suit le thème de Windows.
+WizardStyle=modern dynamic
+WizardBackColor=#f4f6f9
+WizardBackColorDynamicDark=#0c1015
+WizardImageFile=images\wizard-light-100.bmp,images\wizard-light-125.bmp,images\wizard-light-150.bmp,images\wizard-light-200.bmp
+WizardImageFileDynamicDark=images\wizard-100.bmp,images\wizard-125.bmp,images\wizard-150.bmp,images\wizard-200.bmp
+WizardSmallImageFile=images\small-light-100.bmp,images\small-light-125.bmp,images\small-light-150.bmp,images\small-light-200.bmp
+WizardSmallImageFileDynamicDark=images\small-100.bmp,images\small-125.bmp,images\small-150.bmp,images\small-200.bmp
 WizardImageStretch=no
 #if Arch == "x64"
 ArchitecturesAllowed=x64compatible
@@ -78,7 +83,6 @@ english.RemoveSettings=Also delete your BgWatch settings?
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "images\*-light-*.bmp"; Flags: dontcopy
 Source: "{#PublishDir}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
@@ -96,44 +100,6 @@ Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags
 Filename: "{app}\{#AppExe}"; Parameters: "--autostart"; Flags: nowait runasoriginaluser; Check: WizardSilent
 
 [Code]
-{ Thème de Windows : sombre par défaut (images compilées), clair si l'utilisateur est en thème clair. }
-function ThemeIsLight(): Boolean;
-var
-  V: Cardinal;
-begin
-  Result := RegQueryDWordValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Themes\Personalize', 'AppsUseLightTheme', V) and (V = 1);
-end;
-
-function ScalePercent(): Integer;
-var
-  S: Integer;
-begin
-  S := ScaleX(100);
-  if S >= 190 then Result := 200
-  else if S >= 140 then Result := 150
-  else if S >= 115 then Result := 125
-  else Result := 100;
-end;
-
-procedure UseLightImage(Img: TBitmapImage; const Name: String);
-begin
-  ExtractTemporaryFile(Name);
-  Img.Bitmap.LoadFromFile(ExpandConstant('{tmp}\' + Name));
-end;
-
-procedure InitializeWizard();
-var
-  P: String;
-begin
-  if ThemeIsLight() then
-  begin
-    P := IntToStr(ScalePercent());
-    UseLightImage(WizardForm.WizardBitmapImage, 'wizard-light-' + P + '.bmp');
-    UseLightImage(WizardForm.WizardBitmapImage2, 'wizard-light-' + P + '.bmp');
-    UseLightImage(WizardForm.WizardSmallBitmapImage, 'small-light-' + P + '.bmp');
-  end;
-end;
-
 procedure StopBgWatch();
 var
   ResultCode: Integer;
