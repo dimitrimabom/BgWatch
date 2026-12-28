@@ -167,6 +167,9 @@ export component Panel inherits Window {
     in-out property <bool> pinned: false;
     in-out property <int> theme-choice: 0;
     in property <string> update-line;
+    in property <int> update-action: 0;
+    in property <float> update-progress: -1;
+    callback install-update();
     in-out property <bool> quotas-on: true;
     in-out property <bool> adv: false;
     in property <[SettingSection]> sections;
@@ -603,8 +606,10 @@ export component Panel inherits Window {
                                                 horizontal-stretch: 1;
                                                 Text { text: root.version; font-size: 16px; font-weight: 700; color: Pal.text; overflow: elide; }
                                                 if root.update-line != "": Text { text: root.update-line; font-size: 13px; color: Pal.muted; overflow: elide; }
+                                                if root.update-progress >= 0: Bar { value: root.update-progress; }
                                             }
-                                            VerticalLayout { alignment: center; Pill { label: "Chercher"; min-width: 96px; height: 36px; clicked => { root.check-updates(); } } }
+                                            if root.update-action == 0: VerticalLayout { alignment: center; Pill { label: "Chercher"; min-width: 96px; height: 36px; clicked => { root.check-updates(); } } }
+                                            if root.update-action == 1: VerticalLayout { alignment: center; Pill { label: "Installer"; primary: true; min-width: 96px; height: 36px; clicked => { root.install-update(); } } }
                                         }
                                     }
                                     for r[i] in sec.rows: VerticalLayout {

@@ -48,6 +48,7 @@ thread_local! {
     static HROWS: Rc<VecModel<HistRow>> = Rc::new(VecModel::default());
     static UI: RefCell<Ui> = RefCell::new(Ui::default());
     static MANUAL_CHECK: Cell<bool> = const { Cell::new(false) };
+    static TRAY_CHECK: Cell<bool> = const { Cell::new(false) };
     static CHAIN: RefCell<Option<ChainWindow>> = const { RefCell::new(None) };
     static CHAIN_KEY: RefCell<String> = const { RefCell::new(String::new()) };
     static TRAY_PICK: Cell<Option<i32>> = const { Cell::new(None) };
@@ -872,7 +873,7 @@ fn show_update(panel: &Panel, win: &UpdateWindow, st: &updater::State) {
         State::Available(r) => (
             format!("Version {} disponible", r.version_text()),
             format!("BgWatch {} est disponible", r.version_text()),
-            r.notes.chars().take(600).collect(),
+            r.notes.chars().take(420).collect(),
             "Le téléchargement est vérifié (SHA-256) avant l'installation.".into(),
             -1.0,
             true,
@@ -907,10 +908,23 @@ fn show_update(panel: &Panel, win: &UpdateWindow, st: &updater::State) {
         State::Checking => "Recherche en cours…".to_string(),
         State::UpToDate => "BgWatch est à jour".to_string(),
         State::Available(r) => format!("Version {} disponible", r.version_text()),
+        State::Downloading { read, total } if *total > 0 => format!("Téléchargement de la mise à jour, {:.0} %", *read as f64 * 100.0 / *total as f64),
         State::Downloading { .. } => "Téléchargement de la mise à jour…".to_string(),
-        State::Verifying | State::Ready => "Installation en cours…".to_string(),
+        State::Verifying | State::Ready => "Installation, BgWatch va redémarrer…".to_string(),
         State::Error(_) => "La recherche a échoué, réessaie plus tard".to_string(),
     };
+    // Bouton de la ligne Version : Chercher, Installer (version trouvée) ou rien pendant le travail.
+    let action = match st {
+        State::Available(_) => 1,
+        State::Checking | State::Downloading { .. } | State::Verifying | State::Ready => 2,
+        _ => 0,
+    };
+    panel.set_update_action(action);
+    panel.set_update_progress(match st {
+        State::Downloading { read, total } if *total > 0 => (*read as f32 / *total as f32).clamp(0.0, 1.0),
+        State::Verifying | State::Ready => 1.0,
+        _ => -1.0,
+    });
     panel.set_update_line(line.into());
     panel.set_pill(pill.into());
     panel.set_pill_kind(kind);
@@ -1210,6 +1224,13 @@ fn main() {
             MANUAL_CHECK.set(true);
             updater::spawn_check(upd2.clone());
         });
+        let upd3 = upd.clone();
+        panel.on_install_update(move || {
+            let st = upd3.lock().map(|g| g.clone()).unwrap_or_default();
+            if let updater::State::Available(r) = st {
+                updater::spawn_install(upd3.clone(), r);
+            }
+        });
         let weak = update_win.as_weak();
         panel.on_open_update(move || {
             if let Some(w) = weak.upgrade() {
@@ -1431,6 +1452,7 @@ fn main() {
         let (upd, uwin) = (upd.clone(), update_win.as_weak());
         let mut ticks = 0u64;
         let mut auto_started = false;
+        let mut popup_for: Option<String> = None;
         brain_timer.start(slint::TimerMode::Repeated, Duration::from_secs(1), move || {
             if let Some(p) = weak.upgrade() {
                 let (headline, notices) = refresh(&p, &mut live.borrow_mut(), &start);
@@ -1442,15 +1464,43 @@ fn main() {
                 }
                 if let (Some(w), Ok(st)) = (uwin.upgrade(), upd.lock().map(|g| g.clone())) {
                     show_update(&p, &w, &st);
-                    // Une recherche lancée à la main n'ouvre la fenêtre que si une version est trouvée.
+                    // Recherche lancée à la main : tout se suit dans le panneau, jamais dans la fenêtre.
+                    let mut quiet = false;
                     if MANUAL_CHECK.get() {
-                        match &st {
-                            updater::State::Available(_) => {
-                                MANUAL_CHECK.set(false);
-                                let _ = w.show();
+                        let tray_msg = match &st {
+                            updater::State::Available(r) => Some((format!("Version {} disponible", r.version_text()), "Ouvrez les réglages pour l'installer.".to_string(), false)),
+                            updater::State::UpToDate => Some(("BgWatch est à jour".to_string(), format!("Version {}", env!("CARGO_PKG_VERSION")), false)),
+                            updater::State::Error(_) => Some(("La recherche a échoué".to_string(), "Réessayez plus tard.".to_string(), true)),
+                            _ => None,
+                        };
+                        if let Some((h, t_, failed)) = tray_msg {
+                            MANUAL_CHECK.set(false);
+                            quiet = true;
+                            if let updater::State::Available(r) = &st {
+                                popup_for = Some(r.version_text());
                             }
-                            updater::State::UpToDate | updater::State::Error(_) => MANUAL_CHECK.set(false),
-                            _ => {}
+                            if TRAY_CHECK.replace(false) {
+                                if let Some(t) = toast_weak.upgrade() {
+                                    t.set_heading(h.as_str().into());
+                                    t.set_text(t_.as_str().into());
+                                    t.set_failed(failed);
+                                    let _ = t.show();
+                                    place_toast(&t);
+                                    let tw = t.as_weak();
+                                    toast_hide.start(slint::TimerMode::SingleShot, Duration::from_secs(7), move || {
+                                        if let Some(t) = tw.upgrade() {
+                                            let _ = t.hide();
+                                        }
+                                    });
+                                }
+                            }
+                        }
+                    }
+                    // Version trouvée toute seule : la fenêtre s'ouvre une fois par version (sauf mise à jour automatique).
+                    if let updater::State::Available(r) = &st {
+                        if !quiet && !MANUAL_CHECK.get() && popup_for.as_deref() != Some(r.version_text().as_str()) && !live.borrow().settings().auto_update {
+                            popup_for = Some(r.version_text());
+                            let _ = w.show();
                         }
                     }
                     // Mise à jour automatique : jamais depuis une version de développement.
@@ -1562,6 +1612,7 @@ fn main() {
                     }
                     4 => {
                         MANUAL_CHECK.set(true);
+                        TRAY_CHECK.set(true);
                         updater::spawn_check(upd2.clone());
                     }
                     5 => {
