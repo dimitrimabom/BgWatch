@@ -78,6 +78,7 @@ english.RemoveSettings=Also delete your BgWatch settings?
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
+Source: "images\*-light-*.bmp"; Flags: dontcopy
 Source: "{#PublishDir}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
@@ -95,6 +96,44 @@ Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags
 Filename: "{app}\{#AppExe}"; Parameters: "--autostart"; Flags: nowait runasoriginaluser; Check: WizardSilent
 
 [Code]
+{ Thème de Windows : sombre par défaut (images compilées), clair si l'utilisateur est en thème clair. }
+function ThemeIsLight(): Boolean;
+var
+  V: Cardinal;
+begin
+  Result := RegQueryDWordValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Themes\Personalize', 'AppsUseLightTheme', V) and (V = 1);
+end;
+
+function ScalePercent(): Integer;
+var
+  S: Integer;
+begin
+  S := ScaleX(100);
+  if S >= 190 then Result := 200
+  else if S >= 140 then Result := 150
+  else if S >= 115 then Result := 125
+  else Result := 100;
+end;
+
+procedure UseLightImage(Img: TBitmapImage; const Name: String);
+begin
+  ExtractTemporaryFile(Name);
+  Img.Bitmap.LoadFromFile(ExpandConstant('{tmp}\' + Name));
+end;
+
+procedure InitializeWizard();
+var
+  P: String;
+begin
+  if ThemeIsLight() then
+  begin
+    P := IntToStr(ScalePercent());
+    UseLightImage(WizardForm.WizardBitmapImage, 'wizard-light-' + P + '.bmp');
+    UseLightImage(WizardForm.WizardBitmapImage2, 'wizard-light-' + P + '.bmp');
+    UseLightImage(WizardForm.WizardSmallBitmapImage, 'small-light-' + P + '.bmp');
+  end;
+end;
+
 procedure StopBgWatch();
 var
   ResultCode: Integer;
